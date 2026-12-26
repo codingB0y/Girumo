@@ -23,13 +23,11 @@ export type PlanoDoPreco = {
 /** Todas as linhas de `plans` com o `stripe_price_id`: não há índice único. */
 export type PlanByPrice = (priceId: string) => Promise<{ plans: PlanoDoPreco[]; error: string | null }>;
 
-/** O que `subscriptions` guarda da loja, com o código do plano da linha. */
+/** O que o webhook gravou na linha da loja: de que assinatura, em que preço e que plano. */
 export type LinhaAtual = {
-  plan_id: string;
-  plan_code: string | null;
   stripe_subscription_id: string | null;
   stripe_price_id: string | null;
-  metadata: unknown;
+  plano: { id: string; code: string } | null;
 };
 
 /** Só é chamada quando o preço não está no catálogo. */
@@ -49,21 +47,6 @@ function melhor(a: PlanoDoPreco, b: PlanoDoPreco): number {
   const x = a.sort_order ?? Number.MAX_SAFE_INTEGER;
   const y = b.sort_order ?? Number.MAX_SAFE_INTEGER;
   return x - y || a.id.localeCompare(b.id);
-}
-
-/**
- * A linha responde pela assinatura? Precisa ser a mesma assinatura, no mesmo preço, e o plano tem de ser o que o webhook
- * gravou: a concessão à mão troca `plan_id` por cima da assinatura, mas não o `plan_code` do metadata.
- */
-function valeParaEsta(linha: LinhaAtual, subscriptionId: string, priceId: string): boolean {
-  const gravado = metadataBase(linha.metadata).plan_code;
-  return (
-    linha.stripe_subscription_id === subscriptionId &&
-    linha.stripe_price_id === priceId &&
-    typeof gravado === "string" &&
-    linha.plan_code !== null &&
-    normalizePlanCode(gravado) === normalizePlanCode(linha.plan_code)
-  );
 }
 
 export async function planoDaAssinatura(
@@ -89,8 +72,10 @@ export async function planoDaAssinatura(
 
   const atual = await lerLinhaAtual();
   if (atual.error) return { planId: null, planCode: null, planName: null, error: atual.error };
-  if (!atual.linha || !valeParaEsta(atual.linha, subscription.id, priceId)) return doMetadata;
-  return { planId: atual.linha.plan_id, planCode: atual.linha.plan_code, planName: null, error: null };
+  const { linha } = atual;
+  // Outra assinatura, ou preço que mudou desde então: o plano gravado não responde por este.
+  if (!linha?.plano || linha.stripe_subscription_id !== subscription.id || linha.stripe_price_id !== priceId) return doMetadata;
+  return { planId: linha.plano.id, planCode: linha.plano.code, planName: null, error: null };
 }
 
 /** O nome para avisar a loja: o do plano do preço; sem ele, o do id achado. */
@@ -116,16 +101,27 @@ export function planosPeloPreco(supabase: SupabaseClient): PlanByPrice {
   };
 }
 
+/**
+ * O plano sai do `plan_code` do metadata, e não de `plan_id`: a concessão à mão troca o segundo por cima de uma assinatura
+ * que segue cobrando o plano dela.
+ */
 export function linhaAtualDaLoja(supabase: SupabaseClient, tenantId: string): LerLinhaAtual {
   return async () => {
-    const { data, error } = await supabase
+    const { data: linha, error } = await supabase
       .from("subscriptions")
-      .select("plan_id, stripe_subscription_id, stripe_price_id, metadata, plans(code)")
+      .select("stripe_subscription_id, stripe_price_id, metadata")
       .eq("tenant_id", tenantId)
       .maybeSingle();
     if (error) return { linha: null, error: error.message };
-    if (!data) return { linha: null, error: null };
-    const { plans, ...linha } = data;
-    return { linha: { ...linha, plan_code: (plans as unknown as { code: string } | null)?.code ?? null }, error: null };
+    if (!linha) return { linha: null, error: null };
+
+    const { data: plano, error: planoError } = await supabase
+      .from("plans")
+      .select("id, code")
+      .eq("code", normalizePlanCode(metadataBase(linha.metadata).plan_code))
+      .maybeSingle();
+    if (planoError) return { linha: null, error: planoError.message };
+    const { stripe_subscription_id, stripe_price_id } = linha;
+    return { linha: { stripe_subscription_id, stripe_price_id, plano }, error: null };
   };
 }

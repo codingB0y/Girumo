@@ -106,11 +106,9 @@ test("nome do plano: erro em qualquer das leituras sobe", async () => {
 });
 
 const LINHA: LinhaAtual = {
-  plan_id: "maior",
-  plan_code: "MAIOR",
   stripe_subscription_id: "sub_1",
   stripe_price_id: "price_123",
-  metadata: { plan_code: "MAIOR" },
+  plano: { id: "maior", code: "MAIOR" },
 };
 const comLinha = (over: Partial<LinhaAtual> = {}): LerLinhaAtual => async () => ({ linha: { ...LINHA, ...over }, error: null });
 
@@ -123,13 +121,11 @@ test("preço que saiu do catálogo: a loja fica no plano que já tem, e não no 
   });
 });
 
-test("a linha não vale: outra assinatura, outro preço, ou plano que o webhook não gravou", async () => {
+test("a linha não vale: outra assinatura, outro preço, ou sem plano gravado", async () => {
   const naoValem: [string, Partial<LinhaAtual>][] = [
     ["outra assinatura", { stripe_subscription_id: "sub_2" }],
     ["preço novo, também fora do catálogo", { stripe_price_id: "price_outro" }],
-    ["plano dado à mão por cima", { metadata: { plan_code: "ANTIGO", manual_grant: { granted_at: "2026-10-01T00:00:00Z" } } }],
-    ["sem o código gravado", { metadata: null }],
-    ["plano sem código", { plan_code: null }],
+    ["sem plano gravado", { plano: null }],
   ];
   for (const [caso, over] of naoValem) {
     assert.equal((await planoDaAssinatura(assinatura(DO_METADATA), catalogo(), comLinha(over))).planId, "antigo", caso);

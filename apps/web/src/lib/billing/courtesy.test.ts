@@ -118,7 +118,7 @@ const LINHA = {
 test("assinatura viva: o plano da linha e o preço que a loja paga", () => {
   assert.deepEqual(assinaturaViva(LINHA, PLANOS), { planId: "essencial", precoCents: 9900 });
   const emTeste = { ...LINHA, status: "trialing", metadata: { stripe_status: "trialing" } };
-  assert.deepEqual(assinaturaViva(emTeste, PLANOS), { planId: "essencial", precoCents: 19700 });
+  assert.deepEqual(assinaturaViva(emTeste, PLANOS), { planId: "essencial", precoCents: null });
 });
 
 test("assinatura viva: com plano dado à mão por cima, vale o da assinatura", () => {

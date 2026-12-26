@@ -27,6 +27,7 @@ const linha = (metadata: object = {}, plan_id = ESSENCIAL, stripe_subscription_i
   tenant_id: LOJA,
   plan_id,
   stripe_subscription_id,
+  stripe_price_id: null as string | null,
   metadata,
 });
 
@@ -196,7 +197,6 @@ test("subiu pelo portal e o preço saiu do catálogo: o plano dela é o da linha
   const noMaior = {
     ...linha({ plan_code: "PERFORMANCE_MAX" }, OPERACAO),
     stripe_price_id: "price_antigo",
-    plans: { code: "PERFORMANCE_MAX" },
   };
   tabelas.subscriptions = [noMaior];
   tabelas.plans = semOPlano(OPERACAO, { stripe_price_id: null });
@@ -207,4 +207,27 @@ test("subiu pelo portal e o preço saiu do catálogo: o plano dela é o da linha
   stripeEscritas = [];
   assert.match((await conceder(ESSENCIAL)).texto, /mudou de vez para Essencial/);
   assert.deepEqual(update().items, [{ id: "si_falso", price: "price_essencial" }]);
+});
+
+test("comprou um plano, desceu pelo portal e ganhou outro à mão: o plano dela é o que a assinatura paga", async () => {
+  tabelas.subscriptions = [
+    {
+      ...linha({ plan_code: "ESSENCIAL", manual_grant: { granted_at: "2026-10-01T00:00:00Z" } }, GROWTH),
+      stripe_price_id: "price_antigo",
+    },
+  ];
+  atual = assinatura("price_antigo", 9900, {}, { plan_id: OPERACAO });
+  assert.match((await conceder(ESSENCIAL)).texto, /O preço que a loja paga não muda.*R\$ 99,00/);
+  assert.equal("items" in update(), false);
+
+  stripeEscritas = [];
+  await conceder(OPERACAO);
+  assert.deepEqual(update().items, [{ id: "si_falso", price: "price_operacao" }]);
+});
+
+test("falha ao ler o plano que a loja já tem: 500 e nada é escrito no Stripe", async () => {
+  mundo.recusar = ({ tabela, url }) =>
+    tabela === "subscriptions" && String(url.searchParams.get("select")).includes("stripe_price_id") && { code: "XX000", message: "banco fora" };
+  assert.equal((await conceder(ESSENCIAL)).status, 500);
+  assert.deepEqual(stripeEscritas, []);
 });

@@ -1196,11 +1196,9 @@ test("reentrega do mesmo evento de troca grava uma vez só", async () => {
 });
 
 const NO_MAIOR: LinhaAtual = {
-  plan_id: "plano-maior",
-  plan_code: "MAIOR",
   stripe_subscription_id: "sub_123",
   stripe_price_id: "price_saiu",
-  metadata: { plan_code: "MAIOR" },
+  plano: { id: "plano-maior", code: "MAIOR" },
 };
 
 test("subiu pelo portal e o preço saiu do catálogo: a renovação mantém o plano", async () => {

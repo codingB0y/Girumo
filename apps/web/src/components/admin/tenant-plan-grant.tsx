@@ -30,6 +30,8 @@ function precoLabel(cents: number | null) {
   return `R$ ${(cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}/mês`;
 }
 
+const precoDela = (cents: number | null) => (cents === null ? "preço que a loja já paga" : precoLabel(cents));
+
 /**
  * Concede plano a um tenant: sem Stripe e sem prazo, ou — com "meses grátis"
  * preenchido — como cortesia na assinatura do Stripe, que volta a cobrar sozinha
@@ -118,7 +120,7 @@ export function TenantPlanGrant({ tenantId, plans, currentPlanId, currentStatus,
         >
           {plans.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.name} · {precoLabel(p.id === assinatura?.planId ? assinatura.precoCents : p.price_cents)}
+              {p.name} · {p.id === assinatura?.planId ? precoDela(assinatura.precoCents) : precoLabel(p.price_cents)}
               {p.active ? "" : " (fora do catálogo)"}
             </option>
           ))}

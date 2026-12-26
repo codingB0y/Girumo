@@ -163,12 +163,13 @@ export function courtesyMetadata(i: {
   };
 }
 
+/** `precoCents` nulo = o webhook ainda não gravou o valor. A tela diz isso, e nunca o de venda no lugar. */
 export type AssinaturaViva = { planId: string; precoCents: number | null };
 
 /** O plano e o preço da assinatura que o Stripe está cobrando, pela linha do banco; sem ela, null. */
 export function assinaturaViva(
   linha: { status: string | null; plan_id: string; stripe_subscription_id?: string | null; metadata?: unknown } | null,
-  planos: readonly { id: string; code: string; price_cents: number | null }[],
+  planos: readonly { id: string; code: string }[],
 ): AssinaturaViva | null {
   if (!linha?.stripe_subscription_id) return null;
   const metadata = metadataBase(linha.metadata);
@@ -179,7 +180,7 @@ export function assinaturaViva(
     ? planos.find((p) => normalizePlanCode(p.code) === normalizePlanCode(metadata.plan_code))
     : planos.find((p) => p.id === linha.plan_id);
   const planId = dadoAMao(metadata) ? plano?.id : linha.plan_id;
-  return planId ? { planId, precoCents: precoCobrado(linha, plano?.price_cents) } : null;
+  return planId ? { planId, precoCents: precoCobrado(linha, null) } : null;
 }
 
 const porMes = (cents: number) => `R$ ${(cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}/mês`;

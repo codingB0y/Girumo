@@ -267,8 +267,9 @@ export default async function AdminTenantDetailPage({ params }: Props) {
           </div>
           {/* Concessao manual: so aparece quando o catalogo foi lido de verdade.
               Com `plansError`, a lista viria vazia e o admin leria "nenhum plano
-              no catalogo" — afirmacao que a pagina nao tem como fazer. */}
-          {!plansError && (
+              no catalogo" — afirmacao que a pagina nao tem como fazer. Com
+              `subsError`, leria que a loja nao tem assinatura. */}
+          {!plansError && !subsError && (
             <TenantPlanGrant
               tenantId={org.id}
               plans={plans ?? []}

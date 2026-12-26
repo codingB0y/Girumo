@@ -162,7 +162,6 @@ test("preço que saiu do catálogo: vale o plano da linha desta loja, e só o de
     stripe_subscription_id: "sub_falsa",
     stripe_price_id: "price_saiu",
     metadata: { plan_code: "PLANO_NOVO" },
-    plans: { code: "PLANO_NOVO" },
   };
 
   linhas = [{ ...doNovo, tenant_id: "outra-loja" }];
@@ -176,4 +175,10 @@ test("preço que saiu do catálogo: vale o plano da linha desta loja, e só o de
 
   await entregar("customer.subscription.trial_will_end");
   assert.match(emails[0].html, /Plano Novo/);
+
+  // Outro plano dado à mão por cima: a renovação segue no que a assinatura paga, e não no da compra.
+  escritas.length = 0;
+  linhas = [{ ...doNovo, plan_id: "plano-presente" }];
+  await entregar("customer.subscription.updated");
+  assert.equal(gravadas()[0].plan_id, "plano-novo");
 });
