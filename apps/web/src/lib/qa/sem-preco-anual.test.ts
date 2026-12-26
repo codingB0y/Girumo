@@ -19,7 +19,7 @@ const PUBLICO = [
   "app/termos",
   "app/automatico",
   "app/44eBras",
-  "components/home-vitrine",
+  "components/home",
   "components/home-shared",
   "components/lp-shared",
   "components/lp-atacado",
