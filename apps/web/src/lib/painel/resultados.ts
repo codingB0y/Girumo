@@ -14,6 +14,14 @@ import type { Carga } from "@/lib/painel/types";
 const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
 export type PedidoLike = { value?: number | null; group_name?: string | null; campaign_id?: string | null };
+/** `GET /api/resultados/vendas`: tudo o que a loja vendeu, somado no banco. Uma linha por campanha; `null` = sem campanha. */
+export type VendasDaLoja = { total: number; vendas: number; campanhas: { id: string | null; total: number }[] };
+
+export function ehVendasDaLoja(corpo: unknown): corpo is VendasDaLoja {
+  const c = corpo as Partial<VendasDaLoja> | null;
+  return typeof c?.total === "number" && typeof c.vendas === "number" && Array.isArray(c.campanhas);
+}
+
 export type CampanhaLike = { id: string; name: string; groupIds: string[] };
 
 /**
@@ -143,11 +151,14 @@ export function vendasPorGrupo(pedidos: readonly PedidoLike[]): FatiaDoTotal[] {
  * `links/click-attribution.ts`). Pedido órfão vira "Sem origem".
  */
 export function vendasPorCampanha(
-  pedidos: readonly PedidoLike[],
+  vendas: VendasDaLoja["campanhas"],
   campanhas: readonly CampanhaLike[],
 ): FatiaDoTotal[] {
   const nomePorId = new Map(campanhas.map((c) => [c.id, c.name]));
-  return somar(pedidos, (p) => (p.campaign_id && nomePorId.get(p.campaign_id)) || "Sem origem");
+  return somar(
+    vendas.map((v) => ({ value: v.total, campaign_id: v.id })),
+    (p) => (p.campaign_id && nomePorId.get(p.campaign_id)) || "Sem origem",
+  );
 }
 
 /**

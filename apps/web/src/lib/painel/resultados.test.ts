@@ -143,10 +143,10 @@ test("venda casa com a campanha por ID, nunca por nome", () => {
   ];
   const fatias = vendasPorCampanha(
     [
-      { value: 100, campaign_id: "c1" },
-      { value: 400, campaign_id: "c2" },
-      { value: 30, campaign_id: "apagada" },
-      { value: 20, campaign_id: null },
+      { id: "c1", total: 100 },
+      { id: "c2", total: 400 },
+      { id: "apagada", total: 30 },
+      { id: null, total: 20 },
     ],
     campanhas,
   );

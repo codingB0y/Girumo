@@ -77,7 +77,7 @@ assert.deepEqual(missingKeys("{loja} {nicho}", { loja: "Mega", nicho: "moda" }),
 // missingFields aprova (so olha step.fields) e renderCopy lanca -- e o buraco
 // pelo qual o botao "Agendar" passava com a loja em branco.
 const abriu = getFunnelTemplate("grade-do-dia")!.steps[0];
-const semLoja = { "peça": "vestido", "preço": "R$ 39", grade: "P ao GG", quantidade: "120" };
+const semLoja = { "peça": "vestido", "preço": "R$ 39", grade: "P ao GG", quantidade: "120", link: "https://x" };
 assert.deepEqual(missingFields(abriu, semLoja), []);
 assert.deepEqual(missingKeys(abriu.copy, semLoja), ["loja"]);
 assert.throws(() => renderCopy(abriu.copy, semLoja), /loja/);

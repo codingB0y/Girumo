@@ -1,30 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BENEFICIOS, INCLUI, PERGUNTAS, RODAPE_DO_PRECO } from "./ativar-conteudo";
+import * as conteudo from "./ativar-conteudo";
 
-const TUDO = [
-  ...BENEFICIOS.flatMap((b) => [b.titulo, b.texto]),
-  ...INCLUI,
-  RODAPE_DO_PRECO,
-  ...PERGUNTAS.flatMap((p) => [p.pergunta, p.resposta]),
-].join("\n");
+const TUDO = Object.values(conteudo).join("\n");
 
-test("a tela fala em número do atendimento, nunca em número da recuperação", () => {
-  assert.match(TUDO, /número do atendimento/i);
-  assert.doesNotMatch(TUDO, /n[úu]mero da recupera[çc][ãa]o|chip da recupera[çc][ãa]o/i);
-});
-
-test("nenhum texto promete que o número não será restringido, e a resposta de segurança diz que a conexão é não oficial", () => {
-  assert.doesNotMatch(TUDO, /100% seguro|sem risco|garantid|nunca (é|foi|será) (banid|bloquead|restring)/i);
-  const seguro = PERGUNTAS.find((p) => /seguro/i.test(p.pergunta));
-  assert.ok(seguro && /Nenhum controle garante/.test(seguro.resposta) && /não oficial/.test(seguro.resposta));
-});
-
-test("os quatro benefícios do mockup, na ordem, e o cancelamento sem multa", () => {
-  assert.deepEqual(
-    BENEFICIOS.map((b) => b.titulo),
-    ["Pix pendente", "Carrinho abandonado", "Conversas com scripts", "Número do atendimento"],
+test("a tela diz que o Recuperar ainda não está pronto e que a Girumo avisa", () => {
+  assert.equal(conteudo.TITULO, "O Recuperar ainda está sendo construído");
+  assert.equal(
+    conteudo.O_QUE_VAI_FAZER,
+    "Ele vai chamar no WhatsApp quem deixou o carrinho ou o Pix pra trás na sua loja Yampi.",
   );
-  assert.equal(PERGUNTAS.length, 5);
-  assert.ok(INCLUI.includes("Cancele quando quiser, sem multa"));
+  assert.equal(conteudo.AVISO_DE_ABERTURA, "A Girumo avisa quando abrir.");
+});
+
+test("nada é vendido: sem preço e sem convite a pagar ou assinar", () => {
+  assert.doesNotMatch(TUDO, /R\$|assin|pag(ar|amento)|cobran|ativ(ar|e)|se pagou/i);
+});
+
+test("texto em português simples: sem travessão e sem palavra de sistema", () => {
+  assert.doesNotMatch(TUDO, /—/);
+  assert.doesNotMatch(TUDO, /add-on|webhook|checkout|m[óo]dulo|status|feature|tenant|flag/i);
 });
