@@ -12,7 +12,7 @@ import { esquecerJornada } from "@/lib/stores/jornada-sites";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import { planByCode, type CatalogPlan } from "./plan-catalog";
-import { planFeaturesChange, type PlanFeaturesChange, type Switch } from "./plan-features";
+import { planFeaturesChange, SWITCHES, type PlanFeaturesChange, type Switch } from "./plan-features";
 import { getStripe } from "./stripe";
 import { assinaturaVivaDoAddon } from "./stripe-webhook";
 
@@ -93,7 +93,7 @@ export async function applyPlan(
   plan: CatalogPlan | null,
   deps: ApplyPlanDeps = DEPS,
   { keepOldStore = false, onlyIfChanged = false }: ApplyPlanOptions = {},
-): Promise<PlanFeaturesChange> {
+): Promise<PlanFeaturesChange & { leftOn?: Switch[] }> {
   const { data, error } = await getSupabaseAdmin()
     .from("tenant_settings")
     .select("journey_enabled, chat_enabled, instagram_enabled, instagram_disabled_at, plan_features")
@@ -117,7 +117,11 @@ export async function applyPlan(
     current,
     instagramAddonLive: losesInstagram && (await deps.instagramAddonLive(tenantId)),
   });
-  if (change.features === null) return change;
+  // Loja de antes: o que está ligado conta como "à mão" e não desliga. Quem chamou avisa o que ficou no ar sem ninguém pagar.
+  if (change.features === null) return { ...change, leftOn: SWITCHES.filter((s) => switches[s]) };
+  // Só para o aviso: o Stripe fora do ar não segura a compra, e na dúvida avisa.
+  const keepsInstagram =
+    current === null && switches.instagram && !plan?.features.includes("instagram") && !(await deps.instagramAddonLive(tenantId).catch(() => false));
   if (onlyIfChanged && !change.turnOn.length && !change.turnOff.length && String(change.features) === String(current)) return change;
 
   // Um upsert só: a chave ligada sem o nome na lista viraria "à mão" para sempre. E só as chaves que mudam, para não desfazer
@@ -149,21 +153,21 @@ export async function applyPlan(
     };
     await waitAtMost(Promise.all([meta(), deps.disconnectWhatsapp(tenantId)]), deps);
   }
-  return change;
+  return keepsInstagram ? { ...change, leftOn: ["instagram"] } : change;
 }
 
 /**
  * O mesmo, a partir da linha de `plans`. Plano que o catálogo do código não tem (o antigo FREE) não aplica nada, e nunca vira
  * `null`, que tiraria o que a loja tem. Devolve o código não aplicado, para o aviso no log.
  */
-export async function applyPlanById(tenantId: string, planId: string, deps: ApplyPlanDeps = DEPS, options: ApplyPlanOptions = {}): Promise<{ unknownCode: string | null }> {
+export async function applyPlanById(tenantId: string, planId: string, deps: ApplyPlanDeps = DEPS, options: ApplyPlanOptions = {}): Promise<{ unknownCode: string | null; leftOn?: Switch[] }> {
   const { data, error } = await getSupabaseAdmin().from("plans").select("code").eq("id", planId).maybeSingle();
   if (error) throw new Error(error.message);
   const code = (data as { code?: string } | null)?.code ?? "";
   const plan = planByCode(code);
   if (!plan) return { unknownCode: code || "sem código" };
-  await applyPlan(tenantId, plan, deps, options);
-  return { unknownCode: null };
+  const { leftOn } = await applyPlan(tenantId, plan, deps, options);
+  return { unknownCode: null, leftOn };
 }
 
 async function waitAtMost(task: Promise<unknown>, { later, zernioWaitMs }: ApplyPlanDeps): Promise<void> {

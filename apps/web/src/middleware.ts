@@ -346,7 +346,7 @@ export async function middleware(req: NextRequest) {
 export const config = {
   // api/p/ = endpoints públicos do Flow Pages (rate-limit próprio nas rotas
   // públicas de lead/track — sessão 4)
-  // lp = landing experimental de conversão (/lp) — pública, sem sessão
+  // lp = prefixo sem sessão (/lp-preview, a prévia de modelos só de desenvolvimento)
   //
   // As entradas dedicadas (/p/, /r/, /c/, /bio/, /rastreio/ e /s/) existem porque a regra geral exclui
   // QUALQUER path com ponto (`.*\.`, pra não rodar em asset), e sem elas

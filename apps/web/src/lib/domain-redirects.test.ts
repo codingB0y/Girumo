@@ -140,9 +140,9 @@ test("o chat do site sai de app. e do apex para o www com 308; /chat puro fica o
   assert.equal(rastreioDomainRedirects()[0].source, "/rastreio/:path*");
 });
 
-test("as duas homes aposentadas vão para / só em host do Girumo", () => {
+test("as páginas aposentadas vão para / só em host do Girumo", () => {
   const regras = retiredHomeRedirects();
-  assert.deepEqual(regras.map((r) => r.source), ["/lp3", "/lp4"]);
+  assert.deepEqual(regras.map((r) => r.source), ["/lp", "/lp2", "/lp3", "/lp4", "/page2", "/home-v2"]);
   for (const r of regras) {
     assert.equal(r.destination, "/");
     // O redirect do Next repassa a query quando o destino não traz a própria: o utm_* do anúncio antigo chega na home.
@@ -158,6 +158,7 @@ test("as duas homes aposentadas vão para / só em host do Girumo", () => {
     }
     const casa = getPathMatch(r.source, { strict: true });
     assert.notEqual(casa(r.source), false);
-    for (const p of ["/lp", "/lp2", "/lp30", `${r.source}/grupos-goiania.webp`]) assert.equal(casa(p), false, p);
+    // Só o caminho exato: as fotos de /lp/saldao, a prévia de modelos e os vizinhos ficam.
+    for (const p of ["/lp-preview", "/lp30", "/page20", "/lp/saldao/loja-cheia.webp", `${r.source}/grupos-goiania.webp`]) assert.equal(casa(p), false, p);
   }
 });

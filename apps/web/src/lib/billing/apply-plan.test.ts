@@ -106,9 +106,26 @@ test("cancelar loja de antes: nem grava nem chama ninguém", async () => {
   for (const before of [null, { ...NEW_STORE, journey_enabled: true, chat_enabled: true, instagram_enabled: true }]) {
     row = before;
     const { calls, deps } = fakeDeps();
-    assert.deepEqual(await applyPlan(STORE, null, deps), { features: null, turnOn: [], turnOff: [] });
+    assert.deepEqual(await applyPlan(STORE, null, deps), { features: null, turnOn: [], turnOff: [], leftOn: before ? ["journey", "chat", "instagram"] : [] });
     assert.deepEqual([writes, calls], [[], []]);
   }
+});
+
+test("loja de antes que desce do G com o Instagram ligado: nada desliga, e diz que ele ficou, uma vez só", async () => {
+  row = { ...NEW_STORE, instagram_enabled: true };
+  assert.deepEqual((await applyPlan(STORE, M, fakeDeps().deps)).leftOn, ["instagram"]);
+  assert.equal(row?.instagram_enabled, true);
+  assert.equal((await applyPlan(STORE, M, fakeDeps().deps)).leftOn, undefined);
+
+  row = { ...NEW_STORE, instagram_enabled: true };
+  assert.equal((await applyPlan(STORE, M, fakeDeps({ instagramAddonLive: async () => true }).deps)).leftOn, undefined, "o add-on paga");
+  row = { ...NEW_STORE, instagram_enabled: true };
+  assert.equal((await applyPlan(STORE, G, fakeDeps().deps)).leftOn, undefined, "o G inclui");
+
+  row = { ...NEW_STORE, instagram_enabled: true };
+  const noStripe = fakeDeps({ instagramAddonLive: async () => { throw new Error("stripe fora"); } }).deps;
+  assert.deepEqual((await applyPlan(STORE, M, noStripe)).leftOn, ["instagram"], "o aviso não segura a compra");
+  assert.deepEqual(row?.plan_features, M_LIST);
 });
 
 test("cancelar o M: desliga, solta as conexões, e não mexe em site_enabled", async () => {
@@ -192,7 +209,7 @@ test("a Zernio demora: a resposta não espera, e a tarefa fica para depois", asy
 });
 
 test("applyPlanById: acha o plano pelo id, e o que o catálogo não tem nunca vira cancelamento", async () => {
-  assert.deepEqual(await applyPlanById(STORE, "plan_m", fakeDeps().deps), { unknownCode: null });
+  assert.equal((await applyPlanById(STORE, "plan_m", fakeDeps().deps)).unknownCode, null);
   assert.deepEqual(row?.plan_features, M_LIST);
   assert.deepEqual(await applyPlanById(STORE, "plan_free", fakeDeps().deps), { unknownCode: "FREE" });
   assert.deepEqual(await applyPlanById(STORE, "sumiu", fakeDeps().deps), { unknownCode: "sem código" });

@@ -11,7 +11,8 @@ export function Caminho() {
       <div className={s.miolo}>
         <p className={s.siga}>
           <span className={s.linha}>O caminho de um pedido, do anúncio ao pagamento.</span>{" "}
-          <span className={s.linha}>A Rosana é uma cliente de exemplo.</span>
+          <span className={s.linha}>A Rosana é uma cliente de exemplo.</span>{" "}
+          <span className={s.linha}>P, M e G são os três planos da Girumo.</span>
         </p>
       </div>
       <ParadaPortas />

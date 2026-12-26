@@ -10,7 +10,7 @@ export function Montagem() {
     <section className={s.montagem} id="montagem" data-secao="montagem">
       <div className={cn(s.miolo, s.largo)}>
         <div>
-          <h2>No tamanho G, a gente monta a sua em uma semana.</h2>
+          <h2>No tamanho G, a gente monta a Girumo na sua loja em uma semana.</h2>
           <p className={s.txt}>
             O chip fica com você. É só ler um código no celular dos grupos, como no WhatsApp Web, e liberar o Bling e o Instagram.
             A semana conta a partir daí.

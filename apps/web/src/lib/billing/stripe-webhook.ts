@@ -73,10 +73,11 @@ export interface WebhookStore {
   currentSubscription(tenantId: string): Promise<{ metadata: unknown; saved: SavedSubscription | null } & StoreResult>;
   /**
    * Liga e desliga o que o plano dá (`apply-plan.ts`); `planId: null` = a loja ficou sem plano.
-   * `unknownCode` = plano que o catálogo do código não tem: nada foi aplicado.
+   * `unknownCode` = plano que o catálogo do código não tem: nada foi aplicado. `leftOn` = o que a loja de antes que
+   * cancelou, ou desceu de plano, ainda tem ligado sem pagar.
    */
-  applyPlan(input: { tenantId: string; planId: string | null } & ApplyPlanOptions): Promise<{ unknownCode: string | null } & StoreResult>;
-  /** O plano da loja dá o Instagram? Loja de antes (lista nula) não: lá ele é só do add-on. */
+  applyPlan(input: { tenantId: string; planId: string | null } & ApplyPlanOptions): Promise<{ unknownCode: string | null; leftOn?: string[] } & StoreResult>;
+  /** O plano da loja dá o Instagram, sem contar o add-on (`tenant-features.ts`)? */
   planGivesInstagram(tenantId: string): Promise<{ gives: boolean } & StoreResult>;
   /** Linhas de `plans` com o preço. É catálogo global: sem filtro de tenant. */
   planByPrice: PlanByPrice;
@@ -278,6 +279,15 @@ async function applyPlan(tenantId: string, planId: string | null, store: Webhook
       event: "stripe.plano.fora_do_catalogo",
       message: "Plano fora do catálogo: nenhuma função foi ligada nem desligada.",
       metadata: { plan_code: applied.unknownCode },
+    });
+  }
+  if (applied.leftOn?.length) {
+    await store.insertLog({
+      tenant_id: tenantId,
+      level: "warn",
+      event: "billing.plano.loja_de_antes_cancelou",
+      message: "Loja de antes da regra dos planos cancelou ou trocou de plano: o que foi ligado à mão continua no ar. Desligue no admin.",
+      metadata: { ligado: applied.leftOn },
     });
   }
   return { error: null };

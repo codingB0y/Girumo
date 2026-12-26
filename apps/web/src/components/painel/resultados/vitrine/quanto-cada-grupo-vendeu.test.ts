@@ -19,7 +19,7 @@ const desenhar = (muda: Partial<PropsDosGrupos> = {}) =>
 test("cada grupo com nome, valor com centavos e barra contra o primeiro; o que ficou fora vem por último", () => {
   const html = desenhar();
   assert.match(html, /Grupo 1.*R\$ 200,50.*--p:1.*Grupo sem nome.*R\$ 100,00.*--p:0\.49.*Fora dos grupos.*R\$ 50,00.*Comprou e não está em grupo seu/);
-  assert.match(html, /Se a cliente está em dois grupos, a venda vai para o primeiro em que a Girumo viu ela\./);
+  assert.match(html, /Conta toda compra de quem estava no grupo, mesmo quando a cliente chegou pelo site ou por um anúncio\. Se a cliente está em dois grupos, a venda vai para o primeiro em que a Girumo viu ela\./);
   assert.doesNotMatch(html, /Ver todos/);
 });
 

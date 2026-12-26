@@ -16,8 +16,7 @@
  *
  * `/automatico` e `/44eBras` são as landings de anúncio: `index: false`, mas
  * quem chega por elas nunca teve conta — fora da lista, o clique pago morre num
- * 307 para o login. `/page2` é a segunda direção da home (V3, 15/10/2026), pelo
- * mesmo motivo.
+ * 307 para o login.
  *
  * `/home-nova` é a home nova em conferência (26/12/2026): sai daqui no PR que a puser em "/".
  *
@@ -26,8 +25,6 @@
  */
 export const PUBLIC_PAGES: readonly string[] = [
   "/",
-  "/home-v2",
-  "/page2",
   "/home-nova",
   "/termos",
   "/privacidade",
