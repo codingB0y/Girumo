@@ -13,6 +13,7 @@ import { TenantSite } from "@/components/admin/tenant-site";
 import { TenantPlanGrant } from "@/components/admin/tenant-plan-grant";
 import { TenantRecuperar } from "@/components/admin/tenant-recuperar";
 import { requireAdmin } from "@/lib/admin-guard";
+import { assinaturaViva } from "@/lib/billing/courtesy";
 import { precoCobrado, soDadoAMao } from "@/lib/billing/preco-cobrado";
 import { situacaoDoReprocesso } from "@/lib/jornada/reprocessar-admin";
 import { lerReprocesso } from "@/lib/stores/jornada-reprocessar";
@@ -273,6 +274,7 @@ export default async function AdminTenantDetailPage({ params }: Props) {
               plans={plans ?? []}
               currentPlanId={(subs ?? [])[0]?.plan_id ?? null}
               currentStatus={(subs ?? [])[0]?.status ?? null}
+              assinatura={assinaturaViva((subs ?? [])[0] ?? null, plans ?? [])}
             />
           )}
           <TenantInstagramInvite tenantId={org.id} />

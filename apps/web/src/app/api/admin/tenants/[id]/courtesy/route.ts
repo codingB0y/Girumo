@@ -11,6 +11,7 @@ import {
   courtesyMetadata,
   courtesyResumesAt,
   courtesyUpdateParams,
+  mesmoPlanoQueElaPaga,
   parseCourtesyMonths,
 } from "@/lib/billing/courtesy";
 import { getStripePriceId, normalizePlanCode } from "@/lib/billing/plans";
@@ -81,27 +82,11 @@ export async function POST(req: NextRequest, { params }: Params) {
     .maybeSingle();
   if (planError) return NextResponse.json({ error: planError.message }, { status: 500 });
   if (!plan) return NextResponse.json({ error: "Plano não encontrado." }, { status: 404 });
-  // A concessão manual aceita plano fora do catálogo; a cortesia não, porque no
-  // fim ela COBRA — e cobraria um preço que ninguém mais vende.
-  if (!plan.active) {
-    return NextResponse.json(
-      { error: `O plano ${plan.name} está fora do catálogo — escolha um plano à venda.` },
-      { status: 400 },
-    );
-  }
-
   const planCode = normalizePlanCode(plan.code);
-  const priceId = (plan.stripe_price_id as string | null) ?? getStripePriceId(planCode);
-  if (!priceId) {
-    return NextResponse.json(
-      { error: `O plano ${plan.name} não tem preço no Stripe — não haveria o que cobrar depois.` },
-      { status: 400 },
-    );
-  }
 
   const { data: row, error: rowError } = await supabase
     .from("subscriptions")
-    .select("stripe_subscription_id")
+    .select("plan_id, stripe_subscription_id, metadata")
     .eq("tenant_id", id)
     .maybeSingle();
   if (rowError) return NextResponse.json({ error: rowError.message }, { status: 500 });
@@ -121,11 +106,51 @@ export async function POST(req: NextRequest, { params }: Params) {
     );
     if (decision.kind === "refuse") return NextResponse.json({ error: decision.error }, { status: 409 });
 
+    const item = atual?.items.data[0];
+
+    // Quem continua no próprio plano continua no próprio preço, mesmo que o catálogo tenha mudado.
+    let mesmoPlano = false;
+    if (decision.kind === "update") {
+      // Nunca cair no ramo de criação com uma assinatura viva: seriam duas
+      // cobrando o mesmo cartão no fim da cortesia.
+      if (!atual || !item) throw new Error("Assinatura ativa sem item no Stripe.");
+      const { data: doPreco, error: doPrecoError } = await supabase
+        .from("plans")
+        .select("id")
+        .eq("stripe_price_id", item.price.id);
+      if (doPrecoError) return NextResponse.json({ error: doPrecoError.message }, { status: 500 });
+      mesmoPlano = mesmoPlanoQueElaPaga({
+        planId: String(plan.id),
+        planosDoPreco: (doPreco ?? []).map((p) => String(p.id)),
+        planIdStripe: atual.metadata?.plan_id,
+        linha: row,
+      });
+    }
+
+    // Só quem muda de plano (ou não tem assinatura) passa a pagar o preço do catálogo.
+    let precoNovo: string | null = null;
+    if (!mesmoPlano) {
+      // A concessão manual aceita plano fora do catálogo; a cortesia não, porque no
+      // fim ela COBRA — e cobraria um preço que ninguém mais vende.
+      if (!plan.active) {
+        return NextResponse.json(
+          { error: `O plano ${plan.name} está fora do catálogo — escolha um plano à venda.` },
+          { status: 400 },
+        );
+      }
+      precoNovo = (plan.stripe_price_id as string | null) ?? getStripePriceId(planCode);
+      if (!precoNovo) {
+        return NextResponse.json(
+          { error: `O plano ${plan.name} não tem preço no Stripe — não haveria o que cobrar depois.` },
+          { status: 400 },
+        );
+      }
+    }
+
     const coupon = courtesyCouponParams(months);
     await ensureCoupon(stripe, coupon);
 
     const now = new Date();
-    const item = atual?.items.data[0];
     const resumesAt = courtesyResumesAt({
       status: decision.kind === "update" ? (atual?.status ?? null) : null,
       currentPeriodEnd: item?.current_period_end ?? null,
@@ -145,17 +170,17 @@ export async function POST(req: NextRequest, { params }: Params) {
     let last4: string | null;
     let subscriptionId: string;
     let trocouPlano = false;
+    /** O item que o Stripe vai cobrar no fim, em centavos. */
+    let valorCents: number | null | undefined;
 
     if (decision.kind === "update") {
-      // Nunca cair no ramo de criação com uma assinatura viva: seriam duas
-      // cobrando o mesmo cartão no fim da cortesia.
       if (!atual || !item) throw new Error("Assinatura ativa sem item no Stripe.");
+      const trocarPara = precoNovo === item.price.id ? null : precoNovo;
       const updated = await stripe.subscriptions.update(
         atual.id,
         courtesyUpdateParams({
           itemId: item.id,
-          currentPriceId: item.price.id,
-          priceId,
+          priceId: trocarPara,
           couponId: coupon.id,
           trialing: atual.status === "trialing",
           metadata,
@@ -163,8 +188,12 @@ export async function POST(req: NextRequest, { params }: Params) {
       );
       subscriptionId = updated.id;
       last4 = cardLast4(atual.default_payment_method);
-      trocouPlano = item.price.id !== priceId;
+      trocouPlano = trocarPara !== null;
+      valorCents = mesmoPlano
+        ? item.price.unit_amount
+        : (updated.items?.data[0]?.price.unit_amount ?? (plan.price_cents as number | null));
     } else {
+      if (!precoNovo) throw new Error("Assinatura nova sem preço.");
       const owner = await ownerOf(supabase, id);
       const customerId = await resolveTenantCustomerId({
         supabase,
@@ -191,7 +220,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       const created = await stripe.subscriptions.create(
         courtesyCreateParams({
           customerId,
-          priceId,
+          priceId: precoNovo,
           couponId: coupon.id,
           paymentMethodId: card?.id ?? null,
           metadata,
@@ -204,6 +233,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       );
       subscriptionId = created.id;
       last4 = card?.card?.last4 ?? null;
+      valorCents = created.items?.data[0]?.price.unit_amount ?? (plan.price_cents as number | null);
     }
 
     const volta = resumesAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
@@ -228,15 +258,23 @@ export async function POST(req: NextRequest, { params }: Params) {
     // cortesia que existe. O rastro também está no metadata da assinatura.
     if (logError) console.error("[admin/tenants/courtesy] log de auditoria falhou:", logError.message);
 
-    const valor = plan.price_cents
-      ? `R$ ${(Number(plan.price_cents) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}/mês`
-      : "o preço do plano";
+    // No mesmo plano nunca vale o catálogo: o valor é o do item dela, ou nenhum.
+    const valor =
+      valorCents != null
+        ? `de R$ ${(valorCents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}/mês`
+        : mesmoPlano
+          ? "do preço que ela já paga"
+          : "do preço do plano";
     const cobranca = last4
-      ? `Em ${volta} volta a cobrança de ${valor} no cartão final ${last4}.`
-      : `Em ${volta} volta a cobrança de ${valor}, mas não há cartão salvo: o cliente vai precisar pagar pelo portal.`;
+      ? `Em ${volta} volta a cobrança ${valor} no cartão final ${last4}.`
+      : `Em ${volta} volta a cobrança ${valor}, mas não há cartão salvo: o cliente vai precisar pagar pelo portal.`;
     // Trocar de plano é permanente, não só durante a cortesia — e é a parte que
     // vira cobrança maior do que o cliente esperava.
-    const troca = trocouPlano ? ` O plano da assinatura mudou de vez para ${plan.name}.` : "";
+    const troca = trocouPlano
+      ? ` O plano da assinatura mudou de vez para ${plan.name}.`
+      : mesmoPlano
+        ? " O preço que a loja paga não muda."
+        : "";
 
     return NextResponse.json({
       success: true,
