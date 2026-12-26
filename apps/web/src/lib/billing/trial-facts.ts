@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { precoCobrado } from "./preco-cobrado";
 import type { TrialFacts } from "./trial";
 
 /**
@@ -44,7 +45,7 @@ export async function readTrialFacts(supabase: SupabaseClient, tenantId: string)
           periodEnd: (linha.current_period_end as string | null) ?? null,
           cancelReason: meta?.cancel_reason ?? null,
           planName: plano?.name ?? null,
-          priceCents: plano?.price_cents ?? null,
+          priceCents: precoCobrado(linha, plano?.price_cents),
           cancelAtPeriodEnd: linha.cancel_at_period_end === true,
         }
       : null,

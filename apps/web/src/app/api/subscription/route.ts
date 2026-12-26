@@ -3,6 +3,7 @@ import { getSessionAccountId } from "@/lib/session";
 import { getTenantContext } from "@/lib/supabase/tenant-context";
 import { findMembershipTenantId } from "@/lib/session-tenant";
 import { metadataBase } from "@/lib/billing/manual-grant";
+import { precoCobrado } from "@/lib/billing/preco-cobrado";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,7 +28,7 @@ export async function GET(req: Request) {
 
   const { data, error } = await getSupabaseAdmin()
     .from("subscriptions")
-    .select("status, current_period_end, cancel_at_period_end, metadata, plans(code, name, price_cents)")
+    .select("status, current_period_end, cancel_at_period_end, stripe_subscription_id, metadata, plans(code, name, price_cents)")
     .eq("tenant_id", tenantId)
     .maybeSingle();
 
@@ -36,7 +37,11 @@ export async function GET(req: Request) {
 
   // Só o que as telas usam: `metadata` guarda também a concessão manual, com o motivo que a Girumo escreve para si.
   const { stripe_status, cancel_reason } = metadataBase(data.metadata);
-  return Response.json({ ...data, metadata: { stripe_status, cancel_reason } });
+  const { stripe_subscription_id, plans, ...resto } = data;
+  const plano = plans as unknown as { price_cents: number | null } | null;
+  // O preço na resposta é o que ESTA loja paga, não o de venda.
+  const price_cents = precoCobrado({ stripe_subscription_id, metadata: data.metadata }, plano?.price_cents);
+  return Response.json({ ...resto, metadata: { stripe_status, cancel_reason }, plans: plano && { ...plano, price_cents } });
 }
 
 export async function POST() {
