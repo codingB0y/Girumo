@@ -148,7 +148,7 @@ test("o que ficou por terminar toca uma vez por semana, cada exclusão com o avi
   for (const [title, message] of [
     ["Há exclusão de loja para terminar", "A exclusão da loja aaaaaaaa ainda não terminou. Termine em Encerramentos, no menu."],
     ["Há exclusão de loja para terminar", "A exclusão da loja bbbbbbbb ainda não terminou. Termine em Encerramentos, no menu."],
-    ["Há registros de acesso com mais de 6 meses", "A política de privacidade promete guardar por 6 meses, e 3 registros passaram disso. Apague em Encerramentos, no menu."],
+    ["Há registros de acesso com mais de 6 meses", "A política de privacidade promete guardar por 6 meses, e 3 registros passaram disso: a rotina da manhã não conseguiu apagar. Apague em Encerramentos, no menu."],
   ]) {
     const deste = avisos.filter((a) => a.message === message);
     assert.ok(deste.length === 2 || deste.length === 3, `${deste.length} avisos em 14 dias`);
@@ -167,7 +167,7 @@ test("outra que para na mesma semana toca na hora; com um registro só, no singu
   const [umSo, nenhum] = [pendencias([], 1), pendencias([], 0)];
   await umSo.avisar();
   await nenhum.avisar();
-  assert.match([...umSo.sino.values()].map((a) => a.message).join(), /^A política .* e 1 registro passou disso\./);
+  assert.match([...umSo.sino.values()].map((a) => a.message).join(), /^A política .* e 1 registro passou disso: /);
   assert.equal(nenhum.sino.size, 0);
 });
 
@@ -177,7 +177,7 @@ test("o e-mail diz só a quantidade e leva à tela", () => {
   assert.match(html, /1 loja encerrada já passou do prazo de 90 dias e 2 lojas encerradas chegam ao prazo nos próximos 30 dias\./);
   assert.match(html, /href="https:\/\/app\.girumo\.test\/admin\/encerramentos"/);
   assert.match(encerramentosEmail(0, 1, false, "").html, /\s1 loja encerrada chega ao prazo nos próximos 30 dias\./);
-  assert.match(html, /Nada é apagado sozinho/);
+  assert.match(html, /Nenhuma loja sai sozinha/);
   assert.match(encerramentosEmail(0, 1, true, "").html, /A chave de apagar sem o toque está ligada.* se alguma não sair o sino diz por quê\./);
   const semLer = encerramentosEmail(0, 1, null, "").html;
   assert.match(semLer, / Abra a tela, confira o que sai e confirme\./);

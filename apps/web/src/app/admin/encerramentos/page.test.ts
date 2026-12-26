@@ -69,7 +69,7 @@ test("cada loja na lista dela, com o prazo e o que sai", async () => {
   // A loja que alguém tentou apagar e não saiu, ou que acabou de encerrar, também dá para achar e apagar daqui.
   assert.match(secao(html, "Com mais de 30 dias pela frente"), new RegExp(`Loja no Prazo.*Encerrada em ${dia(haDias(10))}. Apagar até ${dia(haDias(10), 90)}\\..*Sai: 1\\.235 linhas.*>Excluir<`));
   assert.match(secao(html, "Sem dono"), new RegExp(`Loja Antiga.*No ar desde ${dia(haDias(400))}, sem nenhum dono`));
-  assert.match(secao(html, "Registros de acesso"), /1 registro já pode sair/);
+  assert.match(secao(html, "Registros de acesso"), /1 registro já devia ter saído\. A rotina da manhã apaga sozinha .* e desta vez não conseguiu\./);
   assert.match(secao(html, "Últimas exclusões"), new RegExp(`${dia(haDias(1))}, sem o toque: 1\\.200 linhas em 1 tabela, 3 arquivos \\(2,5 MB\\) e 1 login\\. 4 registros de acesso guardados`));
 });
 
@@ -117,7 +117,7 @@ test("a única vencida está por terminar: a lista das vencidas não diz que nen
 test("a chave nasce desligada; ligada, diz quem ligou e o que a rotina faz com cada loja", async () => {
   const daRotina = /Com a chave ligada/;
   const desligada = await abrir();
-  assert.match(secao(desligada, "Apagar sem o toque"), /Desligada: nada sai sozinho.*aria-checked="false"/);
+  assert.match(secao(desligada, "Apagar sem o toque"), /Desligada: nenhuma loja sai sozinha.*aria-checked="false"/);
   assert.doesNotMatch(desligada, daRotina);
   tabelas.store_deletion_settings = [{ automatic: true, changed_by: ADMIN.id, changed_at: haDias(5) }];
   const html = await abrir();

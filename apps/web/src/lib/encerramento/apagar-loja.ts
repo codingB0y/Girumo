@@ -149,7 +149,7 @@ async function desligar(tenantId: string, loja: LojaParaApagar, deps: DepsDoApag
 
 /**
  * Um login por vez, relendo quem só serve a esta loja: quem entrou em outra no meio do caminho fica. As sessões e o aceite dos
- * termos, que são os registros de acesso, caem com o login, e por isso a cópia vem antes.
+ * termos caem com o login, e com eles os acessos que ainda não estavam gravados: por isso a cópia vem antes.
  */
 async function tirarLogins(tenantId: string, deps: DepsDoApagar): Promise<void> {
   let deAntes: string | undefined;

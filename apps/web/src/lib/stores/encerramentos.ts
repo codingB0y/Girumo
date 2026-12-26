@@ -68,7 +68,8 @@ export async function gravarAvisosAoAdmin(avisos: AvisoAoAdmin[]): Promise<numbe
 
 /**
  * Copia IP, data e hora dos acessos dos últimos 6 meses destes logins (Marco Civil, art. 15): o que as sessões abertas e o
- * aceite dos termos ainda têm. Sempre ANTES de apagar o login, que leva os dois. `ip`: o de quem pede a exclusão agora.
+ * aceite dos termos têm e ainda não estava gravado. Sempre ANTES de apagar o login, que leva os dois. `ip`: o de quem pede a
+ * exclusão agora. O registro de cada entrada é de `lib/auth/registro-de-acesso.ts`.
  */
 export async function guardarAcessos(tenantId: string, logins: string[], ip: string | null = null): Promise<number> {
   const { data, error } = await getSupabaseAdmin().rpc("keep_access_records", { p_tenant: tenantId, p_users: logins, p_ip: ip });
@@ -80,16 +81,21 @@ export async function guardarAcessos(tenantId: string, logins: string[], ip: str
 
 /** Seis meses nunca passam de 184 dias: nenhum registro sai antes da hora. */
 const DIAS_DO_ACESSO = 184;
-const antesDe = (agora: Date) => new Date(agora.getTime() - DIAS_DO_ACESSO * 86_400_000).toISOString();
+/** A rotina apaga uma vez por dia. Passou disto além do prazo, ela falhou mais de uma manhã. */
+const DIAS_DE_ATRASO = 2;
+const haDias = (dias: number, agora: Date) => new Date(agora.getTime() - dias * 86_400_000).toISOString();
 
+/** Os que a rotina já devia ter apagado. O normal é nenhum. */
 export async function contarAcessosVencidos(agora: Date = new Date()): Promise<number> {
-  const { count, error } = await getSupabaseAdmin().from("access_records").select("id", { count: "exact", head: true }).lt("accessed_at", antesDe(agora));
+  const { count, error } = await getSupabaseAdmin()
+    .from("access_records").select("id", { count: "exact", head: true }).lt("accessed_at", haDias(DIAS_DO_ACESSO + DIAS_DE_ATRASO, agora));
   if (error) throw new Error(`access_records: ${error.message}`);
   return count ?? 0;
 }
 
+/** De todas as pessoas e todas as lojas: é prazo da política, e não decisão por loja. */
 export async function apagarAcessosVencidos(agora: Date = new Date()): Promise<number> {
-  const { count, error } = await getSupabaseAdmin().from("access_records").delete({ count: "exact" }).lt("accessed_at", antesDe(agora));
+  const { count, error } = await getSupabaseAdmin().from("access_records").delete({ count: "exact" }).lt("accessed_at", haDias(DIAS_DO_ACESSO, agora));
   if (error) throw new Error(`access_records: ${error.message}`);
   return count ?? 0;
 }

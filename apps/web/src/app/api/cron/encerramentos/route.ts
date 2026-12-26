@@ -3,13 +3,14 @@ import { avisarPendencias, avisarPrazos } from "@/lib/encerramento/avisar";
 import { conferirExclusoes } from "@/lib/encerramento/conferir";
 import { apagarSemToque } from "@/lib/encerramento/rotina";
 import { passarPelasMontagens } from "@/lib/montagem/prazos";
+import { apagarAcessosVencidos } from "@/lib/stores/encerramentos";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 /** Desfazer uma montagem espera a Zernio uns segundos por loja; apagar uma loja, com a chave ligada, leva mais. */
 export const maxDuration = 300;
 
-/** Se o aviso ou a conferência falhou, nada sai. */
+/** Se o aviso ou a conferência falhou, nenhuma loja sai. */
 async function rodar() {
   const avisos = await avisarPrazos();
   await conferirExclusoes();
@@ -17,10 +18,12 @@ async function rodar() {
 }
 
 async function passarPelosEncerramentos() {
+  // O registro de acesso sai aos 6 meses em todas as lojas: não espera a chave, nem o resto da rotina.
+  const acessosApagados = await apagarAcessosVencidos().catch(anotar);
   const feito = await rodar().catch(anotar);
   // Depois da rotina, que pode ter terminado o que faltava, e mesmo se ela falhou: é quem conta o que ficou.
   const pendencias = await avisarPendencias().catch(anotar);
-  return feito && pendencias && { ...feito, ...pendencias };
+  return acessosApagados !== null && feito && pendencias && { ...feito, acessosApagados, ...pendencias };
 }
 
 function anotar(e: unknown): null {
@@ -30,9 +33,9 @@ function anotar(e: unknown): null {
 
 /**
  * GET /api/cron/encerramentos — uma vez por dia pelo Vercel Cron (vercel.json), com `Authorization: Bearer <CRON_SECRET>`.
- * Avisa o admin das lojas encerradas cujo prazo de 90 dias venceu ou vence nos próximos 30, confere de novo as que já foram
- * apagadas e, só com a chave ligada, apaga. Ao lado, encerra as montagens do G que passaram do prazo sem ok. Um não segura o
- * outro.
+ * Apaga os registros de acesso que passaram dos 6 meses, avisa o admin das lojas encerradas cujo prazo de 90 dias venceu ou
+ * vence nos próximos 30, confere de novo as que já foram apagadas e, só com a chave ligada, apaga as vencidas. Ao lado, encerra
+ * as montagens do G que passaram do prazo sem ok. Um não segura o outro.
  */
 export async function GET(req: Request): Promise<Response> {
   if (!isCronAuthorized(req.headers.get("authorization"), process.env.CRON_SECRET ?? "")) {

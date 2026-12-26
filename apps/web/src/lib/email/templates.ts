@@ -757,7 +757,7 @@ export function encerramentosEmail(vencidas: number, aVencer: number, semToque: 
         A política de privacidade promete apagar os dados em até 90 dias depois do encerramento. ${
           semToque
             ? "A chave de apagar sem o toque está ligada: a loja que o dono encerrou sai sozinha três dias antes do prazo. A suspensa espera por você na tela, e se alguma não sair o sino diz por quê."
-            : `${semToque === null ? "Abra" : "Nada é apagado sozinho: abra"} a tela, confira o que sai e confirme.`
+            : `${semToque === null ? "Abra" : "Nenhuma loja sai sozinha: abra"} a tela, confira o que sai e confirme.`
         }
       </p>
       ${button("Ver encerramentos", `${appUrl}/admin/encerramentos`)}
