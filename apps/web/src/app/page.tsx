@@ -20,7 +20,7 @@ const JSON_LD_FAQ = {
   })),
 };
 
-const ANUAIS = PLANS.map((p) => p.annualPrice);
+const PRECOS = PLANS.map((p) => p.price);
 
 const JSON_LD_SOFTWARE = {
   "@context": "https://schema.org",
@@ -33,13 +33,9 @@ const JSON_LD_SOFTWARE = {
   offers: {
     "@type": "AggregateOffer",
     priceCurrency: "BRL",
-    // "127" hoje. Desde a Vitrine (15/10/2026) o seletor dos planos abre no
-    // Anual, então o preço EM DESTAQUE é o mensal equivalente do anual; o mensal
-    // aparece riscado ("De R$ 197 por") e na linha "No mensal" da tabela. A faixa
-    // do dado estruturado acompanha o destaque — senão o snippet do Google promete
-    // um preço que a página não destaca. Sai de PLANS.
-    lowPrice: String(Math.min(...ANUAIS)),
-    highPrice: String(Math.max(...ANUAIS)),
+    // Faixa do preço mensal dos planos, o mesmo que a página mostra. Sai de PLANS.
+    lowPrice: String(Math.min(...PRECOS)),
+    highPrice: String(Math.max(...PRECOS)),
     // Essencial, Growth e Operação. Sem este campo o AggregateOffer fica
     // incompleto e o Google costuma descartar o bloco inteiro em vez de exibir
     // a faixa de preço.

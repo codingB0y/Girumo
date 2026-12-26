@@ -112,8 +112,7 @@ function CartaoComecando() {
       <div className="absolute inset-x-0 bottom-0 p-[18px] text-white lg:px-7 lg:py-[26px]">
         <h3 className="font-brand text-[21px] font-bold tracking-[-.015em] lg:text-2xl">Começando</h3>
         <p className="mt-2 max-w-[32em] text-[15.5px] leading-normal text-white/90">
-          Até 5 grupos e um celular conectado. É o plano Essencial: {reais(essencial.price)} por mês, ou{" "}
-          {reais(essencial.annualPrice)} por mês no anual.
+          Até 5 grupos e um celular conectado. É o plano Essencial: {reais(essencial.price)} por mês.
         </p>
         <a
           href="#planos"
