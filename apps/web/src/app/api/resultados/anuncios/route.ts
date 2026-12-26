@@ -1,3 +1,4 @@
+import { recusaForaDoPlano } from "@/lib/billing/fora-do-plano";
 import { hasPermission } from "@/lib/permissions";
 import { periodoDaBusca } from "@/lib/resultados/periodo-anuncios";
 import { semGasto, type RelatorioParaTela, type RespostaAnuncios } from "@/lib/resultados/relatorio-anuncios";
@@ -43,6 +44,8 @@ export async function GET(req: Request): Promise<Response> {
   if (!lido.ok) return resposta({ error: lido.erro }, 400);
 
   try {
+    const recusa = await recusaForaDoPlano(tenantId, "ads");
+    if (recusa) return recusa;
     let relatorio = await relatorioDeAnuncios(tenantId, lido.periodo);
     if (veGasto && busca.get("jornada") === "1" && (await getJourneyEnabled(tenantId))) {
       relatorio = await relatorioComGastoDaJornada(tenantId, lido.periodo, relatorio);

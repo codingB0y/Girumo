@@ -22,6 +22,8 @@ let falhar = false;
 let relatorioFora = false;
 /** O que PATCH e DELETE devolvem: vazio = o id não é desta loja (o filtro de tenant não achou). */
 let alteradas: unknown[] = [];
+/** A leitura da lista do plano; `null` é a loja de antes dos planos P, M e G. */
+let plano: [number, unknown] = [200, [{ plan_features: null }]];
 
 const LANCAMENTOS = [
   { id: L1, utm_campaign: "Remarketing", starts_on: "2026-10-01", ends_on: "2026-10-10", amount: 240 },
@@ -56,6 +58,7 @@ const supabase = createServer((req, res) => {
     if (url.pathname === "/auth/v1/user") [status, corpo] = [200, { id: "usuario-1", email: "dono@loja.test" }];
     else if (url.pathname === "/rest/v1/memberships") [status, corpo] = [200, [{ tenant_id: "loja-b", role: papel, modules: [] }]];
     else if (falhar) [status, corpo] = [500, { code: "XX000", message: "segredo do banco" }];
+    else if (chave === "GET /rest/v1/tenant_settings") [status, corpo] = plano;
     else if (chave === "POST /rest/v1/rpc/attribution_report") {
       [status, corpo] = relatorioFora ? [500, { code: "XX000", message: "segredo do banco" }] : [200, RELATORIO];
     }
@@ -83,6 +86,7 @@ beforeEach(() => {
   falhar = false;
   relatorioFora = false;
   alteradas = [];
+  plano = [200, [{ plan_features: null }]];
 });
 
 function pedir(metodo: string, caminho = "/api/anuncios/gasto", corpo?: unknown): Request {
@@ -256,4 +260,53 @@ test("banco fora: 500 com mensagem nossa, nunca a do banco", async () => {
     assert.equal(r.status, 500);
     assert.doesNotMatch(await r.text(), /segredo/);
   }
+});
+
+const comLista = (lista: string[] | null) => void (plano = [200, [{ plan_features: lista }]]);
+const osQueTravam = async () => [
+  await GET(pedir("GET")),
+  await POST(pedir("POST", undefined, BOM)),
+  await PATCH(pedir("PATCH", `/api/anuncios/gasto/${L1}`, BOM), comId(L1)),
+];
+
+test("plano: lista nula e lista com Anúncios respondem igual", async () => {
+  alteradas = [{ id: L1, ...BOM }];
+  const ler = async () => Promise.all((await osQueTravam()).map(async (r) => [r.status, await r.text()]));
+  const antes = await ler();
+  assert.deepEqual(antes.map((r) => r[0]), [200, 201, 200]);
+  comLista(["ads"]);
+  assert.deepEqual(await ler(), antes);
+});
+
+test("plano P: 403 fora_do_plano em GET, POST e PATCH, e nada chega em ad_spend nem no relatório", async () => {
+  comLista([]);
+  for (const r of await osQueTravam()) {
+    assert.deepEqual([r.status, r.headers.get("cache-control")], [403, "no-store"]);
+    assert.deepEqual(await r.json(), { code: "fora_do_plano", size: "m", error: "Anúncios vem no plano M." });
+  }
+  assert.equal(noGasto().length, 0);
+  const lida = chamadas.find((c) => c.url.pathname === "/rest/v1/tenant_settings");
+  assert.equal(lida?.url.searchParams.get("tenant_id"), "eq.loja-b");
+});
+
+test("plano P: apagar um lançamento sempre pode, sem consultar o plano", async () => {
+  comLista([]);
+  alteradas = [{ id: L1 }];
+  assert.equal((await DELETE(pedir("DELETE", `/api/anuncios/gasto/${L1}`), comId(L1))).status, 200);
+  assert.equal(chamadas.some((c) => c.url.pathname === "/rest/v1/tenant_settings"), false);
+});
+
+test("plano ilegível: o 500 da rota, sem gravar nada", async (t) => {
+  t.mock.method(console, "error", () => {});
+  plano = [500, { code: "XX000", message: "segredo do banco" }];
+  const respostas = await osQueTravam();
+  assert.deepEqual(
+    await Promise.all(respostas.map(async (r) => [r.status, ((await r.json()) as { error: string }).error])),
+    [
+      [500, "Não deu para carregar os lançamentos de gasto."],
+      [500, "Não deu para salvar o gasto."],
+      [500, "Não deu para salvar o gasto."],
+    ],
+  );
+  assert.equal(noGasto().length, 0);
 });

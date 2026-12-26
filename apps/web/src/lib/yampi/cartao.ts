@@ -22,6 +22,8 @@ export type CartaoYampi = {
     /** O pedido de teste do frete; null = o site não mostra o frete. */
     frete_conferido_em: string | null;
   };
+  /** Só quando o plano não dá a Yampi e a loja não a usa: a tela mostra o tamanho no lugar do formulário. */
+  fora_do_plano?: "m";
 };
 
 /** Só as frases que o próprio app escreve em `last_error` chegam à tela. */

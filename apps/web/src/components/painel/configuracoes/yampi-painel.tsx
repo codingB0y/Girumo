@@ -5,6 +5,7 @@
 import React, { useEffect, useRef, useState } from "react";
 
 import { AlertTriangle, Loader2 } from "lucide-react";
+import { ForaDoPlano } from "@/components/painel/fora-do-plano";
 import { irAte } from "@/components/painel/ir-ate";
 import type { CartaoYampi } from "@/lib/yampi/cartao";
 import { cn } from "@/lib/utils";
@@ -28,6 +29,8 @@ export type PropsDaYampi = {
   erroDoFrete: string | null;
   /** Vazio = tirar o pedido salvo. */
   onSalvarPedido: (numero: string) => void;
+  /** Dono e administração: quem pode pedir para subir de plano. */
+  podePedir?: boolean;
   /** Blocos de cada módulo (Rastreio, Recuperar); só aparecem com conexão. */
   children?: React.ReactNode;
 };
@@ -231,6 +234,15 @@ export function PainelDaYampi(p: PropsDaYampi): React.JSX.Element {
     );
   }
   const c = cartao.conexao;
+  if (!c && cartao.fora_do_plano) {
+    return (
+      <Cartao>
+        <div className="mt-4">
+          <ForaDoPlano recurso="yampi" podePedir={p.podePedir === true} semMoldura />
+        </div>
+      </Cartao>
+    );
+  }
   if (!c) {
     return (
       <Cartao subtitulo="não conectada">
