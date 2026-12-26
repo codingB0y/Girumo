@@ -1,6 +1,6 @@
 # Jornada V5: comprou estando no grupo
 
-25/12/2026. Migração `20261225290000_jornada_comprou_no_grupo.sql`; conferência `infra/tests/jornada-comprou-no-grupo-check.sql`.
+25/12/2026. Migrações `20261225290000_jornada_comprou_no_grupo.sql` e `20261226100000_sales_by_group.sql`; conferência `infra/tests/jornada-comprou-no-grupo-check.sql`.
 
 ## Por que
 
@@ -11,8 +11,9 @@ origem".
 ## Contrato
 
 - **`journey_sales_in_group(p_tenant, p_vendas uuid[]) → uuid[]`**, só `service_role`: das vendas pedidas, as de quem
-  estava num grupo da loja quando comprou. Lê `group_participants`: a pessoa já tinha aparecido na lista (`first_seen_at`)
-  e ainda estava nela na última leitura do grupo, ou numa de até dois dias antes da compra.
+  estava num grupo da loja quando comprou. Desde 26/12/2026 a regra mora em `sales_first_group`, a mesma de "Quanto cada
+  grupo vendeu" (`system/planos/V1-A.md`): entrou por um grupo antes da compra, ou já tinha aparecido na lista de um e ainda
+  estava nela na última leitura antes da compra. A folga fixa de dois dias saiu.
 - **Não conta:** grupo que a loja não administra, equipe (admin de qualquer grupo), número da própria loja, telefone de
   mais de uma pessoa, número de fora do Brasil, quem saiu antes de comprar, quem só apareceu na lista depois e pessoa
   esquecida.

@@ -13,7 +13,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 export type NumeroDoAtendimento = { instanceId: string; instanceName: string; status: string; phone: string | null };
 
-export const PRIVADO_SEM_ADDON = "O número do atendimento vem com o Recuperar ou o Rastreio. Ative um deles primeiro.";
+export const PRIVADO_SEM_ADDON = "O número do atendimento vem com o Recuperar ou o Rastreio.";
 
 /** Valor de `instances.metadata.privado_recusado` quando o chip é o dos grupos. */
 export const CHIP_DOS_GRUPOS = "numero_dos_grupos";
