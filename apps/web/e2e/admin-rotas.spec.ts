@@ -138,11 +138,16 @@ test.describe("/admin/pagina mostra o que a página mediu", () => {
     ]);
     expect(error).toBeNull();
 
-    await page.goto("/admin/pagina");
-    for (const dias of [7, 30]) {
-      const periodo = page.getByRole("region", { name: `Últimos ${dias} dias` });
-      await expect(periodo.getByRole("listitem").filter({ hasText: botao })).toHaveText(`${botao}2`);
-      await expect(periodo.getByText("Chegaram ao preço")).toBeVisible();
+    try {
+      await page.goto("/admin/pagina");
+      for (const dias of [7, 30]) {
+        const periodo = page.getByRole("region", { name: `Últimos ${dias} dias` });
+        await expect(periodo.getByRole("listitem").filter({ hasText: botao })).toHaveText(`${botao}2`);
+        await expect(periodo.getByText("Chegaram ao preço")).toBeVisible();
+      }
+    } finally {
+      // O relatório lista só os dez botões mais tocados: sobra de outras rodadas empurraria este para fora.
+      await banco.from("acquisition_events").delete().eq("visit_id", visita.visit_id);
     }
   });
 });

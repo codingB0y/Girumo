@@ -18,7 +18,10 @@ values
   ('page_view',      '/',       null,     null, 'visita-c1', null, null, '2001-06-09 03:01Z'),
   -- Visita D: um minuto antes da meia-noite, so entra nos 30 dias.
   ('page_view',      '/',       null,     null, 'visita-d1', null, null, '2001-06-09 02:59Z'),
-  -- Outra pagina nao entra.
+  -- Visita F: entrou por outra pagina, com anuncio, e depois abriu a principal.
+  ('page_view',      '/precos', null,     null, 'visita-f1', 'outra-porta', null, '2001-06-13 12:00Z'),
+  ('page_view',      '/',       null,     null, 'visita-f1', null, null, '2001-06-13 12:01Z'),
+  -- So outra pagina: nao entra.
   ('page_view',      '/lp4',    null,     null, 'visita-e1', null, null, '2001-06-15 12:00Z');
 
 do $$
@@ -27,17 +30,17 @@ declare
   trinta jsonb := public.acquisition_report(30, '2001-06-15 18:00Z');
   vazio  jsonb := public.acquisition_report(7,  '1999-01-01 00:00Z');
   esperado jsonb := jsonb_build_object(
-    'visits', 3,
+    'visits', 4,
     'reachedPrice', 1,
     'whatsapp',  '[{"name":"rodape","total":2}]'::jsonb,
     'signups',   '[{"name":"m","total":1}]'::jsonb,
     'questions', '[{"name":"preco-alto","total":1}]'::jsonb,
-    'sources',   '[{"name":"Direto","total":1},{"name":"anuncio","total":1},{"name":"google.com","total":1}]'::jsonb);
+    'sources',   '[{"name":"Direto","total":1},{"name":"anuncio","total":1},{"name":"google.com","total":1},{"name":"outra-porta","total":1}]'::jsonb);
 begin
   if sete <> esperado then
     raise exception 'FALHOU: 7 dias deu %', sete;
   end if;
-  if (trinta ->> 'visits')::int <> 4 then
+  if (trinta ->> 'visits')::int <> 5 then
     raise exception 'FALHOU: 30 dias deu %', trinta;
   end if;
   if vazio <> '{"visits":0,"reachedPrice":0,"whatsapp":[],"signups":[],"questions":[],"sources":[]}'::jsonb then
