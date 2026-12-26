@@ -53,3 +53,38 @@ export function planFeaturesChange({ plan, switches, current, instagramAddonLive
   }
   return change;
 }
+
+export type SetupUndoInput = PlanFeaturesInput & {
+  /** A lista de antes da montagem, nula inclusive. */
+  previous: readonly string[] | null;
+  /** O plano de agora é o mesmo de quando a montagem abriu. */
+  samePlan: boolean;
+  /** Havia plano quando a montagem abriu. Sem ele, o plano de agora é a primeira compra, e vale por inteiro. */
+  hadPlan: boolean;
+  /** O Instagram estava ligado à mão antes da montagem. */
+  instagramByHand: boolean;
+};
+
+/**
+ * O que muda quando a montagem do G acaba sem pagamento. Mesmo plano de antes: a lista volta a ser a que era, e desliga só o
+ * que o G tinha ligado. Trocou de plano no meio: vale o plano novo. Nos dois casos, lista que era nula volta nula, e a loja
+ * de antes não sai com trava que não tinha. A exceção é quem não tinha plano e assinou no meio: essa comprou, e não é de antes.
+ */
+export function setupUndoChange({ previous, samePlan, hadPlan, instagramByHand, ...i }: SetupUndoInput): PlanFeaturesChange {
+  const keepsInstagram = instagramByHand || i.instagramAddonLive;
+  if (!samePlan) {
+    const change = planFeaturesChange(i);
+    return {
+      features: previous === null && (hadPlan || !i.plan) ? null : (change.features ?? []),
+      turnOn: change.turnOn,
+      turnOff: change.turnOff.filter((s) => !(s === "instagram" && keepsInstagram)),
+    };
+  }
+  const listed = (feature: string): boolean => i.current?.includes(feature) ?? false;
+  return {
+    // Chave que o admin mexeu durante a montagem saiu da lista: é "à mão", e continua sendo.
+    features: previous === null ? null : ALL_FEATURES.filter((f) => previous.includes(f) && (!isSwitch(f) || listed(f))),
+    turnOn: [],
+    turnOff: SWITCHES.filter((s) => i.switches[s] && listed(s) && !previous?.includes(s) && !(s === "instagram" && keepsInstagram)),
+  };
+}

@@ -12,11 +12,13 @@ const M = "22222222-2222-4222-8222-222222222222";
 const FREE = "33333333-3333-4333-8333-333333333333";
 const settings: Linha[] = [];
 const assinatura: Linha = { id: "sub-linha", tenant_id: LOJA, plan_id: FREE, status: "active", stripe_subscription_id: null, metadata: {} };
+const montagens: Linha[] = [];
 const mundo = servirAdmin({
   organizations: [{ id: LOJA, tenant_id: LOJA, name: "Loja Exemplo", stripe_customer_id: null }],
   plans: [{ id: M, code: "GROWTH", name: "Growth" }, { id: FREE, code: "FREE", name: "Free" }],
   subscriptions: [assinatura],
   tenant_settings: settings,
+  setup_orders: montagens,
   ...Object.fromEntries(["ig_flows", "ig_runs", "notifications", "meta_ads_connections", "journey_whatsapp"].map((t) => [t, []])),
 });
 
@@ -30,7 +32,7 @@ async function agir(corpo: unknown) {
 }
 
 beforeEach(() => {
-  settings.length = 0;
+  settings.length = montagens.length = 0;
   Object.assign(assinatura, { plan_id: FREE, status: "active" });
 });
 
@@ -64,4 +66,14 @@ test("plano fora do catálogo: concede, não mexe nas funções e avisa", async 
   assert.equal(status, 200);
   assert.deepEqual(escritas.map((e) => e.tabela), ["subscriptions"]);
   assert.match(message!, /não liga nem desliga funções/);
+});
+
+test("com a montagem do G aberta, conceder e revogar recusam sem gravar nada", async () => {
+  montagens.push({ id: "m1", tenant_id: LOJA, closed_at: null });
+  for (const corpo of [{ action: "grant", planId: M }, { action: "revoke" }]) {
+    const { status, escritas } = await agir(corpo);
+    assert.deepEqual([status, escritas], [409, []]);
+  }
+  montagens[0].closed_at = "2026-12-01T00:00:00Z";
+  assert.equal((await agir({ action: "grant", planId: M })).status, 200);
 });

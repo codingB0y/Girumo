@@ -39,7 +39,7 @@ export const APAGAR: readonly string[] = [
   // Números do WhatsApp
   "engine_events", "instance_send_state", "logs", "instances",
   // A conta
-  "admin_alerts", "agent_configs", "celebrations", "notifications", "playbook_progress", "testimonials", "uploads",
+  "admin_alerts", "agent_configs", "celebrations", "notifications", "playbook_progress", "testimonials", "uploads", "setup_orders",
   "tenant_settings", "subscriptions", "memberships", "users", "organizations",
 ];
 

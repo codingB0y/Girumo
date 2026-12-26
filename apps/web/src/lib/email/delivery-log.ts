@@ -22,6 +22,8 @@ export type EmailKind =
   | "convite_quebrado"
   | "alert_optout"
   | "trial_ending"
+  | "setup_ending"
+  | "setup_ended"
   | "bling_reconectar"
   | "rastreio"
   | "rastreio_problema";

@@ -10,6 +10,7 @@ import { TenantJornada } from "@/components/admin/tenant-jornada";
 import { TenantMetaAds } from "@/components/admin/tenant-meta-ads";
 import { TenantWhatsapp } from "@/components/admin/tenant-whatsapp";
 import { TenantSite } from "@/components/admin/tenant-site";
+import { TenantMontagem } from "@/components/admin/tenant-montagem";
 import { TenantPlanGrant } from "@/components/admin/tenant-plan-grant";
 import { TenantRecuperar } from "@/components/admin/tenant-recuperar";
 import { requireAdmin } from "@/lib/admin-guard";
@@ -278,6 +279,7 @@ export default async function AdminTenantDetailPage({ params }: Props) {
               assinatura={assinaturaViva((subs ?? [])[0] ?? null, plans ?? [])}
             />
           )}
+          <TenantMontagem tenantId={org.id} />
           <TenantInstagramInvite tenantId={org.id} />
           <TenantRastreio tenantId={org.id} enabled={rastreio} />
           <TenantChat tenantId={org.id} enabled={chat} />

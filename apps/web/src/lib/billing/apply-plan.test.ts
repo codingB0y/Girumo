@@ -41,13 +41,14 @@ const postgrest = createServer((req, res) => {
 
 let applyPlan: typeof import("./apply-plan").applyPlan;
 let applyPlanById: typeof import("./apply-plan").applyPlanById;
+let planGivesInstagram: typeof import("./tenant-features").planGivesInstagram;
 let tenantHasFeature: typeof import("./tenant-features").tenantHasFeature;
 before(async () => {
   await new Promise<void>((ready) => postgrest.listen(0, "127.0.0.1", ready));
   process.env.SUPABASE_URL = `http://127.0.0.1:${(postgrest.address() as AddressInfo).port}`;
   process.env.SUPABASE_SERVICE_ROLE_KEY = "chave-do-postgrest-falso";
   ({ applyPlan, applyPlanById } = await import("./apply-plan"));
-  ({ tenantHasFeature } = await import("./tenant-features"));
+  ({ tenantHasFeature, planGivesInstagram } = await import("./tenant-features"));
 });
 after(() => void postgrest.close());
 beforeEach(() => {
@@ -66,6 +67,7 @@ function fakeDeps(over: Partial<ApplyPlanDeps> = {}): { calls: string[]; deps: A
   return {
     calls,
     deps: {
+      setupOpen: async () => false,
       instagramAddonLive: note("addon?", false),
       forgetJourney: () => void calls.push("esquece"),
       invalidateSite: () => void calls.push("invalida"),
@@ -126,6 +128,16 @@ test("loja de antes que desce do G com o Instagram ligado: nada desliga, e diz q
   const noStripe = fakeDeps({ instagramAddonLive: async () => { throw new Error("stripe fora"); } }).deps;
   assert.deepEqual((await applyPlan(STORE, M, noStripe)).leftOn, ["instagram"], "o aviso não segura a compra");
   assert.deepEqual(row?.plan_features, M_LIST);
+});
+
+test("montagem do G aberta em loja de antes: o Instagram fica pela lista quando o add-on acaba, e nenhum aviso sai", async () => {
+  row = { ...NEW_STORE, instagram_enabled: true };
+  const open = () => fakeDeps({ setupOpen: async () => true, instagramAddonLive: async () => assert.fail("com a montagem aberta o Stripe não decide nada") }).deps;
+  for (const plan of [P, M, null]) {
+    assert.equal((await applyPlan(STORE, plan, open())).leftOn, undefined);
+    assert.equal(row?.instagram_enabled, true);
+    assert.ok(await planGivesInstagram(STORE), "é o que o fim do add-on pergunta");
+  }
 });
 
 test("cancelar o M: desliga, solta as conexões, e não mexe em site_enabled", async () => {
