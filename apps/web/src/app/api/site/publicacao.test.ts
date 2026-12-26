@@ -43,6 +43,8 @@ let banco: Record<string, Linha[]> = {};
 let papel = "owner";
 /** `"<MÉTODO> <tabela>"` → responde 500. `"depois"` = grava e só então responde 500. */
 let quebrado: Record<string, "antes" | "depois"> = {};
+/** A leitura da lista do plano falha (o resto do banco responde). */
+let planoFora = false;
 /** Roda antes de atender `"<MÉTODO> <tabela>"`: é por onde o teste simula outra aba. */
 let antesDe: Record<string, () => void> = {};
 
@@ -203,6 +205,7 @@ function responder(metodo: string, url: URL, corpo: unknown, objeto: boolean, pr
   const tabela = pathname.replace(/^\/rest\/v1\//, "");
   const chave = `${metodo} ${tabela}`;
   antesDe[chave]?.();
+  if (planoFora && url.searchParams.get("select") === "plan_features") return [500, { code: "XX000", message: "segredo do banco" }];
   if (quebrado[chave] === "antes") return [500, { code: "XX000", message: "segredo do banco" }];
   const depois = (r: Resultado): Resultado => (quebrado[chave] === "depois" ? [500, { code: "XX000", message: "segredo do banco" }] : r);
 
@@ -306,6 +309,7 @@ beforeEach(() => {
   banco = bancoInicial();
   papel = "owner";
   quebrado = {};
+  planoFora = false;
   antesDe = {};
   tags = [];
   resultado = { opcoes: [{ pessoas: 0, converteram: 0 }, { pessoas: 0, converteram: 0 }], fora: 0 };
@@ -1464,3 +1468,82 @@ test("publicou a escolhida e não deu para anotar quem venceu: a resposta contin
   assert.equal((await POSTParar(1)).status, 200);
   assert.equal((daPagina().published as { conteudo: Linha }).conteudo.titulo, "Outro título");
 });
+
+// ---- trava do site completo (planos P, M e G) ----
+
+const noPlano = (lista: string[] | null) => {
+  banco.tenant_settings = banco.tenant_settings.map((l) => ({ ...l, plan_features: lista }));
+};
+const COM_SITE = ["journey", "full_site"];
+const RECUSA = { code: "fora_do_plano", size: "m", error: "Site completo vem no plano M." };
+/** A página de sempre, agora de um modelo que só o M tem (com os campos do modelo de teste). */
+async function deModeloDoM(f: () => Promise<void>): Promise<void> {
+  const registro = MODELOS_PRONTOS as Record<string, unknown>;
+  const antes = registro.oferta;
+  registro.oferta = { modelo: modeloDeTeste };
+  daPagina().model = "oferta";
+  try {
+    await f();
+  } finally {
+    registro.oferta = antes;
+  }
+}
+
+test("plano: publicar modelo travado é 403 e nada é gravado, nem com a página já no ar", () =>
+  deModeloDoM(async () => {
+    assert.equal((await POSTPublicar()).status, 200);
+    noPlano([]);
+    Object.assign(daPagina().draft as Linha, { titulo: "Título novo" });
+    chamadas.length = 0;
+    const r = await POSTPublicar();
+    assert.equal(r.status, 403);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await r.json(), RECUSA);
+    assert.deepEqual(escritas(), []);
+    assert.equal((await POSTPublicar({ rev: rev() - 1 })).status, 409);
+    planoFora = true;
+    assert.equal((await POSTPublicar()).status, 500);
+    assert.deepEqual(escritas(), []);
+    planoFora = false;
+    for (const lista of [null, COM_SITE]) {
+      noPlano(lista);
+      Object.assign(daPagina().draft as Linha, { titulo: `Título ${String(lista)}` });
+      assert.equal((await POSTPublicar()).status, 200, String(lista));
+    }
+  }));
+
+test("plano: o grupo publica no P", async () => {
+  noPlano([]);
+  assert.equal((await POSTPublicar()).status, 200);
+});
+
+test("plano: voltar versão de modelo travado é recusado antes de mexer no rascunho; pausar e religar passam", () =>
+  deModeloDoM(async () => {
+    assert.equal((await POSTPublicar()).status, 200);
+    noPlano([]);
+    Object.assign(daPagina().draft as Linha, { titulo: "Rascunho de hoje" });
+    chamadas.length = 0;
+    const r = await POSTRestaurar("1");
+    assert.equal(r.status, 403);
+    assert.deepEqual(await r.json(), RECUSA);
+    assert.deepEqual(escritas(), []);
+    assert.equal((daPagina().draft as Linha).titulo, "Rascunho de hoje");
+    planoFora = true;
+    assert.equal((await POSTRestaurar("1")).status, 500);
+    assert.deepEqual(escritas(), []);
+    planoFora = false;
+    assert.equal((await POSTSituacao("pausada")).status, 200);
+    assert.equal((await POSTSituacao("no_ar")).status, 200);
+    noPlano(null);
+    assert.equal((await POSTRestaurar("1")).status, 200);
+  }));
+
+test("plano: parar um teste que já roda nunca trava, mesmo escolhendo a outra opção", () =>
+  deModeloDoM(async () => {
+    assert.equal((await POSTPublicar()).status, 200);
+    banco.tenant_settings = banco.tenant_settings.map((l) => ({ ...l, journey_enabled: true }));
+    assert.equal((await POSTComecar()).status, 200);
+    noPlano([]);
+    assert.equal((await POSTParar(1)).status, 200);
+    assert.equal((daPagina().published as { conteudo: Linha }).conteudo.titulo, "Outro título");
+  }));

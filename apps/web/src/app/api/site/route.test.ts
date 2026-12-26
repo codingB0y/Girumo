@@ -61,6 +61,8 @@ let papel = "owner";
 let emUso: string[] = [];
 /** Banco fora nas tabelas das páginas, com detalhe que não pode vazar. */
 let falhar = false;
+/** A leitura da lista do plano falha (o resto do banco responde). */
+let planoFora = false;
 
 function pagina(tenantId: string, id: string, caminho: string, extra: Linha = {}): Linha {
   return {
@@ -144,6 +146,7 @@ function responder(metodo: string, url: URL, corpo: unknown, objeto: boolean): R
   }
   const tabela = pathname.replace(/^\/rest\/v1\//, "");
   if (!(tabela in banco)) return [500, { message: `falso: inesperado ${metodo} ${pathname}` }];
+  if (planoFora && url.searchParams.get("select") === "plan_features") return [500, { code: "XX000", message: "segredo do banco" }];
   if (falhar && tabela !== "tenant_settings") return [500, { code: "XX000", message: "segredo do banco" }];
   if (metodo === "GET") return umOuVarios(banco[tabela].filter((l) => passa(l, url)), objeto);
   if (tabela !== "site_pages") return [500, { message: `falso: escrita em ${tabela}` }];
@@ -196,6 +199,7 @@ const supabase = createServer((req, res) => {
 // ---- Rotas e pedidos ----
 
 type Contexto = { params: Promise<{ id: string }> };
+let status: (req: Request) => Promise<Response>;
 let listar: (req: Request) => Promise<Response>;
 let criar: (req: Request) => Promise<Response>;
 let abrir: (req: Request, c: Contexto) => Promise<Response>;
@@ -213,6 +217,7 @@ before(async () => {
   ({ GET: listar } = await import("./route"));
   ({ POST: criar } = await import("./paginas/route"));
   ({ GET: abrir, PATCH: salvar, DELETE: apagar } = await import("./paginas/[id]/route"));
+  ({ GET: status } = await import("./status/route"));
 });
 after(() => {
   supabase.close();
@@ -223,6 +228,7 @@ beforeEach(() => {
   papel = "owner";
   emUso = [];
   falhar = false;
+  planoFora = false;
 });
 
 function pedir(metodo: string, corpo?: unknown, loja = LOJA): Request {
@@ -600,4 +606,109 @@ test("GET página: sem recusa, leitura velha ou modelo sem brinde não levam o m
   comPaginaDaLoja(RECUSADO);
   banco.site_pages = banco.site_pages.map((p) => (p.id === PAGINA ? { ...p, model: "grupo-vip" } : p));
   assert.equal("brindeRecusado" in (await (await GETPagina()).json()), false);
+});
+
+// ---- trava do site completo (planos P, M e G) ----
+
+const noPlano = (lista: string[] | null) => {
+  banco.tenant_settings = banco.tenant_settings.map((l) => ({ ...l, plan_features: lista }));
+};
+const COM_SITE = ["journey", "full_site"];
+/** O modelo de teste outra vez, agora com nome de modelo que só o M tem. */
+const comQuiz = async (f: () => Promise<void>) => {
+  registro.quiz = { modelo: { ...modeloDeTeste, id: "quiz" } };
+  try {
+    await f();
+  } finally {
+    delete registro.quiz;
+  }
+};
+
+test("plano: a galeria de quem tem o site (ou é de antes) não muda nada; no P o grupo vem primeiro e o resto vem travado", () =>
+  comQuiz(async () => {
+    // O grupo por último no registro, para a ordem aparecer (e sem a sobra dos testes do brinde).
+    delete registro.loja;
+    const grupo = registro["grupo-vip"];
+    delete registro["grupo-vip"];
+    registro["grupo-vip"] = grupo;
+    const antes = await (await GETLista()).text();
+    noPlano(COM_SITE);
+    assert.equal(await (await GETLista()).text(), antes);
+    assert.doesNotMatch(antes, /foraDoPlano/);
+    noPlano([]);
+    const { modelos } = (await (await GETLista()).json()) as RespostaDoSite;
+    assert.deepEqual(modelos.map((m) => [m.foraDoPlano, Object.keys(m).includes("foraDoPlano")]), [[undefined, false], ["m", true]]);
+    assert.equal(modelos.length, 2);
+    planoFora = true;
+    const falha = await GETLista();
+    assert.equal(falha.status, 500);
+    assert.deepEqual(await falha.json(), { error: "Não deu pra carregar as páginas.", ligado: true });
+  }));
+
+test("plano: criar página de modelo travado é 403, sem criar nada; o grupo nasce igual", () =>
+  comQuiz(async () => {
+    noPlano([]);
+    const r = await POSTPagina({ modelo: "quiz" });
+    assert.equal(r.status, 403);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await r.json(), { code: "fora_do_plano", size: "m", error: "Site completo vem no plano M." });
+    assert.deepEqual(escritas(), []);
+    assert.equal((await POSTPagina({ modelo: "nao-existe" })).status, 400);
+    assert.equal((await POSTPagina({ modelo: "grupo-vip" })).status, 201);
+    for (const lista of [null, COM_SITE]) {
+      noPlano(lista);
+      assert.equal((await POSTPagina({ modelo: "quiz" })).status, 201, String(lista));
+    }
+    planoFora = true;
+    const antes = escritas().length;
+    assert.equal((await POSTPagina({ modelo: "quiz" })).status, 500);
+    assert.equal(escritas().length, antes);
+  }));
+
+test("plano: o editor diz que a página travada vem no M; a do grupo e a de quem tem o site não mudam", () =>
+  comQuiz(async () => {
+    const antes = await (await GETPagina()).text();
+    noPlano([]);
+    assert.equal(await (await GETPagina()).text(), antes);
+    daPagina().model = "quiz";
+    assert.equal(((await (await GETPagina()).json()) as RespostaDoEditor).foraDoPlano, "m");
+    assert.equal((await PATCHPagina(bom())).status, 200);
+    for (const lista of [null, COM_SITE]) {
+      noPlano(lista);
+      assert.equal("foraDoPlano" in ((await (await GETPagina()).json()) as object), false, String(lista));
+    }
+    planoFora = true;
+    assert.equal((await GETPagina()).status, 500);
+  }));
+
+const GETStatus = () => status(pedir("GET"));
+const leiturasDePaginas = () => chamadas.filter((c) => c.url.pathname === "/rest/v1/site_pages").length;
+
+test("status: com o site no plano (ou loja de antes) é a chave, sem ler páginas", async () => {
+  for (const lista of [null, COM_SITE]) {
+    noPlano(lista);
+    assert.deepEqual(await (await GETStatus()).json(), { enabled: true }, String(lista));
+  }
+  assert.equal(leiturasDePaginas(), 0);
+});
+
+test("status no P: só com página de outro modelo que já foi ao ar", async () => {
+  noPlano([]);
+  const ligado = async () => ((await (await GETStatus()).json()) as { enabled: boolean }).enabled;
+  daPagina().status = "no_ar";
+  assert.equal(await ligado(), false);
+  daPagina().model = "quiz";
+  daPagina().status = "rascunho";
+  assert.equal(await ligado(), false);
+  for (const situacao of ["no_ar", "pausada"]) {
+    daPagina().status = situacao;
+    assert.equal(await ligado(), true, situacao);
+  }
+  banco.tenant_settings = banco.tenant_settings.map((l) => ({ ...l, site_enabled: false }));
+  assert.equal(await ligado(), false);
+});
+
+test("status: sem ler a lista do plano, 500", async () => {
+  planoFora = true;
+  assert.equal((await GETStatus()).status, 500);
 });

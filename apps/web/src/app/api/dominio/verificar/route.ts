@@ -1,3 +1,4 @@
+import { recusaForaDoPlano } from "@/lib/billing/fora-do-plano";
 import { vercelConfigured } from "@/lib/custom-domains/vercel";
 import { usoDoPedido } from "@/lib/custom-domains/uso-do-pedido";
 import { verifyCustomDomain, verifySiteDomain } from "@/lib/custom-domains/verify";
@@ -33,6 +34,11 @@ export async function POST(req: Request) {
     const domain = await getCustomDomain(ctx.tenantId, uso);
     if (!domain) return Response.json({ error: NAO_ENCONTRADO }, { status: 404 });
     if (domain.status === "active") return Response.json({ dominio: toDominioView(domain), desafios: [] });
+    // Depois do ativo, que só é lido: verificar o que falta é o que põe o site no ar.
+    if (uso === "site") {
+      const fora = await recusaForaDoPlano(ctx.tenantId, "full_site");
+      if (fora) return fora;
+    }
 
     if (await checkRateLimit(`dominio-verificar:${ctx.tenantId}`, VERIFICACOES_POR_MINUTO, 60_000)) {
       return Response.json({ error: "Muitas verificações seguidas. Espere um minuto e tente de novo." }, { status: 429 });

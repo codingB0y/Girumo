@@ -150,3 +150,83 @@ test("no M, Públicos mostra que vem no G, os avisos de venda ficam, e desligar 
   expect((await ligar(false)).status()).toBe(200);
   expect((await page.request.delete(`/api/jornada/publicos/${lista.id}`)).status()).toBe(200);
 });
+
+const RECUSA_DO_SITE = { code: "fora_do_plano", size: "m" };
+/** O banner de desenvolvimento cobre a barra de cima. */
+async function fechaBannerDev(page: Page) {
+  const fechar = page.getByRole("button", { name: "Fechar banner dev" });
+  if (await fechar.isVisible()) await fechar.click();
+}
+
+/** Produtos mora no "Mais" da barra: abre, conta e fecha. Campanhas está lá sempre, e prova que o menu abriu. */
+async function produtosNoMenu(quantos: 0 | 1): Promise<void> {
+  await fechaBannerDev(page);
+  await page.getByRole("navigation", { name: "Módulos" }).getByRole("button", { name: "Mais" }).click();
+  const menu = page.getByTestId("painel-menu-mais");
+  await expect(menu.getByRole("link", { name: /^Campanhas/ })).toBeVisible({ timeout: 30_000 });
+  await expect(menu.getByRole("link", { name: /^Produtos/ })).toHaveCount(quantos);
+  await page.keyboard.press("Escape");
+}
+/** O menu só mostra Produtos depois de a casca perguntar o estado das páginas. */
+async function abrirPaginas(): Promise<void> {
+  const estado = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/site/status");
+  await page.goto("/painel/pages");
+  await estado;
+}
+
+test("no P, a galeria põe o grupo na frente, os outros modelos vêm no M e só o grupo é criado", async () => {
+  await banco.from("site_pages").delete().eq("tenant_id", loja);
+  await noPlano([]);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await abrirPaginas();
+  const galeria = page.getByRole("region", { name: "Modelos" });
+  await expect(galeria.getByRole("listitem").first()).toContainText("Grupo VIP");
+  await expect(galeria.getByRole("button", { name: /^Usar este modelo/ })).toHaveCount(1);
+  await expect(galeria.getByRole("listitem").nth(1)).toContainText("Vem no M");
+  await expect(cartao()).toHaveCount(1);
+  await expect(cartao()).toContainText("Vem no M, R$ 297 por mês.");
+  await produtosNoMenu(0);
+  await conferirLarguras("galeria-no-p");
+
+  const recusado = await page.request.post("/api/site/paginas", { data: { modelo: "loja" } });
+  expect(recusado.status()).toBe(403);
+  expect(await recusado.json()).toMatchObject(RECUSA_DO_SITE);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await galeria.getByRole("button", { name: "Usar este modelo: Grupo VIP" }).click();
+  await expect(page).toHaveURL(/\/painel\/pages\/site\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+  await expect(page.getByTestId("modelo-fora-do-plano")).toHaveCount(0);
+});
+
+test("no P, a página de outro modelo abre com Publicar desligado e o motivo à vista", async () => {
+  // Criada com o plano de antes: é a página que a loja já tinha.
+  await noPlano(null);
+  const criada = await page.request.post("/api/site/paginas", { data: { modelo: "loja" } });
+  expect(criada.status(), await criada.text()).toBe(201);
+  const { id } = (await criada.json()) as { id: string };
+
+  await noPlano([]);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/painel/pages/site/${id}`);
+  await expect(page.getByTestId("modelo-fora-do-plano")).toContainText("Este modelo vem no M, R$ 297 por mês.", { timeout: 30_000 });
+  await expect(page.getByTestId("modelo-fora-do-plano").getByRole("link", { name: "Quero o M" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Publicar", exact: true })).toBeDisabled();
+  await conferirLarguras("editor-travado");
+  const lida = (await (await page.request.get(`/api/site/paginas/${id}`)).json()) as { pagina: { rev: number } };
+  const publicar = await page.request.post(`/api/site/paginas/${id}/publicar`, { data: { rev: lida.pagina.rev } });
+  expect(publicar.status()).toBe(403);
+  expect(await publicar.json()).toMatchObject(RECUSA_DO_SITE);
+});
+
+test("no M e na loja de antes, o menu tem Produtos e a galeria não tem trava", async () => {
+  for (const [nome, lista] of [["m", M], ["antes", null]] as const) {
+    await noPlano(lista ? [...lista] : null);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await abrirPaginas();
+    await produtosNoMenu(1);
+    await expect(page.getByRole("region", { name: "Modelos" })).toBeVisible();
+    await expect(cartao()).toHaveCount(0);
+    await conferirLarguras(`galeria-${nome}`);
+  }
+  await banco.from("site_pages").delete().eq("tenant_id", loja);
+});

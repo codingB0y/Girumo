@@ -6,6 +6,7 @@ import type { z } from "zod";
 import { limiteDaLoja, resposta } from "@/lib/bio/painel-api";
 import type { CampanhaDoPainel } from "@/lib/bio/painel-api";
 import { textoAte } from "@/lib/chat/api-publica";
+import type { TamanhoQueFalta } from "@/lib/billing/fora-do-plano-texto";
 import type { FunilPronto } from "@/lib/jornada/tipos";
 import { getRouteTenantContext } from "@/lib/route-tenant-context";
 import type { FotoPublicada, PaginaDoEditor, SituacaoDaPagina } from "@/lib/stores/site-paginas";
@@ -26,7 +27,14 @@ import type { BrindeNaPagina, Conteudo, IdDoModelo, LojaNoAr, Marca } from "./ti
  * O painel importa daqui só os tipos, com `import type`: o `server-only` não vai junto.
  */
 
-export type ModeloDaGaleria = { id: IdDoModelo; nome: string; descricao: string; funil: FunilPronto };
+export type ModeloDaGaleria = {
+  id: IdDoModelo;
+  nome: string;
+  descricao: string;
+  funil: FunilPronto;
+  /** Só quando o plano da loja não dá este modelo. */
+  foraDoPlano?: TamanhoQueFalta;
+};
 export type PaginaDaLista = {
   id: string;
   caminho: string;
@@ -70,6 +78,8 @@ export type RespostaDoEditor = {
   loja?: LojaNoAr;
   /** Só nos modelos que mostram o brinde: o que a página no ar mostra agora. */
   brinde?: BrindeNaPagina | null;
+  /** Só quando o plano não dá o modelo desta página: publicar e voltar versão são recusados. */
+  foraDoPlano?: TamanhoQueFalta;
   /** Nos mesmos modelos, sem brinde: por que a regra da Yampi não vale. Só o motivo, nunca os campos dela. */
   brindeRecusado?: MotivoIgnorado;
 };

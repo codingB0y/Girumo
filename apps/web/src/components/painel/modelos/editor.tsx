@@ -7,6 +7,8 @@ import { ArrowLeft } from "lucide-react";
 import { useConfirmacao } from "@/components/painel/confirmacao";
 import { ErroDeCarga } from "@/components/painel/erro-de-carga";
 import { useGuardaDeSaida } from "@/components/painel/link-da-bio/guarda-de-saida";
+import { useRole } from "@/components/painel/role-provider";
+import { hasPermission } from "@/lib/permissions";
 import { trocarLoja } from "@/lib/modelos/contexto";
 import { campoDoErro, errosPorParte, idDoCampo, parteDoCampo } from "@/lib/modelos/editor";
 import { cn } from "@/lib/utils";
@@ -32,6 +34,8 @@ const ABAS: readonly [Aba, string][] = [["campos", "Campos"], ["previa", "Prévi
 /** Editor de uma página-modelo: liga o estado (`useEditorPagina`) à tela. */
 export function EditorDaPagina({ id }: { id: string }) {
   const editor = useEditorPagina(id);
+  const { role } = useRole();
+  const podePedir = role !== null && hasPermission(role, "billing:view");
   const { pedirConfirmacao, folhaDeConfirmacao } = useConfirmacao();
   const [cartaoSujo, setCartaoSujo] = useState(false);
   const folhaDeSaida = useGuardaDeSaida(editor.sujo || cartaoSujo, "O que você mudou nesta página e ainda não foi salvo vai se perder.", editor.descartar);
@@ -49,6 +53,7 @@ export function EditorDaPagina({ id }: { id: string }) {
   const publicacao = usePublicacao(editor, pedirConfirmacao, (parte, campo) => escolherParte(parte, true, campo));
   const { resposta, modelo, rascunho } = editor;
   const pagina = resposta?.pagina;
+  const foraDoPlano = !!resposta?.foraDoPlano;
   const mudou = !!resposta && !!rascunho &&
     temMudancas(resposta.publicada, rascunho.conteudo, rascunho.escondidas, resposta.pagina.versaoDoModelo);
 
@@ -85,6 +90,8 @@ export function EditorDaPagina({ id }: { id: string }) {
               podePublicar={publicacao.podePublicar}
               podeAgir={publicacao.podeAgir}
               publicando={publicacao.publicando}
+              foraDoPlano={foraDoPlano}
+              podePedir={podePedir}
               aoPublicar={() => void publicacao.publicar()}
               aoVerVersoes={() => void publicacao.abrirVersoes()}
               aoPausar={() => void publicacao.pausar()}
@@ -133,6 +140,8 @@ export function EditorDaPagina({ id }: { id: string }) {
         pausada={pagina?.situacao === "pausada"}
         pronto={editor.carga === "ok"}
         ocupado={editor.emAcao}
+        foraDoPlano={foraDoPlano}
+        podePedir={podePedir}
       />
       {folhaDeConfirmacao}
       {folhaDeSaida}

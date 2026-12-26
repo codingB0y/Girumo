@@ -392,3 +392,32 @@ test("aviso que se resolve noutra tela leva um link, e não um campo", () => {
   assert.match(h, /href="\/painel\/pages\/site\/dados"[^>]*>Abrir Dados da loja/);
   assert.doesNotMatch(h, /Ir para o campo/);
 });
+
+test("modelo travado: Publicar desligado com o motivo à vista; pausar e religar seguem", () => {
+  const h = acoes({ versao: 1, situacao: "no_ar", foraDoPlano: true, podePedir: true });
+  assert.match(h, /<button[^>]*disabled=""[^>]*>Publicar mudanças</);
+  assert.match(h, /Este modelo vem no M, R\$ 297 por mês\./);
+  assert.match(h, />Quero o M</);
+  assert.match(h, /<button(?![^>]*disabled="")[^>]*>Pausar</);
+  assert.match(acoes({ versao: 1, situacao: "pausada", foraDoPlano: true }), /<button(?![^>]*disabled="")[^>]*>Voltar ao ar</);
+  assert.doesNotMatch(acoes({ foraDoPlano: true }), /Quero/);
+  assert.doesNotMatch(acoes({ podePedir: true }), /Vem no|Quero/);
+});
+
+test("modelo travado: a folha de publicar e a de versões também dizem antes do clique", () => {
+  const versoes = (over: Record<string, unknown>) => renderToStaticMarkup(createElement(ListaDeVersoes, {
+    linhas: [{ versao: 1, rotulo: "Versão 1", atual: false, podeVoltar: true }],
+    pausada: false, escolhida: null, aoEscolher: noop, aoConfirmar: noop, ocupado: false, erro: null, ...over,
+  }));
+  assert.match(versoes({ foraDoPlano: true }), /Este modelo vem no M/);
+  assert.match(versoes({ foraDoPlano: true }), /<button[^>]*disabled=""[^>]*>Voltar para esta</);
+  assert.match(versoes({ foraDoPlano: true, escolhida: 1 }), /<button[^>]*disabled=""[^>]*>Voltar para esta</);
+  assert.doesNotMatch(versoes({}), /Vem no|disabled=""/);
+  const pendencias = (over: Record<string, unknown>) => renderToStaticMarkup(createElement(ListaDePendencias, {
+    faltas: [], nomeDaParte: (p: string) => p, marcadas: new Set<string>(), aoMarcar: noop, aoIr: noop, aoPublicar: noop,
+    publicando: false, pronto: true, erro: null, ...over,
+  }));
+  assert.match(pendencias({ foraDoPlano: true }), /Este modelo vem no M/);
+  assert.match(pendencias({ foraDoPlano: true }), /<button[^>]*disabled=""[^>]*>Publicar</);
+  assert.doesNotMatch(pendencias({}), /Vem no|<button[^>]*disabled=""[^>]*>Publicar</);
+});

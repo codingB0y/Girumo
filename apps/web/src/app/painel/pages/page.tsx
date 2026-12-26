@@ -7,6 +7,8 @@ import type { LandingPage } from "@/lib/pages/schema";
 import { PagesVitrine } from "@/components/painel/pages/vitrine/pages-vitrine";
 import type { Carga } from "@/lib/painel/types";
 import { usePaginasProntas } from "@/components/painel/modelos/use-paginas-prontas";
+import { useRole } from "@/components/painel/role-provider";
+import { hasPermission } from "@/lib/permissions";
 
 export default function PagesListPage() {
   const router = useRouter();
@@ -16,6 +18,7 @@ export default function PagesListPage() {
   const [duplicando, setDuplicando] = useState<string | null>(null);
   const [origin, setOrigin] = useState("");
   const prontas = usePaginasProntas();
+  const { role } = useRole();
 
   /**
    * Falhar ao carregar troca a cena; falhar ao duplicar é um aviso que
@@ -85,6 +88,7 @@ export default function PagesListPage() {
       aoDuplicar={(id) => void duplicar(id)}
       aoTentarDeNovo={carregar}
       prontas={prontas}
+      podePedir={role !== null && hasPermission(role, "billing:view")}
     />
   );
 }

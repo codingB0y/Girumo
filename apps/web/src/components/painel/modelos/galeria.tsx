@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
 
+import { ForaDoPlano, PedirOTamanho } from "@/components/painel/fora-do-plano";
 import { montarContexto } from "@/lib/modelos/contexto";
 import type { ModeloDaGaleria } from "@/lib/modelos/painel-api";
 import { modeloPronto } from "@/lib/modelos/registro";
@@ -57,10 +58,12 @@ type Props = {
   criando: string | null;
   erro: string | null;
   aoUsar: (modelo: string) => void;
+  /** Dono e administração: quem vê o link para pedir o tamanho maior. */
+  podePedir?: boolean;
 };
 
 /** A seção "Modelos" da tela Páginas. */
-export function GaleriaDeModelos({ modelos, marca, criando, erro, aoUsar }: Props) {
+export function GaleriaDeModelos({ modelos, marca, criando, erro, aoUsar, podePedir = false }: Props) {
   const [filtro, setFiltro] = useState<string | null>(null);
   const funis = grupoDosFunis(modelos);
   const mostrados = filtro ? modelos.filter((m) => m.funil === filtro) : modelos;
@@ -89,6 +92,7 @@ export function GaleriaDeModelos({ modelos, marca, criando, erro, aoUsar }: Prop
         </div>
       )}
       {erro && <p role="alert" className="pn-aviso rounded-[var(--radius-control)] px-4 py-3">{erro}</p>}
+      {modelos.some((m) => m.foraDoPlano) && <ForaDoPlano recurso="full_site" podePedir={podePedir} />}
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {mostrados.map((m) => {
           const modelo = modeloPronto(m.id)?.modelo;
@@ -98,16 +102,23 @@ export function GaleriaDeModelos({ modelos, marca, criando, erro, aoUsar }: Prop
               <h3 className="font-brand text-15 font-bold text-volt-950">{m.nome}</h3>
               <p className="text-13 text-slate-600">{m.descricao}</p>
               <p className="text-13 text-slate-600">Conta no funil {nomeDoFunil(m.funil)}</p>
-              <button
-                type="button"
-                disabled={criando !== null}
-                onClick={() => aoUsar(m.id)}
-                aria-label={criando === m.id ? undefined : `Usar este modelo: ${m.nome}`}
-                className={cn(SECUNDARIO, "mt-auto")}
-              >
-                {criando === m.id && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                {criando === m.id ? "Criando…" : "Usar este modelo"}
-              </button>
+              {m.foraDoPlano ? (
+                <div className="mt-auto grid gap-2">
+                  <p className="text-13 font-semibold text-volt-950">{`Vem no ${m.foraDoPlano.toUpperCase()}`}</p>
+                  {podePedir && <PedirOTamanho recurso="full_site" className="border border-line-200 bg-paper-0 text-volt-950 hover:border-slate-600 hover:bg-paper-0" />}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={criando !== null}
+                  onClick={() => aoUsar(m.id)}
+                  aria-label={criando === m.id ? undefined : `Usar este modelo: ${m.nome}`}
+                  className={cn(SECUNDARIO, "mt-auto")}
+                >
+                  {criando === m.id && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                  {criando === m.id ? "Criando…" : "Usar este modelo"}
+                </button>
+              )}
             </li>
           );
         })}

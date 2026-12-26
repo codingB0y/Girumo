@@ -10,6 +10,7 @@ import type { Falta } from "@/lib/modelos/publicar";
 import type { Modelo } from "@/lib/modelos/tipos";
 
 import { PRIMARIO, SECUNDARIO } from "./formulario";
+import { MotivoDoModelo } from "./motivo-do-modelo";
 import {
   avisoDoCadastro, gruposDasFaltas, instrucaoDaFalta, linhasDasVersoes, nomeDaFalta, ondeDaFalta, podePublicarDaFolha, temChaves, totalQueFalta,
   type LinhaDaVersao,
@@ -81,6 +82,8 @@ type PropsDasPendencias = {
   /** A página terminou de abrir: dá para ir até o campo e publicar. */
   pronto: boolean;
   erro: string | null;
+  foraDoPlano?: boolean;
+  podePedir?: boolean;
 };
 
 /** O que falta para publicar, com o total no alto e o caminho até cada campo. */
@@ -150,10 +153,11 @@ export function ListaDePendencias(p: PropsDasPendencias) {
         </section>
       ))}
       {p.erro && <p role="alert" className={ERRO}>{p.erro}</p>}
+      {p.foraDoPlano && <MotivoDoModelo podePedir={p.podePedir} />}
       <button
         type="button"
         className={PRIMARIO}
-        disabled={!p.pronto || p.publicando || !podePublicarDaFolha(p.faltas, p.marcadas)}
+        disabled={p.foraDoPlano || !p.pronto || p.publicando || !podePublicarDaFolha(p.faltas, p.marcadas)}
         onClick={p.aoPublicar}
       >
         {p.publicando ? "Publicando…" : "Publicar"}
@@ -171,6 +175,8 @@ type PropsDasVersoes = {
   aoConfirmar: (versao: number) => void;
   ocupado: boolean;
   erro: string | null;
+  foraDoPlano?: boolean;
+  podePedir?: boolean;
 };
 
 /** A confirmação fica dentro da própria folha: duas folhas abertas brigam pelo foco. */
@@ -183,9 +189,10 @@ export function ListaDeVersoes(p: PropsDasVersoes) {
           {p.pausada && " A página está pausada e volta ao ar."}
         </p>
         {p.erro && <p role="alert" className={ERRO}>{p.erro}</p>}
+        {p.foraDoPlano && <MotivoDoModelo podePedir={p.podePedir} />}
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className={SECUNDARIO} disabled={p.ocupado} onClick={() => p.aoEscolher(null)}>Cancelar</button>
-          <button type="button" className={PRIMARIO} disabled={p.ocupado} onClick={() => p.aoConfirmar(p.escolhida!)}>
+          <button type="button" className={PRIMARIO} disabled={p.ocupado || p.foraDoPlano} onClick={() => p.aoConfirmar(p.escolhida!)}>
             {p.ocupado ? "Voltando…" : "Voltar para esta"}
           </button>
         </div>
@@ -195,6 +202,7 @@ export function ListaDeVersoes(p: PropsDasVersoes) {
   return (
     <div className="grid gap-2 pb-2">
       {p.erro && <p role="alert" className={ERRO}>{p.erro}</p>}
+      {p.foraDoPlano && <MotivoDoModelo podePedir={p.podePedir} />}
       <ul id={ID_LISTA_DE_VERSOES} tabIndex={-1} className="grid divide-y divide-line-200">
         {p.linhas.map((l) => (
           <li key={l.versao} className="flex min-h-14 flex-wrap items-center justify-between gap-2 py-2">
@@ -203,7 +211,7 @@ export function ListaDeVersoes(p: PropsDasVersoes) {
               {l.atual && <span className="block text-13 font-semibold text-slate-600">Versão atual</span>}
             </span>
             {l.podeVoltar && (
-              <button type="button" className={SECUNDARIO} disabled={p.ocupado} aria-label={`Voltar para a versão ${l.versao}`} onClick={() => p.aoEscolher(l.versao)}>
+              <button type="button" className={SECUNDARIO} disabled={p.ocupado || p.foraDoPlano} aria-label={`Voltar para a versão ${l.versao}`} onClick={() => p.aoEscolher(l.versao)}>
                 Voltar para esta
               </button>
             )}
@@ -259,7 +267,7 @@ export function PaginaPublicada({ url, aviso, aoCopiar, avisos, nomeDaParte, aoI
 }
 
 /** As três folhas. Cada uma é uma `Folha` própria: trocar de uma para outra leva o foco junto. */
-export function FolhasDePublicacao({ publicacao: p, modelo, mudou, pausada, pronto, ocupado }: {
+export function FolhasDePublicacao({ publicacao: p, modelo, mudou, pausada, pronto, ocupado, foraDoPlano, podePedir }: {
   publicacao: Publicacao;
   modelo: Modelo | null;
   /** Há mudança por publicar. */
@@ -267,6 +275,8 @@ export function FolhasDePublicacao({ publicacao: p, modelo, mudou, pausada, pron
   pausada: boolean;
   pronto: boolean;
   ocupado: boolean;
+  foraDoPlano?: boolean;
+  podePedir?: boolean;
 }) {
   const f = p.folha;
   const nomeDaParte = (id: string) => modelo?.partes.find((x) => x.id === id)?.nome ?? id;
@@ -284,6 +294,8 @@ export function FolhasDePublicacao({ publicacao: p, modelo, mudou, pausada, pron
             publicando={p.publicando}
             pronto={pronto && !ocupado}
             erro={f.erro}
+            foraDoPlano={foraDoPlano}
+            podePedir={podePedir}
           />
         )}
       </Folha>
@@ -317,6 +329,8 @@ export function FolhasDePublicacao({ publicacao: p, modelo, mudou, pausada, pron
             aoConfirmar={(v) => void p.voltarVersao(v)}
             ocupado={ocupado}
             erro={f.erro}
+            foraDoPlano={foraDoPlano}
+            podePedir={podePedir}
           />
         )}
       </Folha>

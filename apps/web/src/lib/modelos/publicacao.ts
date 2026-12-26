@@ -22,6 +22,7 @@ import { trocarLoja } from "./contexto";
 import { garantirEnderecoDaLoja } from "./endereco-da-loja";
 import { lerMarca } from "./marca";
 import { conflito, naoAchou, recusa, semModelo, type RespostaDaPublicacao } from "./painel-api";
+import { recusaDoModelo } from "./plano";
 import { enderecoPublico, faltaParaPublicar, mesmaFoto, paginasDoFunil, type DominiosAtivos } from "./publicar";
 import { conteudoNaVersao, modeloPronto } from "./registro";
 
@@ -156,11 +157,15 @@ export async function publicarAPagina(o: {
   id: string;
   rev: number;
   confirmar: readonly string[];
+  /** Só o "parar" do teste A/B: as opções já estão no ar, e parar nunca trava pelo plano. */
+  escolhaDoTeste?: true;
 }): Promise<Response> {
   const { tenantId, id } = o;
   const pagina = await paginaDaLoja(tenantId, id);
   if (!pagina) return naoAchou();
   if (pagina.rev !== o.rev) return conflito();
+  const fora = o.escolhaDoTeste ? null : await recusaDoModelo(tenantId, pagina.modelo);
+  if (fora) return fora;
   const conferida = await conferir(tenantId, pagina);
   if (!conferida) return semModelo();
   const { faltasCom, avisos } = conferida;

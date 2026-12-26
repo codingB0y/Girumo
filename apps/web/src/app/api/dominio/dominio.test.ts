@@ -28,6 +28,9 @@ let funilFora = false;
 let linhas: Linha[] = [];
 let semColunaNova = false;
 let siteLigado = true;
+/** `plan_features` da loja; `planoFora` = a leitura dela falha. */
+let plano: string[] | null = null;
+let planoFora = false;
 let papel = "owner";
 let hosts = new Map<string, string | null>();
 let dnsTrocado = false;
@@ -55,7 +58,10 @@ const supabase = createServer((req, res) => {
       const pedida = url.searchParams.get("tenant_id")?.slice(3) ?? "loja-a";
       return responder(200, [{ tenant_id: pedida, role: papel }]);
     }
-    if (url.pathname === "/rest/v1/tenant_settings") return responder(200, [{ site_enabled: siteLigado }]);
+    if (url.pathname === "/rest/v1/tenant_settings") {
+      if (url.searchParams.get("select") !== "plan_features") return responder(200, [{ site_enabled: siteLigado }]);
+      return planoFora ? responder(500, { message: "fora" }) : responder(200, [{ plan_features: plano }]);
+    }
     if (url.pathname === "/rest/v1/site_pages") return responder(200, url.searchParams.get("tenant_id") === "eq.loja-a" ? PAGINAS_DA_A : []);
     if (url.pathname === "/rest/v1/journey_pages") {
       noFunil.push({ metodo: req.method ?? "", filtros: Object.fromEntries(url.searchParams), corpo: JSON.parse(bruto) as unknown });
@@ -147,6 +153,7 @@ beforeEach(() => {
   ]);
   [siteLigado, papel, dnsTrocado, semColunaNova, pedidosVercel] = [true, "owner", false, false, []];
   [noFunil, funilFora] = [[], false];
+  [plano, planoFora] = [null, false];
 });
 
 function pedir(metodo: string, caminho: string, corpo?: unknown, loja = "loja-a"): Request {
@@ -372,4 +379,62 @@ test("ao ativar o domínio do site, as páginas no ar entram no funil com o host
   t.mock.method(console, "error", () => {});
   funilFora = true;
   assert.equal(await ativar(), "active");
+});
+
+// ---- trava do site completo (planos P, M e G) ----
+
+const RECUSA = { code: "fora_do_plano", size: "m", error: "Site completo vem no plano M." };
+
+test("plano: loja de antes e quem tem o site respondem igual", async () => {
+  const antes = await (await GET(pedir("GET", "?uso=site"))).text();
+  plano = ["full_site"];
+  assert.equal(await (await GET(pedir("GET", "?uso=site"))).text(), antes);
+  assert.doesNotMatch(antes, /foraDoPlano/);
+  linhas = [];
+  assert.equal((await POST(pedir("POST", "?uso=site", { hostname: "nova-exemplo.com.br" }))).status, 201);
+});
+
+test("plano: no P não cadastra nem verifica o do site; o já ativo responde como hoje e remover passa", async () => {
+  plano = [];
+  const lido = await (await GET(pedir("GET", "?uso=site"))).json();
+  assert.deepEqual([lido.habilitado, lido.foraDoPlano, lido.dominio.status], [true, "m", "active"]);
+  assert.equal((await VERIFICAR(pedir("POST", "/verificar?uso=site"))).status, 200);
+
+  linhas = [{ ...DE_LINKS }, { ...DO_SITE, status: "pending", verified_at: null }];
+  const recusado = await VERIFICAR(pedir("POST", "/verificar?uso=site"));
+  assert.equal(recusado.status, 403);
+  assert.deepEqual(await recusado.json(), RECUSA);
+  assert.deepEqual([pedidosVercel, linhas[1].status, linhas[1].checked_at], [[], "pending", null]);
+  assert.equal((await DELETE(pedir("DELETE", "?uso=site"))).status, 204);
+
+  const cadastro = await POST(pedir("POST", "?uso=site", { hostname: "nova-exemplo.com.br" }));
+  assert.equal(cadastro.status, 403);
+  assert.deepEqual(await cadastro.json(), RECUSA);
+  assert.deepEqual(hostnames(), ["loja-a links.loja-exemplo.com.br active"]);
+
+  papel = "operator";
+  assert.doesNotMatch(await (await POST(pedir("POST", "?uso=site", {}))).text(), /fora_do_plano/);
+  papel = "owner";
+  siteLigado = false;
+  assert.equal((await POST(pedir("POST", "?uso=site", {}))).status, 503);
+});
+
+test("plano: os links não consultam o plano", async () => {
+  planoFora = true;
+  assert.equal((await GET(pedir("GET", ""))).status, 200);
+  linhas = [];
+  assert.equal((await POST(pedir("POST", "", { hostname: "links.nova-exemplo.com.br" }))).status, 201);
+  assert.notEqual((await VERIFICAR(pedir("POST", "/verificar"))).status, 500);
+  assert.equal((await DELETE(pedir("DELETE", ""))).status, 204);
+});
+
+test("plano: sem ler a lista, 500 e nada gravado", async (t) => {
+  t.mock.method(console, "error", () => {});
+  planoFora = true;
+  linhas = [{ ...DO_SITE, status: "pending", verified_at: null }];
+  assert.equal((await GET(pedir("GET", "?uso=site"))).status, 500);
+  assert.equal((await VERIFICAR(pedir("POST", "/verificar?uso=site"))).status, 500);
+  linhas = [];
+  assert.equal((await POST(pedir("POST", "?uso=site", { hostname: "nova-exemplo.com.br" }))).status, 500);
+  assert.deepEqual([linhas, pedidosVercel], [[], []]);
 });
