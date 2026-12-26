@@ -187,7 +187,7 @@ test("M para P: a prévia diz o que para e o que solta", async () => {
   assert.ok((vista.semCriar as unknown[]).length > 0);
   assert.equal(vista.soltaConexoes, true);
   assert.deepEqual(vista.ganha, []);
-  assert.ok((vista.perde as { texto: string }[]).some((l) => /^Quanto cada anúncio/.test(l.texto)));
+  assert.ok((vista.perde as { texto: string }[]).some((l) => /^Quanto cada campanha/.test(l.texto)));
   assert.equal(feita.status, 200);
   assert.equal(atualizar.mock.calls[0].arguments[1].metadata.plan_code, "ESSENCIAL");
 });

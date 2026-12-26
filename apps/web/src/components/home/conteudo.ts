@@ -59,11 +59,11 @@ export const TAMANHOS: readonly Tamanho[] = [
     nome: M.name,
     preco: PRECO.m,
     equipe: M.limits.team_members,
-    resumo: `Por ${reais(PRECO.m - PRECO.p)} a mais, mostra de onde veio cada pedido e quanto o anúncio trouxe de volta.`,
+    resumo: `Por ${reais(PRECO.m - PRECO.p)} a mais, mostra de onde vieram os pedidos e quanto o anúncio trouxe de volta.`,
     soma: "Tudo do P, e também:",
     itens: [
       "De onde veio cada pedido, com o que ficou sem origem",
-      "Quanto cada anúncio gastou, vendeu e voltou",
+      "Quanto cada campanha de anúncio gastou, vendeu e voltou",
       "Ficha de cada cliente, do anúncio ao pedido",
       "Site em 11 modelos e chat que pergunta antes da vendedora",
       "Pedido da Yampi entra sozinho",
@@ -99,8 +99,8 @@ export const RECADOS = [
 /** O que muda de um tamanho para o outro. `true` = vem, `false` = não vem. */
 export const COMPARACAO: readonly { item: string; p: boolean | string; m: boolean | string; g: boolean | string }[] = [
   { item: "Link, posts e venda por grupo", p: true, m: true, g: true },
-  { item: "De onde veio cada pedido", p: false, m: true, g: true },
-  { item: "Quanto cada anúncio voltou", p: false, m: true, g: true },
+  { item: "De onde vieram os pedidos", p: false, m: true, g: true },
+  { item: "Quanto o anúncio voltou", p: false, m: true, g: true },
   { item: "Site em 11 modelos e chat", p: false, m: true, g: true },
   { item: "Pedido da Yampi entra sozinho", p: false, m: true, g: true },
   { item: "Instagram responde sozinho", p: "à parte", m: "à parte", g: true },
@@ -206,16 +206,17 @@ export const ROMANEIO: readonly { nome: string; itens: readonly ItemDoRomaneio[]
       { texto: "Com a Yampi: sacola, aviso de esgotado e, depois de um pedido de teste, o frete", em: MG, recurso: "full_site", novo: true },
       { texto: "Teste de dois títulos ou botões", em: MG, recurso: "full_site", novo: true },
       { texto: "Seu domínio, seu ícone e seu título no Google", em: MG, recurso: "full_site", novo: true },
+      { texto: "Aviso de cookies já ligado nas suas páginas", em: MG, recurso: "full_site", novo: true },
     ],
   },
   {
     nome: "Anúncio",
     itens: [
-      { texto: "Quanto cada anúncio gastou, vendeu e voltou", em: MG, recurso: "ads" },
+      { texto: "Quanto cada campanha de anúncio gastou, vendeu e voltou", em: MG, recurso: "ads" },
       { texto: "Google Ads ligado na sua conta, com o gasto entrando sozinho", em: MG, recurso: "ads", novo: true },
       { texto: "A palavra do Google que trouxe contato e pedido", em: MG, recurso: "journey", novo: true },
       { texto: "Aviso quando o anúncio do Google gasta e não vende", em: MG, recurso: "ads", novo: true },
-      { texto: "Avisa a Meta das vendas do Bling", em: SO_G },
+      { texto: "Avisa a Meta das vendas do Bling, menos a de quem não aceitou o aviso de cookies", em: SO_G },
       { texto: "Lista de compradoras no seu Google Ads. Para a Meta, sai em arquivo", em: SO_G },
     ],
   },
@@ -264,13 +265,13 @@ export const DUVIDAS = [
     chave: "trocar-de-ferramenta",
     pergunta: "Já uso outra ferramenta. Dá para trocar sem perder gente?",
     resposta:
-      "Dá. Os grupos estão no seu WhatsApp, não na ferramenta. Você conecta o mesmo número, marca os grupos que a Girumo vai organizar e troca o link do anúncio e da bio.",
+      "Dá. Os grupos estão no seu WhatsApp, não na ferramenta. Você conecta o mesmo número, marca os grupos que a Girumo vai organizar e troca o link do anúncio e da bio. No teste, a outra pode continuar ligada: o WhatsApp aceita 4 aparelhos no mesmo número, e a Girumo usa 1. Só deixe uma de cada vez postando e abrindo grupo.",
   },
   {
     chave: "muitas-pecas",
     pergunta: "Posto umas 15 peças por dia. Como fica?",
     resposta:
-      "Junte as 15 num PDF, com cor, tamanho e preço de cada uma: conta como um post só. Ou poste a melhor foto com o link do seu catálogo. Quer mandar uma por uma? O seu celular continua livre para isso. A Girumo não faz por você porque, na loja em que a gente mediu, dia com mais post foi dia com mais gente saindo do grupo.",
+      "Junte as 15 num PDF, com cor, tamanho e preço de cada uma: conta como um post só. Ou poste a melhor foto com o link do seu catálogo. Quer mandar uma por uma? O seu celular continua livre para isso. A Girumo não faz por você porque, na loja em que a gente mediu, com 3 posts ou mais no dia saiu mais gente do grupo.",
   },
   {
     chave: "quem-ja-esta",

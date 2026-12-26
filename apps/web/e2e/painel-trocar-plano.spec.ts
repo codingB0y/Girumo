@@ -21,7 +21,7 @@ const DO_M = [
   { grupo: "Vendas", texto: "Ficha da cliente, do anúncio ao pedido" },
   { grupo: "Vendas", texto: "Funil: visitou, deixou o contato, pediu, pagou" },
   { grupo: "Site", texto: "Chat que pergunta antes da vendedora" },
-  { grupo: "Anúncio", texto: "Quanto cada anúncio gastou, vendeu e voltou" },
+  { grupo: "Anúncio", texto: "Quanto cada campanha de anúncio gastou, vendeu e voltou" },
 ];
 const MODELOS = [{ grupo: "Site", texto: "11 modelos: loja, produto, catálogo, quiz, oferta, blog" }];
 const SUBIR = {
