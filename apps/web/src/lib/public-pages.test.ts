@@ -7,6 +7,7 @@ import {
   AUTH_PAGES,
   isAuthPage,
   isPublicPage,
+  isVisitorPage,
   LEGAL_PAGES,
   PUBLIC_PAGES,
   publicPageCaseAlias,
@@ -166,11 +167,23 @@ test("as telas de autenticacao existem no disco", () => {
   }
 });
 
-test("o coletor de erros consulta a lista em vez de repetir os caminhos", () => {
-  // Se alguem voltar a escrever `pathname === "/login"` no instrumentation, a
+test("pagina de visitante: as publicas, as de acesso e a de captacao da loja", () => {
+  for (const rota of ["/", "/termos", "/automatico", "/login", "/signup", "/p/promo-de-verao"]) {
+    assert.equal(isVisitorPage(rota), true, `${rota} abre para quem nao tem sessao`);
+  }
+  // Aqui o erro custa telemetria: o painel precisa do coletor desde a abertura.
+  for (const rota of ["/painel", "/painel/paginas", "/admin", "/editor-preview", "/p", "/posts"]) {
+    assert.equal(isVisitorPage(rota), false, `${rota} nao e pagina de visitante`);
+  }
+});
+
+test("o coletor de erros e a barra do admin consultam a lista em vez de repetir os caminhos", () => {
+  // Se alguem voltar a escrever `pathname === "/login"` num dos dois, a
   // lista deixa de ser fonte unica e estes testes passam a nao valer nada.
-  const fonte = readFileSync(path.join(process.cwd(), "src", "instrumentation-client.ts"), "utf8");
-  assert.match(fonte, /isAuthPage/, "instrumentation-client precisa consultar isAuthPage");
+  for (const arquivo of ["src/instrumentation-client.ts", "src/components/impersonate-banner.tsx"]) {
+    const fonte = readFileSync(path.join(process.cwd(), arquivo), "utf8");
+    assert.match(fonte, /isVisitorPage\(/, `${arquivo} precisa consultar isVisitorPage`);
+  }
 });
 
 test("o documento do chat do site abre sem sessao; o resto de /chat continua no gate", () => {

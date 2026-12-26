@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
 import { APEX_HOST, APP_HOST, APP_ONLY_PATHS, PUBLIC_SITE_HOST, appDomainRedirects, bioDomainRedirects, chatDomainRedirects, rastreioDomainRedirects, retiredHomeRedirects, siteDomainRedirects } from "./domain-redirects";
@@ -37,6 +39,28 @@ test("cobre toda superfície que lê ou cria sessão", () => {
     sources.includes("/auth/callback"),
     "o login com Google é client-side: callback em www faz a sessão nascer em www",
   );
+});
+
+test("página do site público chama a tela do app com <a>, nunca com <Link>", () => {
+  // O <Link> busca a tela antes do toque. Em www ela responde 308 para o app, e a
+  // CSP barra o pedido entre os dois hosts: erro no console de toda visita, e um
+  // toque que só anda depois de falhar. Em desenvolvimento o host é um só e nada
+  // disso aparece.
+  const doApp = APP_ONLY_PATHS.map((rota) => rota.replace("/:path*", "")).join("|");
+  const linkParaOApp = new RegExp(`<Link\\b[^>]*?href=(?:"|\\{"|\\{\`)(?:${doApp})\\b`);
+  assert.match('<Link\n className={x}\n href={`/signup?plano=${letra}`}', linkParaOApp);
+  assert.doesNotMatch('<Link href="/termos">', linkParaOApp);
+
+  const componentes = path.join(process.cwd(), "src", "components");
+  const pastas = readdirSync(componentes).filter((nome) => /^(home|lp|legal)/.test(nome));
+  assert.ok(pastas.includes("home"), "a página principal mudou de pasta e este teste não olha mais nada");
+  const achados = pastas.flatMap((pasta) =>
+    readdirSync(path.join(componentes, pasta), { recursive: true, encoding: "utf8" })
+      .filter((arquivo) => arquivo.endsWith(".tsx"))
+      .filter((arquivo) => linkParaOApp.test(readFileSync(path.join(componentes, pasta, arquivo), "utf8")))
+      .map((arquivo) => `${pasta}/${arquivo}`),
+  );
+  assert.deepEqual(achados, []);
 });
 
 test("nunca redireciona /api — webhook não segue 308", () => {

@@ -99,3 +99,21 @@ for (const rota of ROTAS_PUBLICAS) {
     });
   });
 }
+
+// A barra de quem entrou pelo admin mora no root layout, entao alcanca toda
+// pagina. Ate 26/12 cada visita a pagina principal perguntava ao servidor se o
+// visitante era do admin e levava 401: uma funcao por visita, e erro no console.
+// So esta rota: a faixa de desenvolvimento pede a lista de lojas aqui e nao
+// existe em producao.
+for (const rota of ["/", "/termos", "/44eBras", "/signup"]) {
+  test(`visitante: ${rota} nao pergunta pelo admin`, async ({ page }) => {
+    const perguntas: string[] = [];
+    page.on("request", (pedido) => {
+      const { pathname } = new URL(pedido.url());
+      if (pathname.startsWith("/api/admin/impersonate")) perguntas.push(pathname);
+    });
+    await page.goto(rota);
+    await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+    expect(perguntas).toEqual([]);
+  });
+}
