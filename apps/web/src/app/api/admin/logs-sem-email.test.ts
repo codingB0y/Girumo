@@ -39,7 +39,7 @@ before(async () => {
   // Em pedaços: o scan de segredos do verify casa o literal inteiro, mesmo falso.
   process.env.STRIPE_SECRET_KEY = "sk_" + "test_falsa";
   const { getStripe } = await import("@/lib/billing/stripe");
-  const assinatura = { id: "sub_falsa", status: "active", cancel_at: null, items: { data: [{ id: "si_falso", price: { id: "price_falso" } }] } };
+  const assinatura = { id: "sub_falsa", status: "active", cancel_at: null, metadata: {}, items: { data: [{ id: "si_falso", price: { id: "price_falso" } }] } };
   mock.method(getStripe().coupons, "create", (async () => ({})) as never);
   mock.method(getStripe().subscriptions, "retrieve", (async () => assinatura) as never);
   mock.method(getStripe().subscriptions, "update", (async () => assinatura) as never);

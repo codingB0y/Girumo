@@ -1,4 +1,5 @@
 import "server-only";
+import type { PlanFeature } from "@/lib/billing/plan-catalog";
 import { apagarAvisosDeFonte } from "@/lib/stores/jornada-alertas";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import type { SegmentId } from "@/lib/segments";
@@ -227,14 +228,25 @@ export async function getChatEnabled(tenantId: string): Promise<boolean> {
 }
 
 /**
+ * Chave mexida à mão: sai da lista do plano no MESMO upsert, e dali em diante o plano não a desfaz (contrato 3 de
+ * `docs/superpowers/specs/2026-12-26-planos-p-m-g-design.md`). Lista nula continua nula.
+ */
+async function setByHand(tenantId: string, column: "chat_enabled" | "journey_enabled", feature: PlanFeature, enabled: boolean): Promise<void> {
+  const { data, error: readError } = await getSupabaseAdmin().from("tenant_settings").select("plan_features").eq("tenant_id", tenantId).maybeSingle();
+  if (readError) throw new Error(readError.message);
+  const features = (data as { plan_features?: string[] | null } | null)?.plan_features;
+  const patch: Record<string, unknown> = { tenant_id: tenantId, [column]: enabled, updated_at: new Date().toISOString() };
+  if (features?.includes(feature)) patch.plan_features = features.filter((f) => f !== feature);
+  const { error } = await getSupabaseAdmin().from("tenant_settings").upsert(patch, { onConflict: "tenant_id" });
+  if (error) throw new Error(error.message);
+}
+
+/**
  * Liberação do Chat do site. Só o servidor chama (a rota do admin): o trigger
  * `tenant_settings_guard_chat_flag` (PR 1) impede `authenticated` de mexer na coluna.
  */
 export async function setChatEnabled(tenantId: string, enabled: boolean): Promise<void> {
-  const { error } = await getSupabaseAdmin()
-    .from("tenant_settings")
-    .upsert({ tenant_id: tenantId, chat_enabled: enabled, updated_at: new Date().toISOString() }, { onConflict: "tenant_id" });
-  if (error) throw new Error(error.message);
+  await setByHand(tenantId, "chat_enabled", "chat", enabled);
 }
 
 /** Jornada liberada para a loja. Sem linha em `tenant_settings`: desligada. O caminho vivo usa `jornadaLigada`, com cache. */
@@ -253,10 +265,7 @@ export async function getJourneyEnabled(tenantId: string): Promise<boolean> {
  * `tenant_settings_guard_journey_flag` impede `authenticated` de mexer na coluna.
  */
 export async function setJourneyEnabled(tenantId: string, enabled: boolean): Promise<void> {
-  const { error } = await getSupabaseAdmin()
-    .from("tenant_settings")
-    .upsert({ tenant_id: tenantId, journey_enabled: enabled, updated_at: new Date().toISOString() }, { onConflict: "tenant_id" });
-  if (error) throw new Error(error.message);
+  await setByHand(tenantId, "journey_enabled", "journey", enabled);
   if (!enabled) await apagarAvisosDeFonte(tenantId);
 }
 

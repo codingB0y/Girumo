@@ -23,6 +23,8 @@ const plano = (id: string, name: string, stripe_price_id: string): Linha => ({
 const PLANOS = [plano("plano-antigo", "Plano Antigo", "price_antigo"), plano("plano-novo", "Plano Novo", "price_novo")];
 
 let planosForaDoAr = false;
+/** A linha de `subscriptions` das lojas. */
+let linhas: Linha[] = [];
 const escritas: { tabela: string; corpo: Linha }[] = [];
 const emails: { subject: string; html: string }[] = [];
 
@@ -44,7 +46,7 @@ const supabase = createServer((req, res) => {
         status = 500;
         saida = { message: "plans fora do ar" };
       } else saida = filtrar(PLANOS, url);
-    }
+    } else if (tabela === "subscriptions") saida = filtrar(linhas, url);
     const umSo = Array.isArray(saida) && String(req.headers.accept).includes("vnd.pgrst.object");
     res.setHeader("Content-Type", "application/json");
     res.statusCode = status;
@@ -107,6 +109,8 @@ after(() => {
 
 beforeEach(() => {
   planosForaDoAr = false;
+  linhas = [];
+  assinatura.items.data[0].price.id = "price_novo";
   escritas.length = 0;
   emails.length = 0;
 });
@@ -148,4 +152,33 @@ test("plans fora do ar no aviso de fim do teste: 5xx e nenhum e-mail", async () 
 
   assert.ok(res.status >= 500, `veio ${res.status}`);
   assert.equal(emails.length, 0);
+});
+
+test("preço que saiu do catálogo: vale o plano da linha desta loja, e só o dela", async () => {
+  assinatura.items.data[0].price.id = "price_saiu";
+  const doNovo = {
+    tenant_id: LOJA,
+    plan_id: "plano-novo",
+    stripe_subscription_id: "sub_falsa",
+    stripe_price_id: "price_saiu",
+    metadata: { plan_code: "PLANO_NOVO" },
+  };
+
+  linhas = [{ ...doNovo, tenant_id: "outra-loja" }];
+  await entregar("customer.subscription.updated");
+  assert.equal(gravadas()[0].plan_id, "plano-antigo");
+
+  escritas.length = 0;
+  linhas = [doNovo];
+  await entregar("customer.subscription.updated");
+  assert.equal(gravadas()[0].plan_id, "plano-novo");
+
+  await entregar("customer.subscription.trial_will_end");
+  assert.match(emails[0].html, /Plano Novo/);
+
+  // Outro plano dado à mão por cima: a renovação segue no que a assinatura paga, e não no da compra.
+  escritas.length = 0;
+  linhas = [{ ...doNovo, plan_id: "plano-presente" }];
+  await entregar("customer.subscription.updated");
+  assert.equal(gravadas()[0].plan_id, "plano-novo");
 });

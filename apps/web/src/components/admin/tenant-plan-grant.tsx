@@ -4,6 +4,8 @@ import { Gift, Loader2, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { type AssinaturaViva, fraseDaCortesia } from "@/lib/billing/courtesy";
+
 export type PlanOption = {
   id: string;
   code: string;
@@ -19,12 +21,16 @@ type Props = {
   currentPlanId: string | null;
   /** `subscriptions.status` atual, ou null quando não existe assinatura. */
   currentStatus: string | null;
+  /** O que o Stripe cobra hoje, ou null sem assinatura viva. */
+  assinatura: AssinaturaViva | null;
 };
 
 function precoLabel(cents: number | null) {
   if (!cents) return "grátis";
   return `R$ ${(cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}/mês`;
 }
+
+const precoDela = (cents: number | null) => (cents === null ? "preço que a loja já paga" : precoLabel(cents));
 
 /**
  * Concede plano a um tenant: sem Stripe e sem prazo, ou — com "meses grátis"
@@ -35,7 +41,7 @@ function precoLabel(cents: number | null) {
  * ativa, um evento futuro do webhook sobrescreve o status concedido aqui. Quem
  * clica precisa saber disso antes, não descobrir quando o acesso cair sozinho.
  */
-export function TenantPlanGrant({ tenantId, plans, currentPlanId, currentStatus }: Props) {
+export function TenantPlanGrant({ tenantId, plans, currentPlanId, currentStatus, assinatura }: Props) {
   const router = useRouter();
   const [planId, setPlanId] = useState(currentPlanId ?? plans[0]?.id ?? "");
   const [reason, setReason] = useState("");
@@ -91,7 +97,12 @@ export function TenantPlanGrant({ tenantId, plans, currentPlanId, currentStatus 
           {mesesInvalidos
             ? "Meses grátis: use um número inteiro de 1 a 36."
             : cortesia
-              ? `${meses} ${meses === 1 ? "mês grátis" : "meses grátis"} na assinatura do Stripe. No fim, a cobrança normal do plano volta sozinha no cartão do cliente — combine com ele antes. Plano diferente do atual muda de vez.`
+              ? fraseDaCortesia({
+                  meses,
+                  planId,
+                  planoPrecoCents: plans.find((p) => p.id === planId)?.price_cents ?? null,
+                  assinatura,
+                })
               : "Sem meses: libera o plano sem cobrança e sem Stripe, até ser revogado. Com meses: cortesia no Stripe e a cobrança volta sozinha no fim."}
         </p>
       </div>
@@ -109,7 +120,7 @@ export function TenantPlanGrant({ tenantId, plans, currentPlanId, currentStatus 
         >
           {plans.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.name} · {precoLabel(p.price_cents)}
+              {p.name} · {p.id === assinatura?.planId ? precoDela(assinatura.precoCents) : precoLabel(p.price_cents)}
               {p.active ? "" : " (fora do catálogo)"}
             </option>
           ))}
