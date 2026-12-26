@@ -130,6 +130,7 @@ test.describe("/admin/pagina mostra o que cada página mediu", () => {
     const marca = Date.now();
     const naPrincipal = `e2e-raiz-${marca}`;
     const naLp2 = `e2e-lp2-${marca}`;
+    const naLp3 = `e2e-lp3-${marca}`;
     const visita = { source_path: "/", visit_id: `e2e-visita-${marca}` };
     const banco = createClient(url, chave, { auth: { autoRefreshToken: false, persistSession: false } });
     const { error } = await banco.from("acquisition_events").insert([
@@ -137,6 +138,7 @@ test.describe("/admin/pagina mostra o que cada página mediu", () => {
       { ...visita, event_name: "whatsapp_click", placement: naPrincipal },
       { ...visita, event_name: "whatsapp_click", placement: naPrincipal },
       { ...visita, source_path: "/lp2", event_name: "whatsapp_click", placement: naLp2 },
+      { ...visita, source_path: "/lp3", event_name: "whatsapp_click", placement: naLp3 },
     ]);
     expect(error).toBeNull();
 
@@ -145,6 +147,7 @@ test.describe("/admin/pagina mostra o que cada página mediu", () => {
       const paginas = [
         { nome: "Página principal", tem: naPrincipal, toques: 2, naoTem: naLp2 },
         { nome: "Página em /lp2", tem: naLp2, toques: 1, naoTem: naPrincipal },
+        { nome: "Página em /lp3", tem: naLp3, toques: 1, naoTem: naLp2 },
       ];
       for (const { nome, tem, toques, naoTem } of paginas) {
         for (const dias of [7, 30]) {

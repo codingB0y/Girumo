@@ -113,7 +113,7 @@ export function siteDomainRedirects(): HostRedirect[] {
  * Só em host do Girumo: no domínio de uma loja o mesmo caminho pode ser um link dela.
  */
 export function retiredHomeRedirects(): HostRedirect[] {
-  const paraHome = ["/lp", "/lp3", "/lp4", "/page2", "/home-v2"].map((source) => ({ source, destination: "/" }));
+  const paraHome = ["/lp", "/lp4", "/page2", "/home-v2"].map((source) => ({ source, destination: "/" }));
   return [...paraHome, { source: "/home-nova", destination: "/lp2" }].map((endereco) => ({
     ...endereco,
     has: [{ type: "host" as const, value: FIRST_PARTY_HOST_PATTERN }],

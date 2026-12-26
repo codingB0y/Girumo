@@ -2,6 +2,9 @@ import { WHATSAPP_URL } from "@/components/lp3/landing-data";
 import { IMPLANTACAO_CENTS, MENSAL_CENTS } from "@/lib/billing/instagram-preco";
 import { PLAN_CATALOG, type PlanFeature, type PlanSize } from "@/lib/billing/plan-catalog";
 import { TRIAL_DAYS } from "@/lib/billing/trial";
+import { reais } from "./reais";
+
+export { reais };
 
 /**
  * O que as páginas de venda e o painel dizem com as mesmas palavras: os três tamanhos, o que muda entre eles e as dúvidas. Preço,
@@ -10,11 +13,6 @@ import { TRIAL_DAYS } from "@/lib/billing/trial";
 
 /** Onde mora a segunda página de venda, o encarte (`components/encarte`). A de "/" é a Vitrine (`components/home-vitrine`). */
 export const ENDERECO = "/lp2";
-
-/** "R$ 1.284", com o espaço que não deixa o R$ sozinho no fim da linha. */
-export function reais(valor: number): string {
-  return `R$\u00a0${valor.toLocaleString("pt-BR")}`;
-}
 
 /** O WhatsApp de vendas do site, com a mensagem de cada botão já escrita. */
 export function zap(texto: string): string {

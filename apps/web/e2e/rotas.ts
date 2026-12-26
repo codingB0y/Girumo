@@ -124,10 +124,10 @@ export const ROTAS_DO_PAINEL = coletarRotas("painel");
 export const ROTAS_DO_ADMIN = coletarRotas("admin");
 
 /**
- * Publicas: tem que responder sem sessao nenhuma. `/automatico`, `/44eBras` e `/lp2`
- * sao as paginas de venda fora do indice.
+ * Publicas: tem que responder sem sessao nenhuma. `/automatico`, `/44eBras`, `/lp2` e
+ * `/lp3` sao as paginas de venda fora do indice.
  */
-export const ROTAS_PUBLICAS = ["/", "/login", "/signup", "/automatico", "/44eBras", "/lp2"];
+export const ROTAS_PUBLICAS = ["/", "/login", "/signup", "/automatico", "/44eBras", "/lp2", "/lp3"];
 
 /**
  * Padroes dinamicos sob /painel — cobertos com fixture e sessao real.

@@ -143,7 +143,7 @@ test("o chat do site sai de app. e do apex para o www com 308; /chat puro fica o
 test("as páginas aposentadas vão para / só em host do Girumo, e a prévia da nova vai para /lp2", () => {
   const regras = retiredHomeRedirects();
   assert.deepEqual(regras.map((r) => [r.source, r.destination]), [
-    ["/lp", "/"], ["/lp3", "/"], ["/lp4", "/"], ["/page2", "/"], ["/home-v2", "/"], ["/home-nova", "/lp2"],
+    ["/lp", "/"], ["/lp4", "/"], ["/page2", "/"], ["/home-v2", "/"], ["/home-nova", "/lp2"],
   ]);
   for (const r of regras) {
     // O redirect do Next repassa a query quando o destino não traz a própria: o utm_* do anúncio antigo chega na página.
@@ -152,7 +152,7 @@ test("as páginas aposentadas vão para / só em host do Girumo, e a prévia da 
     assert.equal(r.has[0].type, "host");
     const hostCasa = new RegExp(`^${r.has[0].value}$`);
     for (const h of [PUBLIC_SITE_HOST, APP_HOST, APEX_HOST, "localhost"]) assert.equal(hostCasa.test(h), true, h);
-    // No domínio de loja, /lp3 pode ser link de campanha ou página do site: não se mexe.
+    // No domínio de loja, /lp4 pode ser link de campanha ou página do site: não se mexe.
     for (const h of ["links.loja-exemplo.com.br", "loja-exemplo.com.br", "www.loja-exemplo.com.br"]) {
       assert.equal(hostCasa.test(h), false, h);
       assert.equal(isFirstPartyHost(h), false, h);

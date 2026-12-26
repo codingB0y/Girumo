@@ -13,9 +13,11 @@ const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const PAGINAS_DE_VENDA = [
   "app/page.tsx",
   "app/lp2",
+  "app/lp3",
   "app/automatico",
   "app/44eBras",
   "components/encarte",
+  "components/experimente",
   "components/home",
   "components/home-vitrine",
   "components/home-shared",

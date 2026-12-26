@@ -9,10 +9,11 @@ import { BASE_URL } from "./caminhos";
  * banco de teste (dev ou local). O `utm_source` único separa as linhas desta rodada.
  */
 
-/** A home e a `/lp2`, com o nome que cada uma dá à primeira seção, ao botão do plano M e ao WhatsApp do fim. */
+/** A home, a `/lp2` e a `/lp3`, com o nome que cada uma dá à primeira seção, ao botão do plano M e ao WhatsApp do fim. */
 const PAGINAS = [
   { rota: "/", topo: "heroi", planoM: "planos-recomendado", zap: "rodape" },
   { rota: "/lp2", topo: "topo", planoM: "tamanho-m", zap: "fecho" },
+  { rota: "/lp3", topo: "topo", planoM: "tamanho-m", zap: "fecho" },
 ] as const;
 
 const URL_SUPABASE = process.env.E2E_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "";
