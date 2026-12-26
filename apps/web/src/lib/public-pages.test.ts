@@ -23,6 +23,9 @@ test("os documentos legais abrem sem sessao", () => {
 
 test("a home continua publica", () => {
   assert.ok(isPublicPage("/"));
+  // A home nova em conferência: sai junto com a pasta, no PR que a puser em "/".
+  assert.ok(isPublicPage("/home-nova"));
+  readFileSync(path.join(process.cwd(), "src", "app", "home-nova", "page.tsx"), "utf8");
 });
 
 test("o manual do app no Bling abre sem sessao (o revisor da homologacao nao tem conta)", () => {

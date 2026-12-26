@@ -106,3 +106,19 @@ test("lê cancel_at_period_end: sem ele, teste cancelado no portal ainda anuncia
   await readTrialFacts(client, "T");
   assert.match(colunas.subscriptions, /\bcancel_at_period_end\b/);
 });
+
+async function precoLido(metadata: unknown, stripeSubscriptionId: string | null) {
+  const { client } = fakeSupabase({
+    org: ORG_OK,
+    sub: {
+      data: { status: "active", stripe_subscription_id: stripeSubscriptionId, metadata, plans: { name: "Growth", price_cents: 19700 } },
+      error: null,
+    },
+  });
+  return (await readTrialFacts(client, "T")).subscription?.priceCents;
+}
+
+test("o preço é o que a loja paga; dado à mão é zero", async () => {
+  assert.equal(await precoLido({ price_cents: 9900 }, "sub_1"), 9900);
+  assert.equal(await precoLido({ manual_grant: { granted_at: "2026-10-01T00:00:00Z" }, price_cents: 9900 }, null), 0);
+});

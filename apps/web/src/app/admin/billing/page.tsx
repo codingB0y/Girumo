@@ -3,6 +3,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { AdminStatCard } from "@/components/admin/stat-card";
 import { getStripe } from "@/lib/billing/stripe";
 import { requireAdmin } from "@/lib/admin-guard";
+import { precoCobrado, soDadoAMao } from "@/lib/billing/preco-cobrado";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +60,7 @@ export default async function AdminBillingPage() {
 
   const { data: subs, error: subsError } = await supabase
     .from("subscriptions")
-    .select("id, tenant_id, status, plan_id, created_at, stripe_subscription_id")
+    .select("id, tenant_id, status, plan_id, created_at, stripe_subscription_id, metadata")
     .order("created_at", { ascending: false });
 
   if (subsError) {
@@ -106,11 +107,8 @@ export default async function AdminBillingPage() {
   const pastDue = allSubs.filter((s) => s.status === "past_due");
   const canceled = allSubs.filter((s) => s.status === "canceled");
 
-  // MRR estimado (soma dos planos ativos)
-  const mrr = active.reduce((acc, s) => {
-    const plan = planMap.get(s.plan_id);
-    return acc + (plan?.price_cents ?? 0);
-  }, 0);
+  // MRR estimado: o que cada loja ativa paga, que pode não ser o preço de venda.
+  const mrr = active.reduce((acc, s) => acc + (precoCobrado(s, planMap.get(s.plan_id)?.price_cents) ?? 0), 0);
 
   // Dados Stripe reais
   const stripeData = await getStripeMetrics();
@@ -310,6 +308,7 @@ export default async function AdminBillingPage() {
             <tbody className="divide-y divide-volt-950/[0.04]">
               {allSubs.map((s) => {
                 const plan = planMap.get(s.plan_id);
+                const preco = precoCobrado(s, plan?.price_cents);
                 return (
                   <tr key={s.id} className="transition hover:bg-canvas-100/30">
                     <td className="px-5 py-3.5 font-medium text-volt-950">
@@ -325,8 +324,10 @@ export default async function AdminBillingPage() {
                     <td className="px-5 py-3.5 font-data text-xs text-volt-950">
                       {plansError ? (
                         <span className="text-red-600">indisponível</span>
-                      ) : plan?.price_cents ? (
-                        `R$ ${(plan.price_cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`
+                      ) : soDadoAMao(s) ? (
+                        "Dado à mão"
+                      ) : preco ? (
+                        `R$ ${(preco / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`
                       ) : (
                         "—"
                       )}

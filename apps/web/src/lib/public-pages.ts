@@ -18,11 +18,14 @@
  * quem chega por elas nunca teve conta — fora da lista, o clique pago morre num
  * 307 para o login.
  *
+ * `/home-nova` é a home nova em conferência (26/12/2026): sai daqui no PR que a puser em "/".
+ *
  * `/integracoes/bling` é o manual do app da Girumo no Bling (19/10/2026): o revisor da homologação do Bling e quem
  * acha o app na Central de Extensões abrem sem conta.
  */
 export const PUBLIC_PAGES: readonly string[] = [
   "/",
+  "/home-nova",
   "/termos",
   "/privacidade",
   "/automatico",

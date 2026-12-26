@@ -13,6 +13,7 @@ import { TenantSite } from "@/components/admin/tenant-site";
 import { TenantPlanGrant } from "@/components/admin/tenant-plan-grant";
 import { TenantRecuperar } from "@/components/admin/tenant-recuperar";
 import { requireAdmin } from "@/lib/admin-guard";
+import { precoCobrado, soDadoAMao } from "@/lib/billing/preco-cobrado";
 import { situacaoDoReprocesso } from "@/lib/jornada/reprocessar-admin";
 import { lerReprocesso } from "@/lib/stores/jornada-reprocessar";
 import { rastreioLigado } from "@/lib/stores/rastreio-config";
@@ -84,7 +85,7 @@ export default async function AdminTenantDetailPage({ params }: Props) {
   // Subscription
   const { data: subs, error: subsError } = await supabase
     .from("subscriptions")
-    .select("id, status, plan_id, created_at, metadata")
+    .select("id, status, plan_id, created_at, stripe_subscription_id, metadata")
     .eq("tenant_id", id)
     .order("created_at", { ascending: false })
     .limit(5);
@@ -236,15 +237,18 @@ export default async function AdminTenantDetailPage({ params }: Props) {
           <div className="divide-y divide-volt-950/[0.04]">
             {(subs ?? []).map((s) => {
               const plan = planMap.get(s.plan_id);
+              const preco = precoCobrado(s, plan?.price_cents);
               const cortesia = cortesiaAte(s.metadata);
               return (
                 <div key={s.id} className="flex items-center justify-between px-5 py-3.5">
                   <div>
                     <p className="text-sm font-medium text-volt-950">{plan?.name ?? plan?.code ?? "—"}</p>
                     <p className="font-data text-[11px] text-aco/50">
-                      {plan?.price_cents
-                        ? `R$ ${(plan.price_cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}/mês`
-                        : "Grátis"}
+                      {soDadoAMao(s)
+                        ? "Dado à mão"
+                        : preco
+                          ? `R$ ${(preco / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}/mês`
+                          : "Grátis"}
                     </p>
                     {cortesia && (
                       <p className="font-data text-[11px] text-emerald-700">

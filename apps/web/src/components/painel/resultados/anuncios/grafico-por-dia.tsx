@@ -3,7 +3,6 @@ import React from "react";
 
 import { graficoPorDia, marcasDeGasto, type InicioDeGasto } from "@/lib/resultados/anuncios-tela";
 import type { RelatorioParaTela } from "@/lib/resultados/relatorio-anuncios";
-import { cn } from "@/lib/utils";
 
 type Props = {
   porDia: RelatorioParaTela["por_dia"];
@@ -56,24 +55,30 @@ export function GraficoPorDia({ porDia, inicios }: Props) {
               </span>
             ))}
           </div>
-          {marcas.map((m) => (
-            <span
-              key={m.chave}
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 border-l border-dashed border-slate-600"
-              style={{ left: `${m.posicao * 100}%` }}
-            >
-              <span
-                className={cn(
-                  "absolute top-0.5 whitespace-nowrap bg-paper-0 px-1 text-12 text-volt-950",
-                  // Perto do fim, o rótulo cresce para a esquerda e não sai do cartão.
-                  m.posicao > 0.6 ? "right-1.5" : "left-1.5",
-                )}
-              >
-                {m.texto}
-              </span>
-            </span>
-          ))}
+          {marcas.map((m, i) => {
+            // O nome cresce para o lado com mais espaço e é cortado com reticências na borda.
+            const paraEsquerda = m.posicao > 0.5;
+            const livre = paraEsquerda ? m.posicao : 1 - m.posicao;
+            const afastado = `calc(${(paraEsquerda ? 1 - m.posicao : m.posicao) * 100}% + 6px)`;
+            return (
+              <React.Fragment key={m.chave}>
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 border-l border-dashed border-slate-600"
+                  style={{ left: `${m.posicao * 100}%` }}
+                />
+                <span
+                  aria-hidden="true"
+                  title={m.texto}
+                  className="absolute truncate bg-paper-0 px-1 text-12 text-volt-950"
+                  // Três alturas em rodízio: duas marcas próximas não escrevem uma sobre a outra.
+                  style={{ top: 2 + (i % 3) * 18, [paraEsquerda ? "right" : "left"]: afastado, maxWidth: `calc(${livre * 100}% - 6px)` }}
+                >
+                  {m.texto}
+                </span>
+              </React.Fragment>
+            );
+          })}
         </div>
       </div>
       <ol aria-hidden="true" className="ml-9 mt-1.5 flex h-4 gap-[3px] text-12 text-slate-600">
