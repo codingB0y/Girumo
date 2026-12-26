@@ -73,3 +73,14 @@ test("aparelho", () => {
   assert.equal(aparelho("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0), "p");
   assert.equal(aparelho("Mozilla/5.0 (Windows NT 10.0; Win64; x64)", 10), "p");
 });
+
+// O app do Instagram escreve "Android" de novo no fim, depois do "Mobile".
+test("aparelho dentro do Instagram", () => {
+  const app = "Instagram 361.0.0.46.88 Android (34/14; 450dpi; 1080x2125; samsung; SM-A155M; a15; mt6789; pt_BR; 674674763)";
+  const android = (meio: string) => `Mozilla/5.0 (Linux; Android 14; SM-A155M; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.200 ${meio}Safari/537.36 ${app}`;
+  assert.equal(aparelho(android("Mobile "), 5), "c");
+  assert.equal(aparelho(android(""), 5), "t", "tablet de verdade continua tablet");
+  const apple = (nome: string) => `Mozilla/5.0 (${nome}; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 Instagram 361.0.0.35.82 (${nome}; iOS 18_1; pt_BR)`;
+  assert.equal(aparelho(apple("iPhone"), 5), "c");
+  assert.equal(aparelho(apple("iPad"), 5), "t");
+});

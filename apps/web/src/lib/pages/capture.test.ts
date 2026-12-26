@@ -27,6 +27,16 @@ assert.equal(
   deviceFromUserAgent("Mozilla/5.0 (Linux; Android 13; SM-T870) AppleWebKit/537.36 Safari"),
   "tablet",
 );
+// O app do Instagram escreve "Android" de novo no fim, depois do "Mobile".
+const NO_INSTAGRAM = "Instagram 361.0.0.46.88 Android (34/14; 450dpi; 1080x2125; samsung; SM-A155M; pt_BR)";
+assert.equal(
+  deviceFromUserAgent(`Mozilla/5.0 (Linux; Android 14; SM-A155M; wv) Chrome/131.0 Mobile Safari/537.36 ${NO_INSTAGRAM}`),
+  "mobile",
+);
+assert.equal(
+  deviceFromUserAgent(`Mozilla/5.0 (Linux; Android 13; SM-T870; wv) Chrome/131.0 Safari/537.36 ${NO_INSTAGRAM}`),
+  "tablet",
+);
 assert.equal(
   deviceFromUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120"),
   "desktop",
