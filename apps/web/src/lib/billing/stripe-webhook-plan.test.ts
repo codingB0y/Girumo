@@ -163,7 +163,10 @@ test("evento atrasado não aplica nem reativa", async () => {
   const old = w.now();
   await w.event("plan_m");
   await w.event("plan_p", "active", { at: old });
-  assert.deepEqual(w.state.switches, M_ON);
+  assert.deepEqual([w.state.switches, w.state.features], [M_ON, M_LIST]);
+  await w.event("plan_g");
+  await w.event("plan_p", "active", { at: old });
+  assert.deepEqual([w.state.switches, w.state.features, w.state.applied], [ALL_ON, [...G.features], ["plan_p", "plan_m", "plan_g"]]);
   await w.event("plan_m", "canceled");
   await w.event("plan_m", "active", { at: old });
   assert.deepEqual(w.state.switches, OFF);
