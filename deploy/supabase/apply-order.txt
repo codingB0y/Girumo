@@ -829,3 +829,7 @@ apps/web/supabase/migrations/20261225310000_loja_encerrada.sql
 # [Encerramento 2]
 # 25/12: a loja reativada não é apagada, e a que começou a ser apagada não é reativada (dois gatilhos, em store_deletions e organizations). Muda a baseline só pelas duas funções (ACL e regra: infra/tests/loja-encerrada-check.sql).
 apps/web/supabase/migrations/20261225320000_loja_em_exclusao.sql
+
+# [Planos V1]
+# 26/12: quanto cada grupo vendeu: sales_by_group e a regra comum, sales_first_group, que journey_sales_in_group passa a usar. Muda a baseline por cinco funções novas e uma trocada (ACL e regra: infra/tests/sales-by-group-check.sql).
+apps/web/supabase/migrations/20261226100000_sales_by_group.sql
