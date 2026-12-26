@@ -11,8 +11,8 @@ import type { Tarefa } from "./rodada";
  * (`lib/jornada/credito.ts`); aqui se escolhe o que calcular.
  */
 
-/** Sobe junto com a regra do crédito, ou com o que ela lê. 2 = conta quem já estava no grupo (V5). */
-export const REGRA = 2;
+/** Sobe junto com a regra do crédito, ou com o que ela lê. 2 = conta quem já estava no grupo (V5). 3 = "estava" pela leitura da lista, sem folga de dias. */
+export const REGRA = 3;
 const LOTE = 100;
 const DIA_MS = 24 * 3_600_000;
 const SEMANA_MS = 7 * DIA_MS;

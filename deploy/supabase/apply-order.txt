@@ -833,3 +833,7 @@ apps/web/supabase/migrations/20261225320000_loja_em_exclusao.sql
 # [Planos C2]
 # 26/12: Planos P, M e G: plan_features em tenant_settings, com o gatilho que só deixa o servidor escrever. Muda a baseline pela tabela e pela função (ACL e gatilho: infra/tests/plan-features-check.sql).
 apps/web/supabase/migrations/20261226130000_plan_features.sql
+
+# [Planos V1]
+# 26/12: quanto cada grupo vendeu: sales_by_group e a regra comum, sales_first_group, que journey_sales_in_group passa a usar. Muda a baseline por cinco funções novas e uma trocada (ACL e regra: infra/tests/sales-by-group-check.sql).
+apps/web/supabase/migrations/20261226100000_sales_by_group.sql
