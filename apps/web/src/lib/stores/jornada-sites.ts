@@ -5,8 +5,14 @@ import { randomBytes } from "node:crypto";
 import { ancestraisDoChat, normalizarDominio } from "@/lib/chat/dominios";
 import { ID_PUBLICO_RE } from "@/lib/chat/schema";
 import { getPublicSiteUrl } from "@/lib/brand";
+import { avisoDeLojaNova, politicaDaMarca } from "@/lib/jornada/aviso-inicial";
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
+import { lerMarca } from "@/lib/modelos/marca";
+import { enderecoPublico } from "@/lib/modelos/publicar";
 import { getCustomDomain } from "@/lib/stores/custom-domains";
+import { ajustesDoSite } from "@/lib/stores/site-ajustes";
+import { listarPaginas } from "@/lib/stores/site-paginas";
+import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /**
@@ -141,14 +147,49 @@ async function lerLinha(coluna: "tenant_id" | "site_key", valor: string): Promis
   return data ? paraSite(data as unknown as Linha) : null;
 }
 
+/** Como montar o endereço de uma página pronta da loja ("/privacidade"), e a marca dela. `null` = loja sem site. */
+export async function paginasDaLoja(tenantId: string) {
+  const ajustes = await ajustesDoSite(tenantId);
+  if (!ajustes) return null;
+  const [links, site] = await Promise.all([getCustomDomain(tenantId, "links"), getCustomDomain(tenantId, "site")]);
+  const ativo = (d: typeof links) => (d?.status === "active" ? d.hostname : null);
+  const dominios = { links: ativo(links), site: ativo(site) };
+  return {
+    marca: ajustes.marca,
+    endereco: (caminho: string) => enderecoPublico({ site: getPublicSiteUrl(), loja: ajustes.endereco, dominios, caminho }),
+  };
+}
+
+/**
+ * A política dos Dados da loja. Falha de leitura não impede a linha de nascer: nasce sem link. Caminho da própria loja só
+ * vale com a página no ar: link para 404 ficaria gravado, e a tela não pediria outro.
+ */
+async function linkDaPoliticaDaLoja(tenantId: string): Promise<string | null> {
+  try {
+    const loja = await paginasDaLoja(tenantId);
+    if (!loja) return null;
+    const noAr = new Set<string>();
+    const temCaminho = lerMarca(loja.marca).politicas.some((p) => p.url.startsWith("/"));
+    if (temCaminho && (await getSiteEnabled(tenantId))) {
+      for (const p of await listarPaginas(tenantId)) if (p.situacao === "no_ar") noAr.add(p.caminho);
+    }
+    return politicaDaMarca(loja.marca, (caminho) => (noAr.has(caminho) ? loja.endereco(caminho) : ""));
+  } catch (e) {
+    console.warn(`[jornada] loja ${tenantId}: política não lida: ${e instanceof Error ? e.name : "erro"}`);
+    return null;
+  }
+}
+
 /** Cria na primeira vez. Duas chamadas juntas: a segunda não insere (`tenant_id` é a pk) e lê a linha da primeira. */
 export async function lerSite(tenantId: string): Promise<SiteDaJornada> {
+  let consent: AvisoDaLoja | null = null;
   for (let i = 0; i < TENTATIVAS_DE_CHAVE; i++) {
     const site = await lerLinha("tenant_id", tenantId);
     if (site) return site;
+    consent ??= avisoDeLojaNova(await linkDaPoliticaDaLoja(tenantId));
     const { error } = await getSupabaseAdmin()
       .from(TABELA)
-      .upsert({ tenant_id: tenantId, site_key: novaChaveDoSite() }, { onConflict: "tenant_id", ignoreDuplicates: true });
+      .upsert({ tenant_id: tenantId, site_key: novaChaveDoSite(), consent }, { onConflict: "tenant_id", ignoreDuplicates: true });
     // `site_key` repetida: sorteia outra.
     if (error && error.code !== UNIQUE_VIOLATION) throw falha(TABELA, error);
   }

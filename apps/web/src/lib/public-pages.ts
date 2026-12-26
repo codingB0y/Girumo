@@ -135,3 +135,14 @@ export const AUTH_PAGES: readonly string[] = [
 export function isAuthPage(pathname: string): boolean {
   return AUTH_PAGES.includes(pathname);
 }
+
+/**
+ * Página de visitante: quem abre ainda não tem sessão. São as telas de acesso, as páginas públicas daqui e a de captação da
+ * loja (`/p/<slug>`), que recebe o clique do anúncio dela.
+ *
+ * Também é pergunta do BROWSER: nelas não sobe o que é do painel, como o coletor de erros e a barra de quem entrou pelo
+ * admin. Medido em produção em 26/12/2026, na página principal pelo celular: 324 KB de script, 168 deles do coletor.
+ */
+export function isVisitorPage(pathname: string): boolean {
+  return isAuthPage(pathname) || isPublicPage(pathname) || pathname.startsWith("/p/");
+}

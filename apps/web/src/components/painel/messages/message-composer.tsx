@@ -7,7 +7,6 @@ import {
   Video,
   Mic,
   FileText,
-  AtSign,
   BarChart3,
   X,
   Loader2,
@@ -30,7 +29,6 @@ export type ComposerPayload = {
   mediaId?: string;
   mediaType?: MidiaDoPost;
   mediaName?: string;
-  mentionAll: boolean;
   poll?: { question: string; options: string[] };
 };
 
@@ -61,7 +59,6 @@ export function MessageComposer({ onSend, sending, className, onBodyChange, rotu
   useEffect(() => {
     onBodyChange?.(body);
   }, [body, onBodyChange]);
-  const [mentionAll, setMentionAll] = useState(false);
   const [mediaId, setMediaId] = useState<string | null>(null);
   const [mediaType, setMediaType] = useState<MidiaDoPost | null>(null);
   const [mediaName, setMediaName] = useState<string | null>(null);
@@ -119,7 +116,6 @@ export function MessageComposer({ onSend, sending, className, onBodyChange, rotu
     if (!canSend || sending) return;
     const payload: ComposerPayload = {
       body: body.trim(),
-      mentionAll,
       ...(mediaId && mediaType ? { mediaId, mediaType, mediaName: mediaName ?? undefined } : {}),
       ...(showPoll && pollQuestion.trim()
         ? { poll: { question: pollQuestion.trim(), options: pollOptions.filter(Boolean) } }
@@ -127,7 +123,6 @@ export function MessageComposer({ onSend, sending, className, onBodyChange, rotu
     };
     if (!(await onSend(payload))) return;
     setBody("");
-    setMentionAll(false);
     setMediaId(null);
     setMediaType(null);
     setMediaName(null);
@@ -272,12 +267,6 @@ export function MessageComposer({ onSend, sending, className, onBodyChange, rotu
           label="Enquete"
           onClick={() => setShowPoll(!showPoll)}
           active={showPoll}
-        />
-        <ToolBtn
-          icon={AtSign}
-          label="@Todos"
-          onClick={() => setMentionAll(!mentionAll)}
-          active={mentionAll}
         />
 
         {uploading && <Loader2 className="ml-2 h-4 w-4 animate-spin text-cobalt-500" />}
