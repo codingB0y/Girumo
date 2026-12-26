@@ -78,6 +78,8 @@ begin
     ('grupo que a loja não administra',                  '5511900000215', '2026-03-05 12:00-03', null),
     ('grupo que saiu da lista da loja',                  '5511900000216', '2026-03-05 12:00-03', 'g8@g.us'),
     ('o outro número leu os grupos dele mais tarde',     '5511900000217', '2026-03-26 12:00-03', 'g1@g.us'),
+    ('leitura que trouxe só o número da loja',           '5511900000220', '2026-03-26 12:00-03', 'g5@g.us'),
+    ('já era membro de grupo que saiu da lista da loja', '5511900000224', '2026-03-05 12:00-03', 'g9@g.us'),
     ('sem o nono dígito na venda',                       '551100000218',  '2026-03-05 12:00-03', 'g1@g.us'),
     ('sem telefone',                                     '',              '2026-03-05 12:00-03', null),
     ('não está em grupo nenhum',                         '5511900000219', '2026-03-05 12:00-03', null),
@@ -90,7 +92,8 @@ begin
   foreach v_loja in array array[c_jornada, c_sem] loop
     insert into public.groups (tenant_id, whatsapp_group_id, name, is_admin) values
       (v_loja, 'g1@g.us', 'Grupo Exemplo', true), (v_loja, 'g2@g.us', 'Grupo Dois', true),
-      (v_loja, 'g3@g.us', 'Grupo de fora', false), (v_loja, 'g4@g.us', 'Grupo do outro número', true);
+      (v_loja, 'g3@g.us', 'Grupo de fora', false), (v_loja, 'g4@g.us', 'Grupo do outro número', true),
+      (v_loja, 'g5@g.us', 'Grupo Cinco', true);
     -- Quem marca as horas de leitura: uma pessoa que saiu em cada dia, sem telefone.
     insert into public.group_participants (tenant_id, whatsapp_group_id, participant_lid, phone, first_seen_at, last_seen_at)
       select v_loja, 'g1@g.us', 'relogio-' || d::date, null, '2026-02-01'::timestamptz, d
@@ -120,6 +123,10 @@ begin
       (v_loja, 'g3@g.us', 'l215', '5511900000215', false, '2026-02-01', c_ultima),
       (v_loja, 'g1@g.us', 'l217', '5511900000217', false, '2026-02-01', c_ultima),
       (v_loja, 'g1@g.us', 'l218', '5511900000218', false, '2026-02-01', c_ultima),
+      -- A leitura de 26/03 deste grupo só trouxe o número da loja.
+      (v_loja, 'g5@g.us', 'l220', '5511900000220', false, '2026-02-01', '2026-03-25 07:00-03'),
+      (v_loja, 'g5@g.us', 'l213', '5511900000213', true, '2026-02-01', c_ultima),
+      (v_loja, 'g9@g.us', 'l224', '5511900000224', false, '2026-02-01', c_ultima),
       (v_loja, 'g1@g.us', 'l221', '5511900000221', false, '2026-02-01', c_ultima),
       (v_loja, 'g1@g.us', 'l222', '5511900000222', false, '2026-02-01', c_ultima),
       (v_loja, 'g1@g.us', 'l223', '5511900000223', false, '2026-02-01', c_ultima);
@@ -184,7 +191,7 @@ begin
       end if;
     end loop;
     if (select array_agg(g.group_name order by g.whatsapp_group_id) from public.sales_by_group(v_loja, c_de, c_ate) g where g.whatsapp_group_id is not null)
-       <> array['Grupo Exemplo', 'Grupo Dois', 'Grupo que saiu'] then
+       is distinct from array['Grupo Exemplo', 'Grupo Dois', 'Grupo Cinco', 'Grupo que saiu', null] then
       raise exception 'FALHOU: nome do grupo (loja %)', v_loja;
     end if;
     -- Quem comprou duas vezes é uma compradora só.
