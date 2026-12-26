@@ -142,18 +142,18 @@ values
   true, 10
 ),
 (
-  '00000000-0000-0000-0000-000000000001', 'ESSENCIAL', 'Essencial', null,
-  '{"whatsapp_instances":1,"contacts":2000,"campaigns":10,"funnels":5,"uploads_mb":1024,"team_members":3}'::jsonb,
+  '00000000-0000-0000-0000-000000000001', 'ESSENCIAL', 'P · Grupos', null,
+  '{"whatsapp_instances":1,"contacts":-1,"campaigns":-1,"funnels":-1,"uploads_mb":5120,"team_members":3}'::jsonb,
   true, 20
 ),
 (
-  '00000000-0000-0000-0000-000000000001', 'GROWTH', 'Growth', null,
-  '{"whatsapp_instances":3,"contacts":10000,"campaigns":50,"funnels":20,"uploads_mb":5120,"team_members":10}'::jsonb,
+  '00000000-0000-0000-0000-000000000001', 'GROWTH', 'M · Grupos e anúncio', null,
+  '{"whatsapp_instances":2,"contacts":-1,"campaigns":-1,"funnels":-1,"uploads_mb":20480,"team_members":10}'::jsonb,
   true, 30
 ),
 (
-  '00000000-0000-0000-0000-000000000001', 'PERFORMANCE_MAX', 'Performance Max', null,
-  '{"whatsapp_instances":10,"contacts":100000,"campaigns":500,"funnels":100,"uploads_mb":51200,"team_members":50}'::jsonb,
+  '00000000-0000-0000-0000-000000000001', 'PERFORMANCE_MAX', 'G · Tudo montado', null,
+  '{"whatsapp_instances":2,"contacts":-1,"campaigns":-1,"funnels":-1,"uploads_mb":51200,"team_members":50}'::jsonb,
   true, 40
 )
 on conflict (code) do update set

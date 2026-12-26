@@ -206,7 +206,7 @@ Body `{ email, password }` → valida hash, assina sessão. → `200 { id, name,
 
 ### GET /api/plans  ✅ (navegador)
 → `{ id, code, name, limits, price_cents, stripe_price_id, sort_order }[]`, os ativos, por `sort_order`. `stripe_price_id` nulo = não
-se assina sozinho: é sempre o caso do G (`PERFORMANCE_MAX`), mesmo que a linha do banco ainda tenha um preço.
+se assina sozinho: é sempre o caso do G (`PERFORMANCE_MAX`). Número negativo em `limits` = sem teto (grupo, pessoa e campanha, nos três).
 
 ### POST /api/billing/checkout  ✅ (dono ou admin)
 Body `{ planCode, semTeste? }` → `200 { url }` do Checkout do Stripe. `409` para o G ("O G a gente fecha com você no WhatsApp."), para
