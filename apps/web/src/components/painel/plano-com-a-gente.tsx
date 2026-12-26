@@ -3,8 +3,7 @@ import React from "react";
 
 import { withWhatsAppText } from "@/components/lp-shared/lead-message";
 import { WHATSAPP_URL } from "@/components/lp3/landing-data";
-import { planLabel } from "@/lib/billing/plan-catalog";
-import { formatarPreco, PLANO_COM_A_GENTE } from "@/lib/billing/plan-display";
+import { formatarPreco, type PlanoFechado } from "@/lib/billing/plan-display";
 import { cn } from "@/lib/utils";
 
 /** Leva ao WhatsApp de vendas com a mensagem escrita. */
@@ -22,20 +21,20 @@ export function FalarComOIgor({ mensagem, sobre }: { mensagem: string; /** "o pl
   );
 }
 
-/** O G, depois dos planos que ela assina sozinha. O preço é o do catálogo: o do banco pode ser o antigo. */
-export function PlanoComAGente({ className }: { className?: string }) {
+/** O G, depois dos planos que ela assina sozinha. */
+export function PlanoComAGente({ plano, className }: { plano: PlanoFechado; className?: string }) {
   return (
     <div
       data-testid="plano-com-a-gente"
       className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-volt-950", className)}
     >
       <div className="min-w-0">
-        <p className="font-medium">{planLabel(PLANO_COM_A_GENTE)}</p>
+        <p className="font-medium">{plano.name}</p>
         <p className="text-sm text-volt-950/70">
-          {formatarPreco(PLANO_COM_A_GENTE.priceCents)} por mês. A gente monta em uma semana.
+          {formatarPreco(plano.priceCents)} por mês. A gente monta em uma semana.
         </p>
       </div>
-      <FalarComOIgor sobre="o plano G" mensagem="Olá! Quero o plano G, com tudo montado." />
+      <FalarComOIgor sobre={`o plano ${plano.name}`} mensagem={`Olá! Quero o plano ${plano.name}.`} />
     </div>
   );
 }

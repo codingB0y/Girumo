@@ -26,9 +26,11 @@ import { useFocusTrap } from "@/components/painel/use-focus-trap";
 import { abrirCheckout } from "@/lib/billing/checkout-client";
 import {
   formatarPreco,
+  planoComAGente,
   planoNaFrase,
   planosParaOferecer,
   type PlanoCatalogo,
+  type PlanoFechado,
 } from "@/lib/billing/plan-display";
 import type { TrialView } from "@/lib/billing/trial";
 import { linhaDoPrecoNoTeste } from "@/lib/billing/trial-copy";
@@ -105,6 +107,7 @@ type Assinando = { planCode: string; semTeste: boolean } | null;
 export function PlanPaywall({ motivo, onClose }: PlanPaywallProps) {
   const [planos, setPlanos] = useState<PlanoCatalogo[]>([]);
   const [carregando, setCarregando] = useState(true);
+  const [fechado, setFechado] = useState<PlanoFechado | null>(null);
   const [noFechado, setNoFechado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [assinando, setAssinando] = useState<Assinando>(null);
@@ -125,12 +128,13 @@ export function PlanPaywall({ motivo, onClose }: PlanPaywallProps) {
   useEffect(() => {
     const catalogo = fetch("/api/plans")
       .then((r) => (r.ok ? r.json() : []))
-      .then((d) => planosParaOferecer(Array.isArray(d) ? d : []))
+      .then((d): PlanoCatalogo[] => (Array.isArray(d) ? d : []))
       .catch((): PlanoCatalogo[] => []);
     // Os dois juntos: a lista não pode oferecer P e M e trocar depois por uma conversa.
-    void Promise.all([catalogo, lerSeEstaNoFechado()]).then(([lista, fechado]) => {
-      setPlanos(lista);
-      setNoFechado(fechado);
+    void Promise.all([catalogo, lerSeEstaNoFechado()]).then(([lista, jaEstaNele]) => {
+      setPlanos(planosParaOferecer(lista));
+      setFechado(planoComAGente(lista));
+      setNoFechado(jaEstaNele);
       setCarregando(false);
     });
   }, []);
@@ -322,7 +326,7 @@ export function PlanPaywall({ motivo, onClose }: PlanPaywallProps) {
               );
             })}
 
-            {!carregando && <PlanoComAGente className="rounded-xl border border-volt-950/[0.08] px-4 py-3" />}
+            {fechado && <PlanoComAGente plano={fechado} className="rounded-xl border border-volt-950/[0.08] px-4 py-3" />}
           </div>
         )}
 

@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { abrirCheckout } from "@/lib/billing/checkout-client";
-import { formatarPreco, planoNaFrase, planosParaOferecer, type PlanoCatalogo } from "@/lib/billing/plan-display";
+import { formatarPreco, planoComAGente, planoNaFrase, planosParaOferecer, type PlanoCatalogo, type PlanoFechado } from "@/lib/billing/plan-display";
 import { guardarPlano, lerPlanoGuardado, planoInicial } from "@/lib/billing/plano-escolhido";
 import { datasDoTeste } from "@/lib/billing/trial-copy";
 
@@ -28,6 +28,7 @@ const FOCO =
 
 export function TrialOffer({ onClose }: TrialOfferProps) {
   const [planos, setPlanos] = useState<PlanoCatalogo[]>([]);
+  const [fechado, setFechado] = useState<PlanoFechado | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [escolhido, setEscolhido] = useState<string | null>(null);
   // Qual botão levou ao Checkout: só ele mostra "Abrindo…".
@@ -42,7 +43,9 @@ export function TrialOffer({ onClose }: TrialOfferProps) {
     fetch("/api/plans")
       .then((r) => (r.ok ? r.json() : []))
       .then((d) => {
-        const lista = planosParaOferecer(Array.isArray(d) ? d : []);
+        const catalogo: PlanoCatalogo[] = Array.isArray(d) ? d : [];
+        const lista = planosParaOferecer(catalogo);
+        setFechado(planoComAGente(catalogo));
         setPlanos(lista);
         // O da letra com que ela chegou; sem isso, o do meio, como no mockup aprovado.
         setEscolhido(planoInicial(lista, lerPlanoGuardado()));
@@ -218,7 +221,7 @@ export function TrialOffer({ onClose }: TrialOfferProps) {
           )}
         </fieldset>
 
-        {!carregando && <PlanoComAGente className="mt-3 rounded-xl border border-volt-950/[0.12] px-4 py-3" />}
+        {fechado && <PlanoComAGente plano={fechado} className="mt-3 rounded-xl border border-volt-950/[0.12] px-4 py-3" />}
 
         <ol
           aria-label="Como funciona a cobrança"

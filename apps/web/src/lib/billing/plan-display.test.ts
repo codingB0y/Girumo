@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { fechadoComAGente, formatarPreco, PLANO_COM_A_GENTE, planoNaFrase, planosParaOferecer } from "./plan-display";
+import { fechadoComAGente, formatarPreco, planoComAGente, planoNaFrase, planosParaOferecer } from "./plan-display";
 
 const CATALOGO = [
   { code: "FREE", name: "FREE", price_cents: 0, stripe_price_id: null, sort_order: 0 },
@@ -48,7 +48,6 @@ test("catalogo vazio ou torto nao quebra a tela", () => {
 });
 
 test("o G nunca entra na lista de assinar, com preco no banco ou sem", () => {
-  assert.equal(PLANO_COM_A_GENTE.size, "g");
   for (const preco of ["price_c", null]) {
     const lista = planosParaOferecer(CATALOGO.map((p) => (p.code === "PERFORMANCE_MAX" ? { ...p, stripe_price_id: preco } : p)));
     assert.ok(!lista.some((p) => p.code === "PERFORMANCE_MAX"));
@@ -62,6 +61,13 @@ test("o nome oferecido e o do catalogo do codigo, com o banco velho ou novo", ()
   // Plano que o catálogo do código não conhece fica com o nome do banco.
   const outro = { code: "OUTRO", name: "Outro", price_cents: 100, stripe_price_id: "price_o" };
   assert.deepEqual(planosParaOferecer([outro]), [outro]);
+});
+
+test("o G mostra o nome e o preco do banco; os do codigo so sem a linha", () => {
+  assert.deepEqual(planoComAGente(CATALOGO), { name: "Operação", priceCents: 49700 });
+  const doCodigo = { name: "G · Tudo montado", priceCents: 69700 };
+  assert.deepEqual(planoComAGente([]), doCodigo);
+  assert.deepEqual(planoComAGente(null as never), doCodigo);
 });
 
 test("plano dentro de frase", () => {

@@ -9,8 +9,17 @@
  */
 import { PLAN_CATALOG, planByCode, planLabel, planShortLabel } from "./plan-catalog";
 
-/** O tamanho fechado com a gente: aparece com o botão do WhatsApp, nunca com o de assinar. */
-export const PLANO_COM_A_GENTE = PLAN_CATALOG.find((plano) => plano.sale === "assisted")!;
+export type PlanoFechado = { name: string; priceCents: number };
+
+/**
+ * O plano fechado com a gente: aparece com o botão do WhatsApp, nunca com o de assinar. Nome e preço são os do banco, para o
+ * painel e o site dizerem o mesmo a toda hora; os do catálogo do código só quando a linha não veio.
+ */
+export function planoComAGente(catalogo: readonly PlanoCatalogo[]): PlanoFechado {
+  const linha = Array.isArray(catalogo) ? catalogo.find((p) => fechadoComAGente(p?.code)) : undefined;
+  const doCodigo = PLAN_CATALOG.find((plano) => plano.sale === "assisted")!;
+  return { name: linha?.name || planLabel(doCodigo), priceCents: linha?.price_cents || doCodigo.priceCents };
+}
 
 /** `true` para o plano que ela não assina sozinha, tenha preço no Stripe ou não. */
 export function fechadoComAGente(code: string | null | undefined): boolean {

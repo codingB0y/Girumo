@@ -8,7 +8,7 @@ import { Loader2 } from "lucide-react";
 import { FalarComOIgor, PlanoComAGente } from "@/components/painel/plano-com-a-gente";
 import { cn } from "@/lib/utils";
 import { diaMesBR } from "@/lib/date-br";
-import { formatarPreco, planoNaFrase, planosParaOferecer, type PlanoCatalogo } from "@/lib/billing/plan-display";
+import { formatarPreco, planoComAGente, planoNaFrase, planosParaOferecer, type PlanoCatalogo } from "@/lib/billing/plan-display";
 import type { SubscriptionState } from "@/lib/billing/subscription-access";
 import { estaNoFechado } from "./plano-estado";
 
@@ -199,7 +199,7 @@ export function AbaPlano({
             ))}
             {mostraFechado && (
               <li className="py-3">
-                <PlanoComAGente />
+                <PlanoComAGente plano={planoComAGente(planos)} />
               </li>
             )}
           </ul>

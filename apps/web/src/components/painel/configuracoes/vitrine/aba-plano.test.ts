@@ -110,12 +110,12 @@ const PLANOS = [
 const botoes = (h: string) => h.match(/Ver o que libera/g)?.length ?? 0;
 const conversas = (h: string) => h.match(/>Falar com o Igor</g)?.length ?? 0;
 
-test("quem está no M assina o P sozinha e fala com o Igor para o G, no preço do catálogo", () => {
+test("quem está no M assina o P sozinha e fala com o Igor para o G, no nome e no preço do banco", () => {
   const h = html({ planos: PLANOS });
   assert.match(h, /P · Grupos/);
-  assert.match(h, /G · Tudo montado/);
-  assert.match(h, /R\$\s?697 por mês\. A gente monta em uma semana\./);
-  assert.doesNotMatch(h, /497|Operação|Essencial/);
+  assert.match(h, />Operação</);
+  assert.match(h, /R\$\s?497 por mês\. A gente monta em uma semana\./);
+  assert.doesNotMatch(h, /697|Essencial/);
   assert.equal(botoes(h), 1);
   assert.equal(conversas(h), 1);
   assert.match(h, /href="https:\/\/wa\.me\/[^"]*text=Ol%C3%A1/);
@@ -126,7 +126,7 @@ test("quem está no G fala com o Igor para descer e não vê botão que o checko
   assert.equal(botoes(h), 0);
   assert.equal(conversas(h), 2);
   assert.match(h, new RegExp(encodeURIComponent("mudar para o plano P")));
-  assert.doesNotMatch(h, /697/);
+  assert.doesNotMatch(h, /[46]97/);
 });
 
 test("quem teve o G e cancelou assina P ou M sozinha", () => {
@@ -140,16 +140,16 @@ test("no G com pagamento atrasado a conversa continua; o checkout recusaria P e 
     const h = html({ planos: PLANOS, codigo: "PERFORMANCE_MAX", vigente: false, estado });
     assert.equal(botoes(h), 0);
     assert.equal(conversas(h), 2);
-    assert.doesNotMatch(h, /697/);
+    assert.doesNotMatch(h, /[46]97/);
   }
 });
 
 test("catálogo que falhou avisa, e o G não aparece como se fosse o único", () => {
   const h = html({ planos: [], cargaDosPlanos: "erro" });
   assert.match(h, /Não deu para carregar os outros planos/);
-  assert.doesNotMatch(h, /697/);
+  assert.doesNotMatch(h, /[46]97/);
   assert.equal(conversas(html({ planos: [], cargaDosPlanos: "erro", codigo: "PERFORMANCE_MAX" })), 1);
-  assert.doesNotMatch(html({ planos: [], cargaDosPlanos: "carregando" }), /697/);
+  assert.doesNotMatch(html({ planos: [], cargaDosPlanos: "carregando" }), /[46]97/);
 });
 
 test("cada conversa diz de qual plano é", () => {
