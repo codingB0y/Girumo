@@ -108,7 +108,7 @@ export async function PATCH(req: Request): Promise<Response> {
     }
     const { authUserId } = await getRouteTenantContext(req, { allowEngine: false });
     if (!(await ligarPublico(loja.tenantId, id, plataforma, ligado, authUserId))) return recusa("Público não encontrado.", 404);
-    return resposta(await ler(loja.tenantId, true), 200);
+    return resposta(await ler(loja.tenantId, true, { planoOpcional: !ligado }), 200);
   } catch (e) {
     return erroDaJornada("publicos", loja.tenantId, e, "Não deu para mudar o público.");
   }

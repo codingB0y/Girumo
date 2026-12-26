@@ -21,9 +21,20 @@ export async function metaNosPublicos(tenantId: string): Promise<MetaNosPublicos
 }
 
 /** O corpo que as rotas de públicos devolvem. */
-export async function publicosDaLoja(tenantId: string, podeMudar: boolean): Promise<PublicosDaLoja> {
+export async function publicosDaLoja(
+  tenantId: string,
+  podeMudar: boolean,
+  /** Para a resposta de quem já gravou um desligar, parar ou apagar: o plano ilegível só tira `foraDoPlano`. */
+  { planoOpcional = false }: { planoOpcional?: boolean } = {},
+): Promise<PublicosDaLoja> {
+  const plano = () =>
+    tamanhoQueFalta(tenantId, "audiences").catch((e: unknown) => {
+      if (!planoOpcional) throw e;
+      console.error(`[publicos] ${tenantId}: plano: ${(e as Error).message}`);
+      return null;
+    });
   const [publicos, { aviso }, meta, falta] = await Promise.all([
-    listarPublicos(tenantId), lerSite(tenantId), metaNosPublicos(tenantId), tamanhoQueFalta(tenantId, "audiences"),
+    listarPublicos(tenantId), lerSite(tenantId), metaNosPublicos(tenantId), plano(),
   ]);
   return {
     publicos: publicos.map((p) => publicoNaTela(p, podeMudar ? (meta.conta?.id ?? null) : null)),

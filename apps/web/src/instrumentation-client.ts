@@ -9,20 +9,21 @@
  * Sem DSN o SDK nem é carregado, então o bundle de quem não configurou não
  * muda.
  *
- * NAS TELAS DE AUTENTICAÇÃO O SDK NÃO CARREGA NA ABERTURA. O motivo, medido em
+ * NAS PÁGINAS DE VISITANTE O SDK NÃO CARREGA NA ABERTURA. O motivo, medido em
  * produção em 29/08 (visita fria, Slow 4G, `/login`): 468 KB de JavaScript, dos
  * quais 187 KB eram este SDK — 41% do total — e o maior pedaço dele era o
  * ÚLTIMO recurso a terminar, aos 6036 ms. O coletor de erros estava definindo o
  * tempo de carga da tela de entrada, e antes de hidratar o formulário fica
- * visível e inerte: o lojista clica em "Entrar" e nada acontece.
+ * visível e inerte: o lojista clica em "Entrar" e nada acontece. Em 26/12 a
+ * página principal e a de captação das lojas pagavam o mesmo preço, e entraram.
  *
- * A cobertura NÃO é perdida: quem sai de `/login` para `/painel` dispara
- * `onRouterTransitionStart`, e é lá que o SDK sobe. O que se abre mão é da
- * janela entre abrir a tela de login e sair dela — segundos, num formulário de
- * dois campos, sem sessão e sem dado do lojista.
+ * A cobertura NÃO é perdida: o primeiro erro da página sobe o SDK e é mandado,
+ * e quem sai de `/login` para `/painel` dispara `onRouterTransitionStart`, que
+ * também sobe.
  */
 
-import { isAuthPage } from "@/lib/public-pages";
+import { isVisitorPage } from "@/lib/public-pages";
+import { noPrimeiroErro } from "@/lib/observability/primeiro-erro";
 import { resolveSentryDsn, scrubEvent, tracesSampleRate } from "@/lib/observability/sentry-options";
 
 const dsn = resolveSentryDsn({
@@ -75,8 +76,11 @@ function caminhoDe(href: string): string | null {
   }
 }
 
-// Abertura direta: só sobe o SDK fora das telas de autenticação.
-if (dsn && !isAuthPage(window.location.pathname)) {
+// Abertura direta: na página de visitante, só quando algo quebrar. O erro que acorda o SDK vai à mão, porque ele só
+// enxerga o que acontece depois de subir.
+if (dsn && isVisitorPage(window.location.pathname)) {
+  noPrimeiroErro(window, (erro) => void garantirSentry()?.then((Sentry) => Sentry.captureException(erro)));
+} else if (dsn) {
   void garantirSentry();
 }
 
@@ -85,7 +89,7 @@ if (dsn && !isAuthPage(window.location.pathname)) {
  * troca de rota; sem ele o SDK não sabe agrupar erro por página.
  *
  * É também o ponto que recupera a cobertura pulada na abertura: a primeira
- * navegação para fora de uma tela de autenticação carrega o SDK.
+ * navegação para fora de uma página de visitante carrega o SDK.
  */
 export async function onRouterTransitionStart(
   ...args: Parameters<typeof import("@sentry/nextjs").captureRouterTransitionStart>
@@ -93,10 +97,10 @@ export async function onRouterTransitionStart(
   if (!dsn) return;
 
   const destino = caminhoDe(args[0]);
-  // Navegação entre telas de autenticação (login → cadastro → esqueci) não
+  // Navegação entre páginas de visitante (login → cadastro → esqueci) não
   // justifica subir 187 KB. Só vale enquanto o SDK ainda não subiu: uma vez
   // carregado, registrar a transição não custa rede nenhuma.
-  if (!carregando && destino !== null && isAuthPage(destino)) return;
+  if (!carregando && destino !== null && isVisitorPage(destino)) return;
 
   const Sentry = await garantirSentry();
   Sentry?.captureRouterTransitionStart(...args);

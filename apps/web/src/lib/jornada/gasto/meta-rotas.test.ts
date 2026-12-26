@@ -13,7 +13,7 @@ const SEGREDO = "segredo-do-estado-de-teste";
 const CTX = { tenantId: LOJA, autor: PESSOA };
 const APP = "https://app.girumo.test";
 
-function mundo(o: { liberada?: boolean; jornada?: boolean; conexao?: { perfil: string; status: "ativa" | "reautorizar" | "pendente"; escreve?: boolean } | null; sessao?: Response | { tenantId: string; autor: string }; chave?: boolean; zernio?: Error; conexoes?: { id: string; sadia: boolean }[]; jaConectada?: boolean; contasCaem?: boolean; falta?: "m" | null | Error; semListas?: "g" | null | Error } = {}) {
+function mundo(o: { liberada?: boolean; jornada?: boolean; conexao?: { perfil: string; status: "ativa" | "reautorizar" | "pendente"; escreve?: boolean } | null; sessao?: Response | { tenantId: string; autor: string }; chave?: boolean; zernio?: Error; conexoes?: { id: string; sadia: boolean }[]; jaConectada?: boolean; contasCaem?: boolean; falta?: "m" | null | Error; semListas?: "g" | null | Error; listaNaMeta?: boolean } = {}) {
   const w = { tentativas: 0, pendentes: [] as unknown[], contextos: [] as (string | null)[], salvas: [] as unknown[], apagadas: 0, desconectadas: [] as string[], urls: [] as unknown[][], mudancas: [] as unknown[][], escrita: [] as unknown[][], contas: [] as unknown[][], planos: 0, consultas: 0 };
   const jogar = () => { if (o.zernio) throw o.zernio; };
   const deps: DepsDasRotas = {
@@ -23,6 +23,7 @@ function mundo(o: { liberada?: boolean; jornada?: boolean; conexao?: { perfil: s
       if (o.falta instanceof Error) throw o.falta;
       return o.falta ?? null;
     },
+    temListaNaMeta: async (t) => (assert.equal(t, LOJA), o.listaNaMeta ?? false),
     semListas: async (t) => {
       assert.equal(t, LOJA);
       if (o.semListas instanceof Error) throw o.semListas;
@@ -328,7 +329,7 @@ test("plano ilegível: o 500 de sempre, e nada é criado, mudado nem desconectad
   assert.deepEqual([w.pendentes, w.urls, w.mudancas, w.salvas, w.desconectadas], [[], [], [], [], []]);
 });
 
-test("plano: conectar para públicos é 403 sem a lista de compradoras, a menos que a conexão já escreva", async () => {
+test("plano: conectar para públicos é 403 só para quem nunca mandou lista nem já escreve", async () => {
   const RECUSA_DAS_LISTAS = { code: "fora_do_plano", size: "g", error: "Lista de compradoras vem no plano G." };
   for (const conexao of [null, ATIVA, { perfil: "p", status: "reautorizar" as const, escreve: false }]) {
     const { w, deps } = mundo({ semListas: "g", conexao });
@@ -337,6 +338,11 @@ test("plano: conectar para públicos é 403 sem a lista de compradoras, a menos 
     const r = await conectar(CTX, deps, true);
     assert.deepEqual([r.status, await corpo(r)], [403, RECUSA_DAS_LISTAS]);
     assert.deepEqual([w.pendentes, w.tentativas], [[], 0]);
+  }
+  // Lista já na Meta: reconecta, para quem precisa sair poder sair.
+  for (const conexao of [null, ATIVA, { perfil: "p", status: "reautorizar" as const, escreve: false }]) {
+    const { deps } = mundo({ semListas: "g", listaNaMeta: true, conexao });
+    assert.equal((await conectar(CTX, deps, true)).status, 200);
   }
   // Quem já escreve reconecta; só leitura (o gasto) nem pergunta pela lista.
   for (const status of ["ativa", "reautorizar"] as const) {

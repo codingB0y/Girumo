@@ -70,7 +70,7 @@ export function PublicosDaTela() {
       {publicos.falhou ? (
         <ErroDeCarga titulo="Não deu para carregar os públicos." aoTentarDeNovo={publicos.carregar} />
       ) : publicos.dados?.foraDoPlano ? (
-        <PublicosForaDoPlano dados={publicos.dados} podePedir={role !== null && hasPermission(role, "billing:view")} aoMudar={publicos.trocar} />
+        <PublicosForaDoPlano dados={publicos.dados} podePedir={role !== null && hasPermission(role, "billing:view")} aoMudar={publicos.trocar} recarregar={publicos.carregar} />
       ) : publicos.dados ? (
         <PublicosProntos
           dados={publicos.dados}

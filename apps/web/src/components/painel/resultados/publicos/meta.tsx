@@ -16,6 +16,26 @@ type Props = {
   recarregar: () => void;
 };
 
+/** Pede a conexão que escreve e sai para a Meta. A tela inteira e a travada pelo plano usam o mesmo. */
+export async function conectarAMeta(setOcupado: (v: boolean) => void, setRecado: (r: Recado) => void, recarregar: () => void) {
+  setOcupado(true);
+  setRecado(null);
+  try {
+    const r = await authenticatedFetch("/api/anuncios/meta/conectar", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ publicos: true }),
+    });
+    const corpo = (await r.json().catch(() => null)) as { authUrl?: unknown; error?: unknown } | null;
+    if (!r.ok) setRecado({ erro: true, texto: typeof corpo?.error === "string" ? corpo.error : "Não deu para conectar a Meta. Tente de novo." });
+    else if (typeof corpo?.authUrl === "string") return window.location.assign(corpo.authUrl);
+    else recarregar();
+  } catch {
+    setRecado({ erro: true, texto: "Sem conexão. Tente de novo." });
+  }
+  setOcupado(false);
+}
+
 /** O que falta agora na Meta, uma etapa por vez. */
 export function ConexaoDaMeta({ dados, aoMudar, recarregar }: Props) {
   const { pedirConfirmacao, folhaDeConfirmacao } = useConfirmacao();
@@ -48,24 +68,7 @@ export function ConexaoDaMeta({ dados, aoMudar, recarregar }: Props) {
     setFocarFrase(false);
   }, [focarFrase]);
 
-  async function conectar() {
-    setOcupado(true);
-    setRecado(null);
-    try {
-      const r = await authenticatedFetch("/api/anuncios/meta/conectar", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ publicos: true }),
-      });
-      const corpo = (await r.json().catch(() => null)) as { authUrl?: unknown; error?: unknown } | null;
-      if (!r.ok) setRecado({ erro: true, texto: typeof corpo?.error === "string" ? corpo.error : "Não deu para conectar a Meta. Tente de novo." });
-      else if (typeof corpo?.authUrl === "string") return window.location.assign(corpo.authUrl);
-      else recarregar();
-    } catch {
-      setRecado({ erro: true, texto: "Sem conexão. Tente de novo." });
-    }
-    setOcupado(false);
-  }
+  const conectar = () => conectarAMeta(setOcupado, setRecado, recarregar);
 
   async function escolher(contaId: string) {
     const texto = perguntaDaConta(dados.publicos, meta.contas.find((c) => c.id === contaId)?.nome ?? contaId);

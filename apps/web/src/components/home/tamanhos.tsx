@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { BotaoZap } from "./botoes";
 import { Comparacao } from "./comparacao";
@@ -47,7 +46,7 @@ export function Tamanhos() {
                     </>
                   ) : (
                     <>
-                      <Link
+                      <a
                         className={s.botao}
                         href={`/signup?plano=${letra}`}
                         data-outbound="signup_click"
@@ -55,7 +54,7 @@ export function Tamanhos() {
                         data-plano={letra}
                       >
                         Testar 7 dias
-                      </Link>
+                      </a>
                       <p className={s.condicao}>Pede cartão. Cobra no 8º dia. Cancelou antes, não paga.</p>
                     </>
                   )}

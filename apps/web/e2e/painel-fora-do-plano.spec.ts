@@ -8,8 +8,9 @@ import { BASE_URL } from "./caminhos";
 import { entrar } from "./sessao-helpers";
 
 /**
- * As travas de cada tamanho (planos P, M e G), com banco e sem rota simulada (menos os cartões da Yampi e do Bling, que pedem chaves que o CI não tem): a mesma loja no P, com o recurso e com a
- * lista nula (loja de antes). A loja é própria e sai de `scripts/semear-e2e-local.ts`, que só existe no Supabase local.
+ * As travas de cada tamanho (planos P, M e G), com banco e sem rota simulada (menos os cartões da Yampi e do Bling,
+ * que pedem chaves que o CI não tem): a mesma loja no P, com o recurso e com a lista nula (loja de antes). A loja é
+ * própria e sai de `scripts/semear-e2e-local.ts`, que só existe no Supabase local.
  */
 
 const URL_SUPABASE = process.env.E2E_SUPABASE_URL ?? "";
@@ -87,6 +88,8 @@ test("no M e na loja de antes, Anúncios abre igual", async () => {
     await noPlano(lista ? [...lista] : null);
     await page.goto("/painel/resultados/anuncios");
     await expect(page.getByRole("button", { name: "Lançar gasto" })).toBeVisible({ timeout: 30_000 });
+    // O botão chega antes do relatório, e o esqueleto não tem texto: sem esperar, compara tela pela metade.
+    await expect(page.getByRole("status", { name: "Carregando o funil dos anúncios" })).toHaveCount(0, { timeout: 30_000 });
     await expect(cartao()).toHaveCount(0);
     await conferirLarguras(`anuncios-${nome}`);
     telas.push(await page.getByRole("main").innerText());

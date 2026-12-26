@@ -36,7 +36,7 @@ export function Rodape() {
           <a href="#romaneio">Romaneio</a>
           <Link href={LEGAL_PAGES.terms}>Termos</Link>
           <Link href={LEGAL_PAGES.privacy}>Privacidade</Link>
-          <Link href="/login">Entrar</Link>
+          <a href="/login">Entrar</a>
         </nav>
         <p>
           <a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a>

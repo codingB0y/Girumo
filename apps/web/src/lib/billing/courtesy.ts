@@ -1,5 +1,9 @@
 import type Stripe from "stripe";
 
+import { dadoAMao, metadataBase } from "./manual-grant";
+import { normalizePlanCode } from "./plan-codes";
+import { precoCobrado } from "./preco-cobrado";
+
 /**
  * Cortesia de N meses que devolve a cobrança sozinha no fim.
  *
@@ -159,10 +163,56 @@ export function courtesyMetadata(i: {
   };
 }
 
+/** `precoCents` nulo = o webhook ainda não gravou o valor. A tela diz isso, e nunca o de venda no lugar. */
+export type AssinaturaViva = { planId: string; precoCents: number | null };
+
+/** O plano e o preço da assinatura que o Stripe está cobrando, pela linha do banco; sem ela, null. */
+export function assinaturaViva(
+  linha: { status: string | null; plan_id: string; stripe_subscription_id?: string | null; metadata?: unknown } | null,
+  planos: readonly { id: string; code: string }[],
+): AssinaturaViva | null {
+  if (!linha?.stripe_subscription_id) return null;
+  const metadata = metadataBase(linha.metadata);
+  if (metadata.stripe_status !== "active" && metadata.stripe_status !== "trialing") return null;
+
+  // Plano dado à mão sobrescreve `plan_id`: o da assinatura fica no `plan_code` do metadata.
+  const plano = dadoAMao(metadata)
+    ? planos.find((p) => normalizePlanCode(p.code) === normalizePlanCode(metadata.plan_code))
+    : planos.find((p) => p.id === linha.plan_id);
+  const planId = dadoAMao(metadata) ? plano?.id : linha.plan_id;
+  return planId ? { planId, precoCents: precoCobrado(linha, null) } : null;
+}
+
+const porMes = (cents: number) => `R$ ${(cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}/mês`;
+
+/** O que o admin lê antes de dar os meses. */
+export function fraseDaCortesia(i: {
+  meses: number;
+  /** Plano escolhido no formulário e o preço de venda dele. */
+  planId: string;
+  planoPrecoCents: number | null;
+  assinatura: AssinaturaViva | null;
+}): string {
+  const inicio = `${i.meses} ${i.meses === 1 ? "mês grátis" : "meses grátis"} na assinatura do Stripe.`;
+  const venda = i.planoPrecoCents ? porMes(i.planoPrecoCents) : null;
+  if (!i.assinatura) {
+    const preco = venda ? `, no preço do plano: ${venda}` : ", no preço do plano";
+    return `${inicio} A cobrança começa depois${preco}. Combine antes.`;
+  }
+
+  const mesmo = i.planId === i.assinatura.planId;
+  const dela = i.assinatura.precoCents;
+  const volta = mesmo
+    ? dela != null ? `de ${porMes(dela)}` : "do preço que a loja já paga"
+    : venda ? `de ${venda}` : "do preço do plano";
+  const muda = mesmo ? "O preço que a loja paga não muda." : "O plano muda de vez.";
+  return `${inicio} ${muda} No fim, volta a cobrança ${volta} no cartão salvo. Combine antes.`;
+}
+
 export function courtesyUpdateParams(i: {
   itemId: string;
-  currentPriceId: string | null;
-  priceId: string;
+  /** Preço novo; null deixa o item como está. */
+  priceId: string | null;
   couponId: string;
   trialing: boolean;
   metadata: Record<string, string>;
@@ -174,7 +224,7 @@ export function courtesyUpdateParams(i: {
     // cortesia já cobre o período, e o preço novo vale das próximas faturas.
     proration_behavior: "none",
     metadata: i.metadata,
-    ...(i.currentPriceId !== i.priceId ? { items: [{ id: i.itemId, price: i.priceId }] } : {}),
+    ...(i.priceId ? { items: [{ id: i.itemId, price: i.priceId }] } : {}),
     // A cortesia substitui o resto do teste. Sem isto o e-mail "seu teste termina
     // em 3 dias" anunciaria uma cobrança que o cupom zera.
     ...(i.trialing ? { trial_end: "now" as const } : {}),

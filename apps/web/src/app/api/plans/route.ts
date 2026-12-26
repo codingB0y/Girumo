@@ -1,4 +1,5 @@
 import { getSupabaseAdmin } from "@/lib/supabase/server";
+import { fechadoComAGente } from "@/lib/billing/plan-display";
 import { getStripePriceId } from "@/lib/billing/plans";
 
 export const runtime = "nodejs";
@@ -28,7 +29,10 @@ export async function GET() {
   return Response.json(
     (data ?? []).map((plan) => ({
       ...plan,
-      stripe_price_id: plan.stripe_price_id ?? getStripePriceId(String(plan.code)),
+      // O fechado com a gente não se assina sozinho: sai sem preço no Stripe mesmo que o banco ainda tenha um.
+      stripe_price_id: fechadoComAGente(plan.code)
+        ? null
+        : (plan.stripe_price_id ?? getStripePriceId(String(plan.code))),
     })),
   );
 }
