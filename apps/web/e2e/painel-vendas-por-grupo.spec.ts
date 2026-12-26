@@ -10,7 +10,8 @@ import { TEM_CREDENCIAIS } from "./sessao-helpers";
 /**
  * "Quanto cada grupo vendeu" em Resultados, com a conta de verdade (`sales_by_group`): vendas e membros criados pela
  * service-role na loja de QA, em dois meses de 2024 em que nenhum outro teste vende. Tudo sai no afterAll; o que uma
- * execução morta deixou sai no começo da próxima. A vendedora sem acesso está em vendas-vendedora.spec.ts.
+ * execução morta deixou sai no começo da próxima. Duas execuções ao mesmo tempo no
+ * mesmo banco se atrapalham; no CI cada uma tem o seu. A vendedora sem acesso está em vendas-vendedora.spec.ts.
  */
 
 const URL_SUPABASE = process.env.E2E_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "";

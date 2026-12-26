@@ -40,8 +40,10 @@ test("mês sem venda ensina a anotar, com o nome do mês que a resposta traz", (
 test("erro não vira zero, e carregando não vira vazio", () => {
   assert.doesNotMatch(desenhar({ carga: "erro" }), /R\$|Nenhuma venda/);
   assert.doesNotMatch(desenhar({ carga: "carregando", dados: null }), /R\$|Nenhuma venda/);
-  // Trocando de mês: o anterior continua desenhado.
-  assert.match(desenhar({ carga: "carregando" }), /Grupo 1/);
+  // Trocando de mês: o anterior continua desenhado, apagado, e a espera diz qual mês vem.
+  const trocando = desenhar({ carga: "carregando", mes: "2026-11" });
+  assert.match(trocando, /Somando as vendas de novembro.*opacity-60.*Grupo 1/);
+  assert.doesNotMatch(desenhar(), /opacity-60/);
 });
 
 test("a escolha tem o mês de agora e os anteriores com venda, sem repetir nem mostrar mês que ainda não chegou", () => {
