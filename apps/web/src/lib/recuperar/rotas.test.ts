@@ -7,6 +7,7 @@ import type { POST as CheckoutPost } from "@/app/api/billing/recuperar/checkout/
 import type { GET as OfertaGet } from "@/app/api/billing/recuperar/oferta/route";
 import type { GET as StatusGet } from "@/app/api/recuperar/status/route";
 import { MENSAGEM_BLOQUEIO } from "@/lib/auth/modulos";
+import { VENDA_DO_RECUPERAR_ABERTA } from "@/lib/billing/recuperar-addon";
 import type { requireRecuperar as RequireRecuperar } from "@/lib/recuperar/access";
 
 /**
@@ -139,6 +140,13 @@ const OFERTA = "/api/billing/recuperar/oferta";
 const CHECKOUT = "/api/billing/recuperar/checkout";
 const AVISO_FALTANDO = { error: "Confirme o aviso de privacidade para ativar." };
 
+/**
+ * Com a venda fechada o checkout para antes do contexto, do aviso e do Stripe: os casos
+ * desse trecho ficam pulados e voltam a rodar sozinhos quando a venda reabrir.
+ */
+const comVendaAberta = { skip: !VENDA_DO_RECUPERAR_ABERTA };
+const NAO_ESTA_A_VENDA = { error: "O Recuperar ainda não está à venda." };
+
 /** A confirmação do aviso só é registrada quando a cobrança vai seguir. */
 const semRegistroDeAviso = () => assert.equal(pedidosA("/rest/v1/logs").length, 0);
 
@@ -148,12 +156,12 @@ test("oferta: dono, sem plano e sem preço → sem_plano e não configurada", as
   assert.deepEqual(await res.json(), { bloqueio: "sem_plano", configurado: false, podeCobrar: true });
 });
 
-test("oferta: admin, plano active, preço definido → liberada", async () => {
+test("oferta: admin, plano active, preço definido → não configurada enquanto a venda está fechada", async () => {
   plano = "active";
   process.env.STRIPE_PRICE_RECUPERAR = "price_rc";
   const res = await oferta(chamar("GET", OFERTA, "token-admin"));
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { bloqueio: null, configurado: true, podeCobrar: true });
+  assert.deepEqual(await res.json(), { bloqueio: null, configurado: false, podeCobrar: true });
 });
 
 test("oferta: operador vê, mas não cobra", async () => {
@@ -161,7 +169,7 @@ test("oferta: operador vê, mas não cobra", async () => {
   process.env.STRIPE_PRICE_RECUPERAR = "price_rc";
   const res = await oferta(chamar("GET", OFERTA, "token-operador"));
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { bloqueio: null, configurado: true, podeCobrar: false });
+  assert.deepEqual(await res.json(), { bloqueio: null, configurado: false, podeCobrar: false });
 });
 
 test("oferta: flag ligada → ja_assinado", async () => {
@@ -223,14 +231,32 @@ test("checkout: sem a confirmação do aviso (corpo vazio, false, JSON inválido
   assert.equal(vistos.length, 0);
 });
 
-test("checkout: sem plano vivo → 409", async () => {
+test("checkout: venda fechada → 409 mesmo com preço no ambiente, sem tocar no banco nem no Stripe", async () => {
+  plano = "active";
+  process.env.STRIPE_PRICE_RECUPERAR = "price_rc";
+  // Sem a chave, uma chamada ao Stripe viraria 500: o 409 prova que nada chegou lá.
+  const chaveAntes = process.env.STRIPE_SECRET_KEY;
+  delete process.env.STRIPE_SECRET_KEY;
+  try {
+    for (const token of ["token-dono", "token-admin"]) {
+      const res = await checkout(chamar("POST", CHECKOUT, token, { avisoConfirmado: true }));
+      assert.equal(res.status, 409, token);
+      assert.deepEqual(await res.json(), NAO_ESTA_A_VENDA, token);
+    }
+  } finally {
+    if (chaveAntes !== undefined) process.env.STRIPE_SECRET_KEY = chaveAntes;
+  }
+  assert.equal(vistos.length, 0);
+});
+
+test("checkout: sem plano vivo → 409", comVendaAberta, async () => {
   const res = await checkout(chamar("POST", CHECKOUT, "token-dono", { avisoConfirmado: true }));
   assert.equal(res.status, 409);
   assert.deepEqual(await res.json(), { error: "Assine um plano primeiro." });
   semRegistroDeAviso();
 });
 
-test("checkout: já ativo → 409", async () => {
+test("checkout: já ativo → 409", comVendaAberta, async () => {
   plano = "active";
   ligado = true;
   const res = await checkout(chamar("POST", CHECKOUT, "token-dono", { avisoConfirmado: true }));
@@ -239,7 +265,7 @@ test("checkout: já ativo → 409", async () => {
   semRegistroDeAviso();
 });
 
-test("checkout: sem STRIPE_PRICE_RECUPERAR → 503", async () => {
+test("checkout: sem STRIPE_PRICE_RECUPERAR → 503", comVendaAberta, async () => {
   plano = "active";
   const res = await checkout(chamar("POST", CHECKOUT, "token-admin", { avisoConfirmado: true }));
   assert.equal(res.status, 503);
@@ -247,7 +273,7 @@ test("checkout: sem STRIPE_PRICE_RECUPERAR → 503", async () => {
   semRegistroDeAviso();
 });
 
-test("checkout: falha ao registrar o aviso → 500 do registro, antes de qualquer chamada ao Stripe", async () => {
+test("checkout: falha ao registrar o aviso → 500 do registro, antes de qualquer chamada ao Stripe", comVendaAberta, async () => {
   plano = "active";
   process.env.STRIPE_PRICE_RECUPERAR = "price_rc";
   const original = banco;
@@ -257,7 +283,7 @@ test("checkout: falha ao registrar o aviso → 500 do registro, antes de qualque
   assert.deepEqual(await res.json(), { error: "Não deu pra registrar a confirmação. Tente de novo." });
 });
 
-test("checkout: o aviso é gravado uma vez, com origem checkout, antes de o Stripe ser chamado", async () => {
+test("checkout: o aviso é gravado uma vez, com origem checkout, antes de o Stripe ser chamado", comVendaAberta, async () => {
   plano = "active";
   process.env.STRIPE_PRICE_RECUPERAR = "price_rc";
   const chaveAntes = process.env.STRIPE_SECRET_KEY;

@@ -328,9 +328,9 @@ export const CONTEUDO_ESPERADO: Record<string, ConteudoEsperado> = {
   },
 
   "/painel/recuperar": {
-    // Desligado (a loja de QA) mostra a oferta; ligado, "falta configurar". O <h1> "Recuperar" monta antes do GET do status, então não serve de âncora.
-    ancora: /Recupere o carrinho e o Pix que ficaram pra trás|Falta configurar/,
-    semLista: "Casca do módulo: oferta de ativar ou o estado de configuração; ainda não há lista.",
+    // Desligado (a loja de QA) avisa que ainda não está pronto; ligado, "falta configurar". O <h1> "Recuperar" monta antes do GET do status, então não serve de âncora.
+    ancora: /O Recuperar ainda está sendo construído|Falta configurar/,
+    semLista: "Casca do módulo: aviso de ainda não disponível ou o estado de configuração; ainda não há lista.",
   },
 
   "/painel/link-da-bio": {
