@@ -35,7 +35,7 @@ const ajustes = (podeMudar: boolean, salvos: string[] = [], ligado = false): Aju
     linha: '<script async src="https://www.girumo.com.br/j/t.js" data-girumo="gs_exemplo000000000"></script>',
   },
   aviso: {
-    ligado, texto: TEXTO_PADRAO, link: ligado ? "https://loja-exemplo.com.br/privacidade" : null, vendaSemVisita: true,
+    ligado, texto: TEXTO_PADRAO, link: ligado ? "https://loja-exemplo.com.br/privacidade" : null, paginaDaPolitica: null, vendaSemVisita: true,
     listaDeclaradaEm: null, termosDoGoogleEm: null, termosDaMetaEm: null, respostas: ligado ? { pode: 6, soMedir: 3, semResposta: 1 } : null,
   },
   podeMudar,
@@ -158,6 +158,23 @@ test("aviso de cookies: só liga com a política declarada, e o PATCH leva o que
   expect((await pedido).postDataJSON()).toEqual({
     aviso: { ligado: true, politica: true, texto: "Podemos anotar a sua visita?", link: "https://loja-exemplo.com.br/privacidade" },
   });
+});
+
+test("aviso ligado sem link: pede o endereço e põe o da página publicada com um toque, em 320 px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await simular(page);
+  const pagina = "https://www.girumo.com.br/s/loja-exemplo/privacidade";
+  const semLink = ajustes(true, []);
+  semLink.aviso = { ...semLink.aviso, ligado: true, link: null, paginaDaPolitica: pagina };
+  await page.route("**/api/jornada/ajustes", (r) => r.fulfill({ json: semLink }));
+  await abrir(page);
+  const cartao = page.getByRole("region", { name: "Aviso de cookies" });
+  await expect(cartao.getByText("Falta o link da sua política de privacidade. Cole aqui para ele aparecer no aviso.")).toBeVisible();
+  const sobra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(sobra).toBeLessThanOrEqual(0);
+  const pedido = page.waitForRequest(ehPatch("/api/jornada/ajustes"));
+  await cartao.getByRole("button", { name: "Usar este endereço" }).click();
+  expect((await pedido).postDataJSON()).toEqual({ aviso: { link: pagina } });
 });
 
 test("ligar a leitura do formulário diz o que é lido e manda o PATCH da página", async ({ page }) => {
