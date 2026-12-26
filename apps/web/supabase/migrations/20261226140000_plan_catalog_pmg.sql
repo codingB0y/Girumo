@@ -2,7 +2,8 @@
 --
 -- Quem já assina paga o mesmo: primeiro guarda o preço de hoje em cada assinatura do Stripe que ainda não tem um, e só
 -- então troca nome, preço e limites das três linhas de `plans`. Os limites só sobem. O FREE, o `code`, o `sort_order` e o
--- `id` não mudam. O G fica sem `stripe_price_id`: não se assina sozinho.
+-- `id` não mudam. O preço é o do dono do `stripe_price_id`, e não o de `plan_id`: plano dado à mão troca o segundo por cima de
+-- uma assinatura que segue cobrando a dela. O G fica sem `stripe_price_id`: não se assina sozinho.
 --
 -- Idempotente: os preços da primeira parte são os de antes, escritos aqui e nunca lidos da linha, então rodar de novo não
 -- grava o preço novo em assinatura antiga. Banco sem as linhas não falha. Prova: infra/tests/plan-catalog-check.sql.
@@ -16,9 +17,8 @@ update public.subscriptions as s
     ('GROWTH', 29700),
     ('PERFORMANCE_MAX', 49700)
   ) as antes (code, price_cents) on antes.code = p.code
- where s.plan_id = p.id
+ where s.stripe_price_id = p.stripe_price_id
    and s.stripe_subscription_id is not null
-   and s.stripe_price_id = p.stripe_price_id
    and coalesce(jsonb_typeof(s.metadata -> 'price_cents'), 'null') = 'null';
 
 update public.plans as p

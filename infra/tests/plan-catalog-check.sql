@@ -21,7 +21,9 @@ insert into c4_caso values
   -- Dada à mão, sem Stripe; e num preço que não é o do plano: não dá para saber quanto paga, fica sem.
   (7, 'GROWTH', 'active', null, null, '{"manual_grant": {"reason": "teste"}}', null),
   (8, 'GROWTH', 'active', 'c4_sub_8', 'c4_preco_antigo', '{}', null),
-  (9, 'ESSENCIAL', 'canceled', 'c4_sub_9', 'c4_preco_p', '{}', '19700');
+  (9, 'ESSENCIAL', 'canceled', 'c4_sub_9', 'c4_preco_p', '{}', '19700'),
+  -- G dado à mão por cima de uma assinatura do M: paga o M.
+  (0, 'PERFORMANCE_MAX', 'active', 'c4_sub_0', 'c4_preco_m', '{"plan_code": "GROWTH", "manual_grant": {"reason": "teste"}}', '29700');
 
 insert into public.organizations (id, name, slug)
   select ('91c40000-0000-4000-8000-00000000000' || n)::uuid, 'Loja Exemplo C4 ' || n, 'loja-exemplo-c4-' || n from c4_caso;

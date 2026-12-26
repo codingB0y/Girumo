@@ -85,7 +85,8 @@ Limites conhecidos:
 
 - Trocar de plano pelo portal: o webhook acha o plano pelo preco da assinatura
   (`plans.stripe_price_id`). Preco que nao esta em `plans` mantem o plano do metadata,
-  entao o portal so pode oferecer os precos do P e do M. O do G fica fora das trocas.
+  entao o portal so pode oferecer os precos do P e do M. O do G fica fora das trocas (tirar antes de
+  aplicar a migracao que deixa o G sem preco em `plans`).
 - Cancelar o plano cancela o add-on Instagram no Stripe, e o Instagram desliga
   quando o add-on cai. Instagram ligado a mao (sem add-on) NAO desliga com o
   plano: desligar a mao.
