@@ -449,12 +449,12 @@ begin
   perform public.journey_sale_upsert(ta, '{"bling_order_id": 922, "store_number": "922"}');
   perform public.conversion_collect(ta, now(), '{}', false, null, 200);
   perform pg_temp.espera((select string_agg(concat_ws(':', event_key, status, reason), ' ' order by event_key) = 'bling-922:falhou yampi-921:pendente yampi-922:enviado'
-    from public.conversion_outbox where tenant_id = ta and platform = 'google' and right(event_key, 3) in ('921', '922')), 'desligada: ' || pg_temp.fila(ta));
+    from public.conversion_outbox where tenant_id = ta and platform = 'google' and event = 'venda' and right(event_key, 3) in ('921', '922')), 'desligada: ' || pg_temp.fila(ta));
   perform public.journey_sale_upsert(ta, '{"bling_order_id": 921, "store_number": "921", "detail_pending": false}');
   update public.conversion_outbox set request_id = null where tenant_id = ta and event_key = 'yampi-922';
   perform public.conversion_collect(ta, now(), '{}', false, null, 200);
   perform pg_temp.espera((select string_agg(concat_ws(':', event_key, status, reason), ' ' order by event_key) = 'yampi-921:pendente yampi-922:enviado' and count(sale_id) = 2
-    from public.conversion_outbox where tenant_id = ta and platform = 'google' and right(event_key, 3) in ('921', '922')), 'desligada, com o número: ' || pg_temp.fila(ta));
+    from public.conversion_outbox where tenant_id = ta and platform = 'google' and event = 'venda' and right(event_key, 3) in ('921', '922')), 'desligada, com o número: ' || pg_temp.fila(ta));
   -- E a que ficou é dela mesmo: cancelada, vai a zero.
   perform pg_temp.venda(ta, '{"bling_order_id": 901}', '{"status": "cancelada"}');
   perform pg_temp.colher(ta, false);
