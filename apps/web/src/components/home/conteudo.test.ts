@@ -53,8 +53,8 @@ test("a equipe e o espaço da página são os que o plano libera", () => {
 
 test("a comparação diz que vem só o que o plano liga", () => {
   const LIGA: Readonly<Record<string, readonly PlanFeature[]>> = {
-    "De onde veio cada pedido": ["journey"],
-    "Quanto cada anúncio voltou": ["ads"],
+    "De onde vieram os pedidos": ["journey"],
+    "Quanto o anúncio voltou": ["ads"],
     "Site em 11 modelos e chat": ["full_site", "chat"],
     "Pedido da Yampi entra sozinho": ["yampi"],
     "Instagram responde sozinho": ["instagram"],
@@ -103,7 +103,7 @@ test("o romaneio não repete item e soma certo por tamanho", () => {
   assert.equal(linha("Grupos"), "11 itens, iguais nos três");
   assert.equal(linha("Instagram"), "4 itens, no G ou à parte");
   assert.equal(linha("Vendas"), "2 itens no P, 7 no M, 8 no G");
-  assert.equal(linha("Site"), "5 itens, no M e no G");
+  assert.equal(linha("Site"), "6 itens, no M e no G");
   assert.equal(linha("Anúncio"), "4 itens no M, 6 no G");
   assert.equal(linha("Equipe"), "3, 10 ou 50 pessoas");
 });

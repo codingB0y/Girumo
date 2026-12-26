@@ -44,8 +44,8 @@ export function ParadaPost() {
             <div>
               <dt>E se eu posto 15 peças por dia?</dt>
               <dd>
-                Cada foto conta como um post, mas um PDF com as 15, com cor, tamanho e preço, conta como um só. E o seu celular
-                continua livre para postar à mão.{" "}
+                Você junta as 15 num PDF, com cor, tamanho e preço, e ele conta como um post só. Na loja em que a gente mediu,
+                com 3 posts ou mais no dia saiu mais gente do grupo.{" "}
                 <a
                   className={s.elo}
                   href={zap("Oi, Igor. Hoje eu posto umas ___ peças por dia em ___ grupos. Como fica na Girumo?")}
