@@ -6,6 +6,7 @@ import { encerrarWhatsapp } from "@/lib/jornada/conversa/desligar";
 import { desligarJornada } from "@/lib/jornada/desligar-jornada";
 import { desligarMeta } from "@/lib/jornada/gasto/meta-desligar";
 
+import { applyPlan } from "./apply-plan";
 import { dadoAMao } from "./manual-grant";
 
 /**
@@ -88,6 +89,8 @@ export async function encerrarLoja(i: {
   encerrarWhatsapp?: (tenantId: string) => Promise<boolean>;
   /** Desliga o interruptor da Jornada. Melhor esforço. */
   desligarJornada?: (tenantId: string) => Promise<unknown>;
+  /** Desliga o que o plano deu (`apply-plan.ts`). Melhor esforço. */
+  tirarPlano?: (tenantId: string) => Promise<unknown>;
 }): Promise<EncerramentoDaLoja> {
   const { supabase, tenantId } = i;
 
@@ -154,6 +157,14 @@ export async function encerrarLoja(i: {
     console.error(`[billing/encerrar-loja] ${tenantId}: a Jornada ficou ligada: ${e instanceof Error ? e.message : String(e)}`);
   }
   const [, whatsappSaiu] = await Promise.all([(i.desligarMeta ?? desligarMeta)(tenantId), (i.encerrarWhatsapp ?? encerrarWhatsapp)(tenantId)]);
+
+  // O webhook não faz isto por nós: a linha acima já está `canceled` quando ele chega, e o plano dado à mão nem tem webhook.
+  // Reativada, a loja voltaria com as funções sem plano.
+  try {
+    await (i.tirarPlano ?? ((id: string) => applyPlan(id, null)))(tenantId);
+  } catch (e) {
+    console.error(`[billing/encerrar-loja] ${tenantId}: as funções do plano ficaram: ${e instanceof Error ? e.message : String(e)}`);
+  }
 
   return {
     error: null, assinaturas: canceladas.length, agendamentos: agendamentos?.length ?? 0, envios: envios?.length ?? 0, planoDado, whatsappSaiu,

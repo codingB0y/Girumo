@@ -1,7 +1,9 @@
+import { fechadoComAGente } from "@/lib/billing/plan-display";
 import {
   subscriptionAccess,
   subscriptionNotice,
   type SubscriptionAccess,
+  type SubscriptionState,
 } from "@/lib/billing/subscription-access";
 
 /**
@@ -43,4 +45,12 @@ export function estadoDoPlano(sub: LinhaDaAssinatura | null, agora: Date): Estad
     agora,
   );
   return { ...acesso, recado: subscriptionNotice(acesso.state, periodEnd) };
+}
+
+/**
+ * A loja está no plano fechado com a gente: subir, descer ou passar do teto é conversa. Pagamento atrasado também conta: a
+ * assinatura segue viva no Stripe e o checkout recusaria qualquer outra. Só a cancelada volta a assinar sozinha.
+ */
+export function estaNoFechado(codigo: string | null, vigente: boolean, estado: SubscriptionState | null): boolean {
+  return fechadoComAGente(codigo) && (vigente || estado === "payment_failed" || estado === "pending_expired");
 }

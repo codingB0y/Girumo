@@ -21,7 +21,7 @@ export async function readTrialFacts(supabase: SupabaseClient, tenantId: string)
       .maybeSingle(),
     supabase
       .from("subscriptions")
-      .select("status, stripe_subscription_id, current_period_end, cancel_at_period_end, metadata, plans(name, price_cents)")
+      .select("status, stripe_subscription_id, current_period_end, cancel_at_period_end, metadata, plans(code, name, price_cents)")
       .eq("tenant_id", tenantId)
       .maybeSingle(),
   ]);
@@ -33,7 +33,7 @@ export async function readTrialFacts(supabase: SupabaseClient, tenantId: string)
   if (!org.data) throw new Error(`organizacao ${tenantId} nao encontrada`);
 
   const linha = sub.data;
-  const plano = (linha?.plans ?? null) as { name?: string | null; price_cents?: number | null } | null;
+  const plano = (linha?.plans ?? null) as { code?: string | null; name?: string | null; price_cents?: number | null } | null;
   const meta = (linha?.metadata ?? null) as { cancel_reason?: string | null } | null;
 
   return {
@@ -44,6 +44,7 @@ export async function readTrialFacts(supabase: SupabaseClient, tenantId: string)
           stripeSubscriptionId: (linha.stripe_subscription_id as string | null) ?? null,
           periodEnd: (linha.current_period_end as string | null) ?? null,
           cancelReason: meta?.cancel_reason ?? null,
+          planCode: plano?.code ?? null,
           planName: plano?.name ?? null,
           priceCents: precoCobrado(linha, plano?.price_cents),
           cancelAtPeriodEnd: linha.cancel_at_period_end === true,

@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminContext } from "@/lib/admin-guard";
+import { applyPlan, applyPlanById } from "@/lib/billing/apply-plan";
 import { buildManualGrant, buildManualRevoke, revokeBlockedByStripe } from "@/lib/billing/manual-grant";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
+
+/** Tirar a Jornada solta as conexões na Zernio, e isso pode terminar depois da resposta. */
+export const maxDuration = 60;
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -54,7 +58,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   // `subscriptions` tem unique(tenant_id): no máximo uma linha por tenant.
   const { data: atual, error: subError } = await supabase
     .from("subscriptions")
-    .select("id, metadata, stripe_subscription_id")
+    .select("id, metadata, stripe_subscription_id, plan_id, status")
     .eq("tenant_id", id)
     .maybeSingle();
 
@@ -75,6 +79,9 @@ export async function POST(req: NextRequest, { params }: Params) {
         { status: 409 },
       );
     }
+
+    const failed = await planNotApplied(() => applyPlan(id, null));
+    if (failed) return failed;
 
     const { error } = await supabase
       .from("subscriptions")
@@ -101,6 +108,15 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (planError) return NextResponse.json({ error: planError.message }, { status: 500 });
   if (!plan) return NextResponse.json({ error: "Plano não encontrado." }, { status: 404 });
 
+  // Antes de gravar, como no webhook. Se algo falhar daqui para baixo, repetir é seguro e completa.
+  // Conceder de novo o plano que a loja já tem não é troca: a de antes, com lista nula, continua sem trava e sem nada novo.
+  const samePlan = atual?.plan_id === plan.id && atual?.status !== "canceled";
+  let outOfCatalog = false;
+  const failed = await planNotApplied(async () => {
+    outOfCatalog = (await applyPlanById(id, plan.id, undefined, { keepOldStore: samePlan })).unknownCode !== null;
+  });
+  if (failed) return failed;
+
   const row = buildManualGrant({
     tenantId: id,
     planId: plan.id,
@@ -121,6 +137,16 @@ export async function POST(req: NextRequest, { params }: Params) {
 
   return NextResponse.json({
     success: true,
-    message: `"${org.name}" agora está no plano ${plan.name} (concessão manual, sem cobrança).`,
+    message: `"${org.name}" agora está no plano ${plan.name} (concessão manual, sem cobrança).${outOfCatalog ? " Este plano não liga nem desliga funções: confira a Jornada, o chat e o Instagram." : ""}`,
   });
+}
+
+async function planNotApplied(apply: () => Promise<unknown>): Promise<NextResponse | null> {
+  try {
+    await apply();
+    return null;
+  } catch (error) {
+    console.error("[admin/tenants/plan] as funções do plano não mudaram:", error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: "Não deu para mudar as funções do plano. Tente de novo." }, { status: 500 });
+  }
 }

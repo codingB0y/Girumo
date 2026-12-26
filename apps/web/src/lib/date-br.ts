@@ -88,6 +88,19 @@ export function diaMesBR(iso?: string | null): string | undefined {
   return `${d}/${mes}`;
 }
 
+const MESES = [
+  "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+  "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+];
+
+/** "3 de janeiro" no dia de Brasília, para frase de e-mail. */
+export function diaPorExtensoBR(iso?: string | null): string | undefined {
+  const dia = dayBROf(iso);
+  if (!dia) return undefined;
+  const [, mes, d] = dia.split("-").map(Number);
+  return `${d} de ${MESES[mes - 1]}`;
+}
+
 /**
  * `HH:MM` de Brasília de um timestamp do banco.
  *

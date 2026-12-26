@@ -13,6 +13,7 @@ import { TenantSite } from "@/components/admin/tenant-site";
 import { TenantPlanGrant } from "@/components/admin/tenant-plan-grant";
 import { TenantRecuperar } from "@/components/admin/tenant-recuperar";
 import { requireAdmin } from "@/lib/admin-guard";
+import { assinaturaViva } from "@/lib/billing/courtesy";
 import { precoCobrado, soDadoAMao } from "@/lib/billing/preco-cobrado";
 import { situacaoDoReprocesso } from "@/lib/jornada/reprocessar-admin";
 import { lerReprocesso } from "@/lib/stores/jornada-reprocessar";
@@ -266,13 +267,15 @@ export default async function AdminTenantDetailPage({ params }: Props) {
           </div>
           {/* Concessao manual: so aparece quando o catalogo foi lido de verdade.
               Com `plansError`, a lista viria vazia e o admin leria "nenhum plano
-              no catalogo" — afirmacao que a pagina nao tem como fazer. */}
-          {!plansError && (
+              no catalogo" — afirmacao que a pagina nao tem como fazer. Com
+              `subsError`, leria que a loja nao tem assinatura. */}
+          {!plansError && !subsError && (
             <TenantPlanGrant
               tenantId={org.id}
               plans={plans ?? []}
               currentPlanId={(subs ?? [])[0]?.plan_id ?? null}
               currentStatus={(subs ?? [])[0]?.status ?? null}
+              assinatura={assinaturaViva((subs ?? [])[0] ?? null, plans ?? [])}
             />
           )}
           <TenantInstagramInvite tenantId={org.id} />

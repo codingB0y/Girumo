@@ -34,14 +34,18 @@ const mundo = servirAdmin({
   })),
 });
 
-/** O bloco da assinatura: do nome do plano até o selo de status. */
-async function assinaturaDe(id: string): Promise<string> {
+async function fichaDe(id: string): Promise<string> {
   const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
   const { default: AdminTenantDetailPage } = await import("./page");
   const tela = await mundo.comoAdmin(() => AdminTenantDetailPage({ params: Promise.resolve({ id }) }));
   const html = renderToStaticMarkup(createElement(AppRouterContext.Provider, { value: {} as never }, tela));
-  return html.split(">Assinaturas</h2>")[1].split(">Ativo</span>")[0];
+  return html;
 }
+
+/** O bloco da assinatura: do nome do plano até o selo de status. */
+const assinaturaDe = async (id: string) => (await fichaDe(id)).split(">Assinaturas</h2>")[1].split(">Ativo</span>")[0];
+/** A opção do plano no formulário de concessão. */
+const opcaoDe = async (id: string) => (await fichaDe(id)).match(/<option[^>]*>.*?<\/option>/)?.[0] ?? "";
 
 test("a ficha da loja mostra o que ela paga", async () => {
   // O falso não tem as tabelas das liberações: a página segue e registra o erro.
@@ -56,4 +60,12 @@ test("a ficha da loja mostra o que ela paga", async () => {
   assert.match(presente, /Dado à mão/);
   assert.doesNotMatch(presente, /R\$|Grátis/);
   assert.match(await assinaturaDe("presente-paga"), /R\$ 149,00\/mês/);
+});
+
+test("a concessão mostra, no plano da loja, o preço que ela paga", async () => {
+  mock.method(console, "error", () => {});
+
+  assert.match(await opcaoDe("antiga"), /R\$ 99,00\/mês/);
+  // Sem assinatura viva (a presenteada cancelou), vale o preço de venda.
+  assert.match(await opcaoDe("presente"), /R\$ 197,00\/mês/);
 });

@@ -9,7 +9,7 @@ const NADA = { elegivel: false, emTeste: null, cartaoRepetido: false };
 test("oferta para quem e elegivel", () => {
   assert.deepEqual(faixaDoTeste({ ...NADA, elegivel: true }, AGORA), {
     tipo: "oferta",
-    texto: "Teste o Girumo completo por 7 dias. Hoje você não paga nada.",
+    texto: "Teste o Girumo por 7 dias. Hoje você não paga nada.",
     acao: "Ativar 7 dias grátis",
   });
 });
@@ -18,21 +18,21 @@ test("em teste: dias que faltam, data e valor da cobranca", () => {
   const faixa = faixaDoTeste(
     {
       ...NADA,
-      emTeste: { fim: "2026-10-10T12:00:00.000Z", plano: "Growth", precoCents: 29700, semCobranca: false },
+      emTeste: { fim: "2026-10-10T12:00:00.000Z", codigo: "GROWTH", plano: "Growth", precoCents: 29700, semCobranca: false },
     },
     AGORA,
   );
   assert.deepEqual(faixa, {
     tipo: "em_teste",
-    texto: "Teste grátis do plano Growth: faltam 4 dias. Em 10/10 começa a cobrança de R$ 297/mês no cartão cadastrado.",
+    texto: "Teste grátis do plano M: faltam 4 dias. Em 10/10 começa a cobrança de R$ 297/mês no cartão cadastrado.",
     acao: "Ver plano",
   });
 });
 
 /** Faixa de quem está no teste do Growth (R$ 297), com fim, plano, preço ou "agora" trocados. */
-function faixaComFim(fim: string, extra: { plano?: string; precoCents?: number } = {}, agora = AGORA) {
+function faixaComFim(fim: string, extra: { codigo?: string | null; plano?: string; precoCents?: number } = {}, agora = AGORA) {
   return faixaDoTeste(
-    { ...NADA, emTeste: { fim, plano: "Growth", precoCents: 29700, semCobranca: false, ...extra } },
+    { ...NADA, emTeste: { fim, codigo: "GROWTH", plano: "Growth", precoCents: 29700, semCobranca: false, ...extra } },
     agora,
   );
 }
@@ -69,10 +69,10 @@ test("dia da cobranca le ultimo dia desde a meia-noite, nunca 'faltam 0 dias'", 
 });
 
 test("fim ja passou (webhook atrasado): ultimo dia, nunca dias negativos", () => {
-  assert.match(faixaComFim(AGORA.toISOString())?.texto ?? "", /^Teste grátis do plano Growth: último dia\./);
+  assert.match(faixaComFim(AGORA.toISOString())?.texto ?? "", /^Teste grátis do plano M: último dia\./);
   // 11/10 às 10:00 de Brasília, com a cobrança de 10/10 ainda sem webhook.
   const ontem = faixaComFim(FIM_DE_NOITE, {}, new Date("2026-10-11T13:00:00.000Z"))?.texto ?? "";
-  assert.match(ontem, /^Teste grátis do plano Growth: último dia\./);
+  assert.match(ontem, /^Teste grátis do plano M: último dia\./);
 });
 
 test("data da cobranca no dia de Brasilia, nao no de UTC", () => {
@@ -80,9 +80,12 @@ test("data da cobranca no dia de Brasilia, nao no de UTC", () => {
   assert.match(faixaComFim("2026-10-11T01:30:00.000Z")?.texto ?? "", /Em 10\/10 começa a cobrança/);
 });
 
-test("plano no feminino: a faixa fala do plano, nao do nome solto", () => {
-  const texto = faixaComFim("2026-10-10T12:00:00.000Z", { plano: "Operação" })?.texto ?? "";
-  assert.match(texto, /^Teste grátis do plano Operação:/);
+test("o tamanho sai do codigo; fora do catalogo vale o nome do banco, e sem nada, 'do seu plano'", () => {
+  const faixa = (extra: { codigo: string | null; plano: string }) => faixaComFim("2026-10-10T12:00:00.000Z", extra)?.texto ?? "";
+  // O mesmo texto com o nome de antes e o de depois da migração.
+  assert.equal(faixa({ codigo: "GROWTH", plano: "Growth" }), faixa({ codigo: "GROWTH", plano: "M · Grupos e anúncio" }));
+  assert.match(faixa({ codigo: "ANTIGO", plano: "Operação" }), /^Teste grátis do plano Operação:/);
+  assert.match(faixa({ codigo: null, plano: "" }), /^Teste grátis do seu plano:/);
 });
 
 test("preco desconhecido nao vira R$ 0: a faixa omite o valor", () => {
@@ -95,7 +98,7 @@ test("teste cancelado no portal: termina sem cobranca e nunca anuncia a cobranca
   const faixa = faixaDoTeste(
     {
       ...NADA,
-      emTeste: { fim: "2026-10-10T12:00:00.000Z", plano: "Growth", precoCents: 29700, semCobranca: true },
+      emTeste: { fim: "2026-10-10T12:00:00.000Z", codigo: "GROWTH", plano: "Growth", precoCents: 29700, semCobranca: true },
     },
     AGORA,
   );
@@ -135,7 +138,7 @@ test("preco no modo teste", () => {
 });
 
 test("nenhum texto do painel fala em reembolso", () => {
-  const emTeste = { fim: "2026-10-10T12:00:00.000Z", plano: "Growth", precoCents: 29700 };
+  const emTeste = { fim: "2026-10-10T12:00:00.000Z", codigo: "GROWTH", plano: "Growth", precoCents: 29700 };
   const todos = JSON.stringify([
     faixaDoTeste({ ...NADA, elegivel: true }, AGORA),
     faixaDoTeste({ ...NADA, emTeste: { ...emTeste, semCobranca: false } }, AGORA),

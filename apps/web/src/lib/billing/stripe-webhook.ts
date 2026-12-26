@@ -1,7 +1,9 @@
 import type Stripe from "stripe";
 import type { FunnelEvent } from "@/lib/analytics/funnel-summary";
+import type { ApplyPlanOptions } from "./apply-plan";
 import { metadataBase } from "./manual-grant";
-import { planoDaAssinatura, type PlanByPrice } from "./plano-da-assinatura";
+import { planTransition, type SavedSubscription } from "./plan-transition";
+import { planoDaAssinatura, type LinhaAtual, type PlanByPrice } from "./plano-da-assinatura";
 import type { TrialCancelReason } from "./trial";
 
 export const SYSTEM_TENANT_ID = "00000000-0000-0000-0000-000000000001";
@@ -65,11 +67,21 @@ export interface WebhookStore {
   /**
    * `subscriptions.metadata` atual do tenant (null se não há linha). O upsert
    * regrava a coluna inteira, então o webhook mescla por cima disto para não
-   * apagar chaves de outros escritores (`manual_grant` do admin).
+   * apagar chaves de outros escritores (`manual_grant` do admin). `saved` é o resto da
+   * linha, de onde sai se o plano mudou (`plan-transition.ts`).
    */
-  subscriptionMetadata(tenantId: string): Promise<{ metadata: unknown } & StoreResult>;
+  currentSubscription(tenantId: string): Promise<{ metadata: unknown; saved: SavedSubscription | null } & StoreResult>;
+  /**
+   * Liga e desliga o que o plano dá (`apply-plan.ts`); `planId: null` = a loja ficou sem plano.
+   * `unknownCode` = plano que o catálogo do código não tem: nada foi aplicado.
+   */
+  applyPlan(input: { tenantId: string; planId: string | null } & ApplyPlanOptions): Promise<{ unknownCode: string | null } & StoreResult>;
+  /** O plano da loja dá o Instagram? Loja de antes (lista nula) não: lá ele é só do add-on. */
+  planGivesInstagram(tenantId: string): Promise<{ gives: boolean } & StoreResult>;
   /** Linhas de `plans` com o preço. É catálogo global: sem filtro de tenant. */
   planByPrice: PlanByPrice;
+  /** O plano que a loja já tem, para preço que saiu do catálogo. */
+  linhaAtual(tenantId: string): Promise<{ linha: LinhaAtual | null } & StoreResult>;
   upsertSubscription(row: SubscriptionRow): Promise<StoreResult>;
   insertLog(row: LogRow): Promise<StoreResult>;
   retrieveSubscription(id: string): Promise<Stripe.Subscription>;
@@ -218,7 +230,13 @@ async function handleAddon(addon: AddonId, subscription: Stripe.Subscription, st
     });
     return { error: null };
   }
-  const enabled = estado.live;
+  let enabled = estado.live;
+  if (!enabled && addon === "instagram") {
+    // Quem passou a ter o Instagram no plano cancela o add-on, e não o Instagram.
+    const plano = await store.planGivesInstagram(tenantId);
+    if (plano.error) return { error: plano.error };
+    enabled = plano.gives;
+  }
   if (estado.vivas > 1) {
     // As rotas de assinar barram a segunda, mas um Checkout aberto numa aba e o
     // cartão salvo pago na outra ainda passam. Fica alto no log para estornar.
@@ -244,16 +262,42 @@ async function handleAddon(addon: AddonId, subscription: Stripe.Subscription, st
     tenant_id: tenantId,
     level: "info",
     event: `stripe.addon.${addon}`,
-    message: enabled ? `Add-on ${nome} ativo: ${nome} liberado.` : `Sem add-on ${nome} ativo: ${nome} desligado.`,
+    message: estado.live ? `Add-on ${nome} ativo: ${nome} liberado.` : enabled ? `Sem add-on ${nome}: ${nome} segue pelo plano.` : `Sem add-on ${nome} ativo: ${nome} desligado.`,
     metadata: { stripe_subscription_id: subscription.id, status: subscription.status },
   });
   return { error: null };
+}
+
+async function applyPlan(tenantId: string, planId: string | null, store: WebhookStore, options: ApplyPlanOptions = {}): Promise<StoreResult> {
+  const applied = await store.applyPlan({ tenantId, planId, ...options });
+  if (applied.error) return { error: applied.error };
+  if (applied.unknownCode) {
+    await store.insertLog({
+      tenant_id: tenantId,
+      level: "warn",
+      event: "stripe.plano.fora_do_catalogo",
+      message: "Plano fora do catálogo: nenhuma função foi ligada nem desligada.",
+      metadata: { plan_code: applied.unknownCode },
+    });
+  }
+  return { error: null };
+}
+
+/**
+ * Dois eventos ao mesmo tempo ("trocou" e "cancelou"): o que grava a linha por último nem sempre é o que aplicou por último.
+ * Vale a linha que ficou.
+ */
+async function followTheRow(tenantId: string, store: WebhookStore, options: ApplyPlanOptions): Promise<StoreResult> {
+  const { saved, error } = await store.currentSubscription(tenantId);
+  if (error || !saved) return { error };
+  return applyPlan(tenantId, saved.status === "canceled" ? null : saved.planId, store, { keepOldStore: true, ...options });
 }
 
 async function upsertSubscription(
   subscription: Stripe.Subscription,
   eventCreatedAt: string,
   store: WebhookStore,
+  options: { takesTheRow?: boolean } = {},
 ): Promise<StoreResult> {
   // A perdedora de dois checkouts de teste simultâneos (ver handleTrialStart). Os
   // eventos dela chegam DEPOIS do cancelamento e sobrescreveriam a linha da
@@ -273,7 +317,7 @@ async function upsertSubscription(
   const item = subscription.items.data[0];
 
   // Sem tenant não há linha: nem vale ler o catálogo.
-  const plano = tenantId ? await planoDaAssinatura(subscription, store.planByPrice) : null;
+  const plano = tenantId ? await planoDaAssinatura(subscription, store.planByPrice, () => store.linhaAtual(tenantId)) : null;
   if (plano?.error) return { error: plano.error };
 
   if (!tenantId || !plano?.planId) {
@@ -290,10 +334,10 @@ async function upsertSubscription(
 
   // ponytail: ler-e-mesclar tem janela de corrida com a concessão do admin
   // (ms entre o select e o upsert); `metadata || $1` via RPC fecha, se um dia doer.
-  const current = await store.subscriptionMetadata(tenantId);
+  const current = await store.currentSubscription(tenantId);
   if (current.error) return current;
 
-  const upserted = await store.upsertSubscription({
+  const row: SubscriptionRow = {
     tenant_id: tenantId,
     plan_id: plano.planId,
     stripe_customer_id: String(subscription.customer),
@@ -325,11 +369,34 @@ async function upsertSubscription(
       // Cortesia dada pelo admin (`courtesy.ts`): quando a cobrança volta.
       courtesy_until: subscription.metadata.courtesy_until || null,
     },
-  });
+  };
+
+  // ANTES de gravar: se falhar aqui ou no upsert, a linha segue a de antes, e o reenvio vê a mudança de novo.
+  const transition = planTransition(
+    current.saved,
+    { planId: row.plan_id, stripeSubscriptionId: row.stripe_subscription_id, stripePriceId: row.stripe_price_id, status: row.status, stripeEventCreatedAt: eventCreatedAt },
+    options,
+  );
+  if (transition) {
+    const applied =
+      transition.apply === "plan"
+        ? await applyPlan(tenantId, transition.planId, store, { keepOldStore: transition.rowFix })
+        : await applyPlan(tenantId, null, store);
+    if (applied.error) return applied;
+  }
+
+  const upserted = await store.upsertSubscription(row);
 
   // Este erro era descartado. Era ele que transformava "cliente pagou e a
   // assinatura nao foi gravada" num 200 alegre para o Stripe.
   if (upserted.error) return upserted;
+
+  // Loja que já estava cancelada também confere, e por inteiro: pode ser o reenvio de quem ligou as funções, ou começou a
+  // desligá-las, e caiu. Com a linha ativa não: sem saber o que mudou, religaria o que o admin desligou à mão.
+  if (transition || current.saved?.status === "canceled") {
+    const followed = await followTheRow(tenantId, store, { onlyIfChanged: transition !== null });
+    if (followed.error) return followed;
+  }
 
   // "Cancelou o plano, cai o add-on junto." O store só cancela se o customer não
   // tiver outro plano vivo (reentrega de uma assinatura antiga não derruba o add-on).
@@ -362,7 +429,7 @@ async function resyncTrialWinner(winnerId: string | null, store: WebhookStore): 
   // `now` e nao o `created` deste evento: e uma leitura fresca do Stripe, e o
   // banco descarta evento mais velho que o ultimo gravado (C.2).
   const vencedora = await store.retrieveSubscription(winnerId);
-  return upsertSubscription(vencedora, new Date().toISOString(), store);
+  return upsertSubscription(vencedora, new Date().toISOString(), store, { takesTheRow: true });
 }
 
 /**

@@ -841,3 +841,7 @@ apps/web/supabase/migrations/20261226110000_acquisition_detail.sql
 # [Planos C2]
 # 26/12: Planos P, M e G: plan_features em tenant_settings, com o gatilho que só deixa o servidor escrever. Muda a baseline pela tabela e pela função (ACL e gatilho: infra/tests/plan-features-check.sql).
 apps/web/supabase/migrations/20261226130000_plan_features.sql
+
+# [M1-B]
+# 26/12: acquisition_report, os numeros da pagina principal para /admin/pagina. Muda a baseline so por essa funcao (ACL e conta: infra/tests/medicao-relatorio-check.sql).
+apps/web/supabase/migrations/20261226120000_acquisition_report.sql
