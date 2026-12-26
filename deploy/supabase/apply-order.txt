@@ -842,6 +842,10 @@ apps/web/supabase/migrations/20261226110000_acquisition_detail.sql
 # 26/12: Planos P, M e G: plan_features em tenant_settings, com o gatilho que só deixa o servidor escrever. Muda a baseline pela tabela e pela função (ACL e gatilho: infra/tests/plan-features-check.sql).
 apps/web/supabase/migrations/20261226130000_plan_features.sql
 
+# [M1-B]
+# 26/12: acquisition_report, os numeros da pagina principal para /admin/pagina. Muda a baseline so por essa funcao (ACL e conta: infra/tests/medicao-relatorio-check.sql).
+apps/web/supabase/migrations/20261226120000_acquisition_report.sql
+
 # [Planos C4]
 # 26/12: Planos P, M e G no banco: guarda o preço de hoje em cada assinatura do Stripe e troca nome, preço e limites das três linhas de plans (o G fica sem preço no Stripe). Só dado: a baseline não muda (prova: infra/tests/plan-catalog-check.sql).
 apps/web/supabase/migrations/20261226140000_plan_catalog_pmg.sql
