@@ -15,6 +15,7 @@ const PAGINAS_DE_VENDA = [
   "app/lp2",
   "app/automatico",
   "app/44eBras",
+  "components/encarte",
   "components/home",
   "components/home-vitrine",
   "components/home-shared",
