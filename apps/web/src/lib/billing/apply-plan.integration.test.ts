@@ -28,7 +28,9 @@ before(async () => {
   if (error) throw new Error(error.message);
 });
 after(async () => {
-  if (!SKIP) await getSupabaseAdmin().from("organizations").delete().eq("tenant_id", store);
+  if (SKIP) return;
+  const { error } = await getSupabaseAdmin().from("organizations").delete().eq("tenant_id", store);
+  if (error) throw new Error(error.message);
 });
 
 test("compra o M, desce para o P, volta e cancela", { skip: SKIP }, async () => {
@@ -37,7 +39,8 @@ test("compra o M, desce para o P, volta e cancela", { skip: SKIP }, async () => 
 
   const withM = { journey_enabled: true, chat_enabled: true, instagram_enabled: false, site_enabled: true, plan_features: [...M.features] };
   const withoutExtras = { ...withM, journey_enabled: false, chat_enabled: false, plan_features: [] };
-  await applyPlan(store, M, deps);
+  // O Checkout manda dois eventos quase juntos.
+  await Promise.all([applyPlan(store, M, deps), applyPlan(store, M, deps)]);
   assert.deepEqual(await settings(), withM);
   assert.equal(await tenantHasFeature(store, "ads"), true);
   await applyPlan(store, P, deps);

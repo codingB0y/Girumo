@@ -66,6 +66,7 @@ function fakeDeps(over: Partial<ApplyPlanDeps> = {}): { calls: string[]; deps: A
       invalidateSite: () => void calls.push("invalida"),
       clearSourceAlerts: note("avisos", undefined),
       disconnectMeta: note("meta", true),
+      logMetaLeftBehind: note("log", undefined),
       disconnectWhatsapp: note("whatsapp", true),
       pauseLiveFlows: note("pausa", undefined),
       stopActiveRuns: note("para", undefined),
@@ -166,13 +167,23 @@ test("morreu depois de gravar: o reenvio termina de pausar e de soltar", async (
   assert.equal(row?.instagram_disabled_at, stamp);
 });
 
+test("a Meta não desligou: fica no log, e o plano vale assim mesmo", async () => {
+  row = { ...NEW_STORE, journey_enabled: true, plan_features: ["journey"] };
+  const { calls, deps } = fakeDeps({ disconnectMeta: async () => false });
+  await applyPlan(STORE, null, deps);
+  assert.ok(calls.includes("log"));
+  assert.equal(row?.journey_enabled, false);
+});
+
 test("a Zernio demora: a resposta não espera, e a tarefa fica para depois", async () => {
   row = { ...NEW_STORE, journey_enabled: true, plan_features: ["journey"] };
   let finish: (v: boolean) => void = () => {};
   const { calls, deps } = fakeDeps({ zernioWaitMs: 5, disconnectMeta: () => new Promise<boolean>((r) => (finish = r)) });
   await applyPlan(STORE, null, deps);
   assert.equal(calls.at(-1), "depois");
-  finish(true);
+  finish(false);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(calls.at(-1), "log", "a falha tardia também aparece");
 });
 
 test("tenantHasFeature: sem linha e lista nula liberam; lista preenchida só o que está nela", async () => {

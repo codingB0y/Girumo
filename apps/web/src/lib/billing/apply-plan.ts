@@ -41,6 +41,18 @@ async function instagramAddonLive(tenantId: string): Promise<boolean> {
   return false;
 }
 
+/** O número do WhatsApp o cron tenta de novo; a conexão da Meta, ninguém, e ela segue sendo cobrada. Fica no log do admin. */
+async function logMetaLeftBehind(tenantId: string): Promise<void> {
+  const { error } = await getSupabaseAdmin().from("logs").insert({
+    tenant_id: tenantId,
+    level: "error",
+    event: "billing.plano.meta_nao_desligou",
+    message: "O plano mudou, mas a conexão da Meta não foi desligada.",
+    metadata: {},
+  });
+  if (error) console.error(`[billing/plano] ${tenantId}: a conexão da Meta ficou, e o log falhou: ${error.message}`);
+}
+
 export const DEPS = {
   instagramAddonLive,
   forgetJourney: esquecerJornada,
@@ -48,6 +60,7 @@ export const DEPS = {
   invalidateSite: (tenantId: string): void => invalidarSiteDaLoja(tenantId),
   clearSourceAlerts: apagarAvisosDeFonte,
   disconnectMeta: desligarMeta,
+  logMetaLeftBehind,
   disconnectWhatsapp: desligarWhatsapp,
   pauseLiveFlows,
   stopActiveRuns,
@@ -112,7 +125,10 @@ export async function applyPlan(tenantId: string, plan: CatalogPlan | null, deps
   }
   if (leftOff("journey")) {
     await deps.clearSourceAlerts(tenantId);
-    await waitAtMost(Promise.all([deps.disconnectMeta(tenantId), deps.disconnectWhatsapp(tenantId)]), deps);
+    const meta = async (): Promise<void> => {
+      if (!(await deps.disconnectMeta(tenantId))) await deps.logMetaLeftBehind(tenantId);
+    };
+    await waitAtMost(Promise.all([meta(), deps.disconnectWhatsapp(tenantId)]), deps);
   }
   return change;
 }
