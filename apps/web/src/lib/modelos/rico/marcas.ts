@@ -154,9 +154,12 @@ export function lerMarcas(texto: string): No[] {
   return raiz;
 }
 
-const puro = (nos: readonly No[]): string => nos.map((n) => (n.tipo === "texto" ? n.texto : puro(n.filhos))).join("");
+const puro = (nos: readonly No[], borda = ""): string =>
+  nos.map((n) => (n.tipo === "texto" ? n.texto : borda + puro(n.filhos, borda) + borda)).join("");
 
 export const textoPuro = (texto: string): string => puro(lerMarcas(texto));
+/** `textoPuro` com um espaço onde cada marca abre e fecha: `**kit**.` → `kit .`. Só para contar palavras. */
+export const textoComEspacoNasMarcas = (texto: string): string => puro(lerMarcas(texto), " ");
 
 export const escaparMarcas = (plain: string): string => plain.replace(/[\\*[\]]/g, "\\$&");
 

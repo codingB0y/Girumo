@@ -614,7 +614,7 @@ export const modeloInicio: Modelo = {
         ...cabecalho("blog"),
         {
           ...lista("artigos", "Artigos que aparecem", 3, [{ id: "artigo", nome: "Artigo", tipo: "link", so: "artigo", opcional: true }]),
-          ajuda: "Aparecem nesta ordem. O que faltar para três é preenchido pelos mais novos.",
+          ajuda: "Aparecem nesta ordem. O que faltar para três entra sozinho: o artigo mais novo de cada assunto.",
         },
         campo("blog_ler", "Convite em cada artigo", 30), campo("blog_todos", "Link para o blog", 60),
       ],

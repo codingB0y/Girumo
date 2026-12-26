@@ -97,6 +97,22 @@ test("os minutos contam o texto, sem as perguntas do fim e sem o resumo", () => 
   assert.equal(minutosDoArtigo(conteudo as Conteudo), 1);
 });
 
+test("os minutos contam o convite do meio como a página mostra, e não o título das perguntas", () => {
+  const corpo = [
+    { tipo: "subtitulo", texto: "Um título" }, { tipo: "paragrafo", texto: "uma duas" }, { tipo: "chamada" },
+    { tipo: "subtitulo", texto: "Perguntas do fim" }, { tipo: "paragrafo", texto: " " }, { tipo: "pergunta", pergunta: "E o prazo?", resposta: "Cinco dias" },
+  ];
+  const conta = (o: Record<string, unknown>) => palavrasDoArtigo({ corpo, ...o } as Conteudo);
+  const convite = { chamada_titulo: "Quer ajuda?", chamada_texto: "Mande o tamanho", chamada_botao: "Conversar", chamada_botao2: "Ver tudo" };
+  assert.equal(conta({}), 4);
+  assert.equal(conta({ ...convite, chamada_destino2: { tipo: "pagina", caminho: "/catalogo" } }), 4 + 8);
+  // Sem destino o segundo botão não sai; sem título, some o convite inteiro.
+  assert.equal(conta(convite), 4 + 6);
+  assert.equal(conta({ ...convite, chamada_titulo: " " }), 4);
+  // Subtítulo no meio do texto, depois das perguntas ou no fim continua contando.
+  assert.equal(palavrasDoArtigo({ corpo: [...corpo, { tipo: "subtitulo", texto: "Mais um título" }] } as Conteudo), 4 + 3);
+});
+
 test("continue lendo: até três, nunca o artigo aberto", () => {
   const lista = resumirArtigos(["/blog/a", "/blog/b", "/blog/c", "/blog/d", "/blog/e"].map((c) => lido(c)));
   const outros = continuarLendo(lista, "/blog/b").map((a) => a.caminho);

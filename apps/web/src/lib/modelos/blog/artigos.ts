@@ -3,7 +3,7 @@
  * do título. Puro: roda na rota, na publicação e no editor.
  */
 import { conteudoSeguro, valorDe } from "../campos";
-import { contarPalavras, minutosDeLeitura } from "../rico/blocos";
+import { blocoVazio, contarPalavras, minutosDeLeitura } from "../rico/blocos";
 import { textoPuro } from "../rico/marcas";
 import type { ArtigoNaLista, BlocoRico, Conteudo, DatasDoArtigo, ItemDeLista, ValorDeFoto } from "../tipos";
 import { PARTES_DO_ARTIGO } from "./campos-artigo";
@@ -55,10 +55,23 @@ export const diaPorExtenso = (iso: string): string => POR_EXTENSO.format(new Dat
 /** `2026-10-31`, para o `<time datetime>`. */
 export const diaDoCalendario = (iso: string): string => DO_CALENDARIO.format(new Date(iso));
 
-/** As palavras do texto, sem as perguntas do fim nem o resumo: é o que conta no tempo de leitura. */
+/** Os textos do convite do meio do texto, como a página mostra: sem título ele some, sem destino some o segundo botão. */
+function textosDaChamada(conteudo: Conteudo): string[] {
+  const texto = (campo: string) => {
+    const v = valorDe(conteudo, campo);
+    return typeof v === "string" ? v : "";
+  };
+  if (!texto("chamada_titulo").trim()) return [];
+  return [texto("chamada_titulo"), texto("chamada_texto"), texto("chamada_botao"), valorDe(conteudo, "chamada_destino2") ? texto("chamada_botao2") : ""];
+}
+
+/** As palavras do texto, com o convite do meio e sem as perguntas do fim, o título delas e o resumo: é o que conta no tempo de leitura. */
 export function palavrasDoArtigo(conteudo: Conteudo): number {
   const corpo = valorDe(conteudo, "corpo");
-  return contarPalavras(Array.isArray(corpo) ? (corpo as BlocoRico[]).filter((b) => b.tipo !== "pergunta") : []);
+  const blocos = Array.isArray(corpo) ? (corpo as BlocoRico[]).filter((b) => !blocoVazio(b)) : [];
+  const daPergunta = (i: number) => blocos[i]?.tipo === "pergunta";
+  return contarPalavras(
+    blocos.filter((b, i) => !daPergunta(i) && !(b.tipo === "subtitulo" && daPergunta(i + 1))), textosDaChamada(conteudo));
 }
 
 export const minutosDoArtigo = (conteudo: Conteudo): number => minutosDeLeitura(palavrasDoArtigo(conteudo));
@@ -121,9 +134,18 @@ const caminhoEscolhido = (item: unknown): string | null => {
   return link?.tipo === "pagina" && typeof link.caminho === "string" ? link.caminho : null;
 };
 
+/** O mais novo de cada assunto que `escolhidos` ainda não traz. */
+function umDeCadaAssunto(artigos: readonly ArtigoNaLista[], escolhidos: readonly ArtigoNaLista[]): ArtigoNaLista[] {
+  const vistos = new Set(escolhidos.map((a) => chaveDoAssunto(a.categoria)));
+  return artigos.filter((a) => {
+    const chave = chaveDoAssunto(a.categoria);
+    return !vistos.has(chave) && vistos.add(chave);
+  });
+}
+
 /**
- * Os três do bloco do blog: os que a loja escolheu (`artigos`), na ordem dela, completados com os mais novos. `noAr` leva
- * o endereço antigo ao de agora.
+ * Os três do bloco do blog: os que a loja escolheu (`artigos`), na ordem dela, completados com o mais novo de cada
+ * assunto e, faltando assunto, com os mais novos. `noAr` leva o endereço antigo ao de agora.
  */
 export function artigosDoBloco(
   artigos: readonly ArtigoNaLista[], conteudo: Conteudo, noAr: (caminho: string) => string | null, caminho: string,
@@ -134,7 +156,8 @@ export function artigosDoBloco(
     const atual = pedido && noAr(pedido);
     return artigos.find((a) => a.caminho === atual) ?? [];
   });
-  return continuarLendo([...new Set([...escolhidos, ...artigos])], caminho);
+  const outros = artigos.filter((a) => a.caminho !== caminho);
+  return continuarLendo([...new Set([...escolhidos, ...umDeCadaAssunto(outros, escolhidos), ...outros])], caminho);
 }
 
 /** A prévia não tem o mapa do site: o artigo que mudou de endereço é trocado antes de montar a página. */

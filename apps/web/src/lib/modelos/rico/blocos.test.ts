@@ -80,7 +80,14 @@ test("contagem de palavras e minutos", () => {
     { tipo: "lista", itens: ["mais uma"] },
     { tipo: "tabela", cabecalho: ["a"], linhas: [["b"]] },
     { tipo: "produto", sku: "kit-1" },
-  ]), 6);
+  ]), 7);
+  // A marca separa como a tag separava no site de origem; asterisco solto não é marca.
+  const palavras = (texto: string) => contarPalavras([{ tipo: "paragrafo", texto }]);
+  assert.deepEqual(["o **kit**, fechado", "o kit, fechado", "**a [b](/blog) c**.", "5*3", "  "].map(palavras), [4, 3, 4, 1, 0]);
+  // O convite mora fora do bloco: conta uma vez em cada lugar em que aparece.
+  assert.equal(contarPalavras([{ tipo: "chamada" }, { tipo: "paragrafo", texto: "uma" }], ["Quer ajuda?", ""]), 3);
+  assert.equal(contarPalavras([{ tipo: "chamada" }]), 0);
+  assert.equal(contarPalavras([{ tipo: "caixa", estilo: "etiqueta", titulo: "Antes de pedir", itens: ["Tamanho | do P ao G", "Prazo"] }]), 9);
   // Ao mais próximo, no mínimo 1: é como o blog de onde as lojas vêm conta.
   assert.deepEqual([0, 1, 299, 300, 499, 500].map(minutosDeLeitura), [1, 1, 1, 2, 2, 3]);
 });
