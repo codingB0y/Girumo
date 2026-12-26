@@ -60,7 +60,7 @@ export async function clientesDaLoja(tenantId: string): Promise<string[]> {
 async function assinaturaDaLoja(stripe: Stripe, tenantId: string): Promise<Stripe.Subscription | null> {
   const vivas: Stripe.Subscription[] = [];
   for (const customer of await clientesDaLoja(tenantId)) {
-    for await (const s of stripe.subscriptions.list({ customer, status: "all", limit: 100 })) {
+    for await (const s of stripe.subscriptions.list({ customer, status: "all", limit: 100, expand: ["data.latest_invoice"] })) {
       if (!DEAD.has(s.status) && !isAddon(s.metadata) && (s.metadata.tenant_id || tenantId) === tenantId) vivas.push(s);
     }
   }
@@ -71,6 +71,9 @@ async function assinaturaDaLoja(stripe: Stripe, tenantId: string): Promise<Strip
 function conferirAssinatura(sub: Stripe.Subscription): Stripe.SubscriptionItem {
   if (sub.status !== "active" && sub.status !== "trialing") throw new OkRecusado(409, "Você tem um pagamento pendente. Acerte em Gerenciar cobrança, em Configurações › Plano, e volte aqui.");
   if (sub.cancel_at_period_end || sub.cancel_at != null) throw new OkRecusado(409, "Sua assinatura está marcada para cancelar. Desfaça em Gerenciar cobrança, em Configurações › Plano, e volte aqui.");
+  // Boleto emitido deixa a assinatura ativa antes de o dinheiro entrar: trocar agora daria crédito pelo que ela ainda não pagou.
+  const fatura = sub.latest_invoice;
+  if (fatura && typeof fatura === "object" && fatura.status !== "paid") throw new OkRecusado(409, "Seu último pagamento ainda não caiu. Assim que ele for confirmado, volte aqui e dê o ok.");
   const [item, outro] = sub.items.data;
   if (!item || outro) throw new OkRecusado(409, "Chame a gente no WhatsApp antes de dar o ok: sua assinatura precisa de um acerto.");
   return item;
@@ -119,12 +122,12 @@ const jaPaga = (sub: Stripe.Subscription, priceId: string): boolean => sub.statu
 
 export async function verOk(stripe: Stripe, quem: QuemDaOk, agora = new Date()): Promise<ValorDoOk> {
   const ordem = await montagemNoPrazo(quem.tenantId, agora);
-  const { priceId, sub } = await preparar(stripe, ordem);
-  const vistoEm = Math.floor(agora.getTime() / 1000);
-  const porMesCents = G_PLAN.priceCents;
-  if (!sub) return { jeito: "checkout", hojeCents: porMesCents, porMesCents, vistoEm };
-  if (jaPaga(sub, priceId)) return { jeito: "paga" };
   try {
+    const { priceId, sub } = await preparar(stripe, ordem);
+    const vistoEm = Math.floor(agora.getTime() / 1000);
+    const porMesCents = G_PLAN.priceCents;
+    if (!sub) return { jeito: "checkout", hojeCents: porMesCents, porMesCents, vistoEm };
+    if (jaPaga(sub, priceId)) return { jeito: "paga" };
     return { jeito: sub.status === "trialing" ? "teste" : "assinatura", hojeCents: await valorDeHoje(stripe, sub, priceId, vistoEm), porMesCents, vistoEm };
   } catch (e) {
     if (eNosso(e)) return faltaNossa(ordem, `O Stripe recusou a prévia do ok: ${(e as Error).message}`);
@@ -179,6 +182,8 @@ async function checkoutDoG(
 ): Promise<string> {
   for await (const s of stripe.checkout.sessions.list({ customer: i.customerId, status: "open", limit: 100 })) {
     if (s.metadata?.setup_order_id === i.ordem.id && s.url) return s.url;
+    // Página de pagamento de outro plano esquecida em outra aba: paga depois do G, viraria uma segunda assinatura.
+    if (s.mode === "subscription" && !isAddon(s.metadata) && s.metadata?.tenant_id === i.ordem.tenant_id) await stripe.checkout.sessions.expire(s.id);
   }
   const base = checkoutSessionParams({ customerId: i.customerId, priceId: i.priceId, appUrl: getAppUrl(), tenantId: i.ordem.tenant_id, planId: i.planId, planCode: G_PLAN.code, comTeste: false });
   const sessao = await stripe.checkout.sessions.create({

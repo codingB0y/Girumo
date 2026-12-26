@@ -30,7 +30,7 @@ const banco = servirBanco(
   { setup_orders: (a, b) => a.tenant_id === b.tenant_id && a.closed_at === null && b.closed_at === null, subscriptions: (a, b) => a.tenant_id === b.tenant_id },
 );
 
-type Sub = { id: string; status: string; customer: string; metadata: Record<string, string>; price: string; discounts: unknown[]; cancel_at_period_end: boolean };
+type Sub = { id: string; status: string; customer: string; metadata: Record<string, string>; price: string; discounts: unknown[]; cancel_at_period_end: boolean; latest_invoice?: { status: string } };
 let feito: string[] = [];
 let subs: Sub[] = [];
 let precos: Linha[] = [];
@@ -83,13 +83,17 @@ before(async () => {
     invoices: { createPreview: async (p: Linha) => (passo("previa"), (previa = p), { amount_due: hoje }) },
     checkout: {
       sessions: {
-        list: (p: { status: string }) => cada(sessoes.filter((s) => s.status === p.status).map((s) => ({ ...s, metadata: s.params.metadata }))),
+        list: (p: { status: string }) => cada(sessoes.filter((s) => s.status === p.status).map((s) => ({ ...s, mode: "subscription", metadata: s.params.metadata }))),
         create: async (params: Linha) => (passo("checkout"), sessoes.push({ id: `cs_${sessoes.length}`, url: `https://pagar.exemplo/${sessoes.length}`, status: "open", params }), sessoes.at(-1)),
         expire: async (id: string) => (passo("fecha checkout"), void (sessoes.find((s) => s.id === id)!.status = "expired")),
       },
     },
     subscriptions: {
-      list: (p: { customer: string }) => cada(subs.filter((s) => s.customer === p.customer).map(paraFora)),
+      list: (p: { customer: string; expand?: string[] }) => {
+        if (falha["subs.list"]) throw falha["subs.list"];
+        // Sem o expand, a fatura vem só como id, como no Stripe.
+        return cada(subs.filter((s) => s.customer === p.customer).map((s) => ({ ...paraFora(s), latest_invoice: p.expand?.includes("data.latest_invoice") ? (s.latest_invoice ?? { status: "paid" }) : "in_1" })));
+      },
       retrieve: async (id: string) => paraFora(subs.find((s) => s.id === id)!),
       cancel: async (id: string, p?: Linha) => (passo(`cancela ${id} ${JSON.stringify(p ?? {})}`), void (subs.find((s) => s.id === id)!.status = "canceled")),
       update: async (id: string, p: Linha, o: { idempotencyKey: string }) =>
@@ -286,11 +290,11 @@ test("o banco recusou: nada muda, e ela tenta de novo na hora. Sem resposta do S
 test("assinatura que não pode trocar agora: recusa dizendo o que fazer", async () => {
   comPlano("p");
   await abrir();
-  for (const [muda, motivo] of [[{ status: "past_due" }, /pagamento pendente/], [{ cancel_at_period_end: true }, /marcada para cancelar/]] as const) {
+  for (const [muda, motivo] of [[{ status: "past_due" }, /pagamento pendente/], [{ cancel_at_period_end: true }, /marcada para cancelar/], [{ latest_invoice: { status: "open" } }, /ainda não caiu/]] as const) {
     const antes = { ...subs[0] };
     Object.assign(subs[0], muda);
     await assert.rejects(ok.verOk(stripe, QUEM), motivo);
-    Object.assign(subs[0], antes);
+    Object.assign(subs[0], { latest_invoice: undefined }, antes);
   }
   subs.push({ ...subs[0], id: "sub_2" });
   await assert.rejects(ok.verOk(stripe, QUEM), /duas assinaturas/);
@@ -449,4 +453,23 @@ test("a tela de pagamento diz P, M e G", async () => {
       } as never, "price", plano);
   }
   assert.deepEqual({ ...nomes, PERFORMANCE_MAX: PRODUTO_DO_G }, { ESSENCIAL: "Girumo P · Grupos", GROWTH: "Girumo M · Grupos e anúncio", PERFORMANCE_MAX: "Girumo G · Tudo montado" });
+});
+
+test("a página de pagamento de outro plano fecha antes da do G; a de add-on e a de outra loja, não", async () => {
+  const aberta = (id: string, metadata: Linha) => sessoes.push({ id, url: `https://pagar.exemplo/${id}`, status: "open", params: { metadata } });
+  aberta("cs_p", { tenant_id: LOJA, plan_id: PLANO.p });
+  aberta("cs_ig", { tenant_id: LOJA, addon: "instagram" });
+  aberta("cs_outra", { tenant_id: "outra", plan_id: PLANO.p });
+  await abrir();
+  await darOk();
+  assert.deepEqual(sessoes.map((s) => s.status), ["expired", "open", "open", "open"]);
+});
+
+test("o Stripe recusou a leitura na hora de ver o valor: o admin também é avisado", async (t) => {
+  t.mock.method(console, "error", () => {});
+  comPlano("p");
+  await abrir();
+  falha["subs.list"] = Object.assign(new Error("cliente não existe"), { type: "StripeInvalidRequestError" });
+  await assert.rejects(ok.verOk(stripe, QUEM), /Falta um passo/);
+  assert.match(String(banco.tabelas.admin_alerts[0].message), /cliente não existe/);
 });
