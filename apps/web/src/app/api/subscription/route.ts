@@ -40,7 +40,7 @@ export async function GET(req: Request) {
   const { stripe_subscription_id, plans, ...resto } = data;
   const plano = plans as unknown as { price_cents: number | null } | null;
   // O preço na resposta é o que ESTA loja paga, não o de venda.
-  const price_cents = precoCobrado({ stripe_subscription_id, metadata: data.metadata }, plano?.price_cents);
+  const price_cents = precoCobrado({ status: data.status, stripe_subscription_id, metadata: data.metadata }, plano?.price_cents);
   return Response.json({ ...resto, metadata: { stripe_status, cancel_reason }, plans: plano && { ...plano, price_cents } });
 }
 
