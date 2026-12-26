@@ -142,7 +142,7 @@ export function CorpoDaTroca({ para, estado, onFechar, onAssinar, onPortal, onCo
       ) : (
         <>
           <Lista titulo="Para de funcionar" linhas={previa.perde} />
-          <Lista titulo="Página nova, só no M" linhas={previa.semCriar} />
+          <Lista titulo="Página nova, só no M e no G" linhas={previa.semCriar} />
           {previa.soltaConexoes && <p className="text-13 text-slate-600">{SOLTA_CONEXOES}</p>}
           <Lista titulo="Continua com você" linhas={[...oQueContinua(para), ...previa.fica]} />
         </>

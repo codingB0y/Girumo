@@ -94,7 +94,7 @@ test("do P para o M: vê o que ganha e a conta, confirma, e o painel espera o pl
 test("do M para o P: antes de confirmar, diz o que para e o que continua", async ({ page }) => {
   const { loja, folha } = await abrir(page, "GROWTH", { get: { json: DESCER } });
   await expect(folha).toContainText("Para de funcionar");
-  await expect(folha).toContainText("Página nova, só no M");
+  await expect(folha).toContainText("Página nova, só no M e no G");
   await expect(folha).toContainText("Continua com você");
   await expect(folha).toContainText("A página que está no ar");
   await expect(folha).toContainText("mesmo se passar de 3 pessoas");
