@@ -123,6 +123,7 @@ function makeStore(options: FakeOptions = {}) {
     async applyPlan() {
       return { unknownCode: null, error: null };
     },
+    closePaidSetup: async () => ({ closed: false, error: null }),
     async planGivesInstagram() {
       return { gives: false, error: null };
     },

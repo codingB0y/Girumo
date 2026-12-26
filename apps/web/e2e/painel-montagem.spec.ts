@@ -57,3 +57,24 @@ test("a leitura caiu: a tela diz e deixa tentar de novo", async ({ page }) => {
   await page.getByRole("button", { name: "Tentar de novo" }).click();
   await expect(page.getByTestId("montagem")).toBeVisible();
 });
+
+test("o ok: preço, Termos e valor de hoje antes de confirmar, e o clique leva ao pagamento", async ({ page }) => {
+  await simular(page, true);
+  const pedidos: unknown[] = [];
+  await page.route("**/api/billing/montagem", (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    const corpo = r.request().postDataJSON() as { etapa: string };
+    pedidos.push(corpo);
+    return r.fulfill({ json: corpo.etapa === "ver" ? { jeito: "checkout", hojeCents: 69700, porMesCents: 69700, vistoEm: 1 } : { url: "/painel/configuracoes?billing=success" } });
+  });
+  await page.goto("/painel/montagem");
+  const cartao = page.getByRole("region", { name: "Seu ok" });
+  await expect(cartao).toContainText(/R\$\s?697 por mês/);
+  await expect(cartao.getByRole("link", { name: "Termos" })).toHaveAttribute("href", "/termos");
+  await cartao.getByRole("button", { name: "Conferi, dar o meu ok" }).click();
+  await expect(page.getByText(/Hoje você paga R\$\s?697/)).toBeVisible();
+  expect(pedidos).toEqual([{ etapa: "ver" }]);
+  await page.getByRole("button", { name: "Dar o ok e ir pagar" }).click();
+  await expect(page).toHaveURL(/\/painel\/configuracoes\?billing=success/);
+  expect(pedidos[1]).toEqual({ etapa: "ok", hojeCents: 69700, vistoEm: 1 });
+});
