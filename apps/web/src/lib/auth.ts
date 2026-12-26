@@ -30,9 +30,12 @@ async function hmacHex(data: string): Promise<string> {
   return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Gera um cookie de sessao assinado para compatibilidade (sub = authUserId). */
-export async function signSession(authUserId: string): Promise<string> {
-  const payload = b64url(JSON.stringify({ sub: authUserId, iat: Date.now() }));
+/**
+ * Gera um cookie de sessao assinado para compatibilidade (sub = authUserId). `impersonatedBy`: o admin da Girumo que usa no lugar
+ * da pessoa. Vai neste cookie, que vale 30 dias, porque o `dz_impersonate` ao lado dura 2 h.
+ */
+export async function signSession(authUserId: string, { impersonatedBy = null }: { impersonatedBy?: string | null } = {}): Promise<string> {
+  const payload = b64url(JSON.stringify({ sub: authUserId, iat: Date.now(), ...(impersonatedBy && { imp: impersonatedBy }) }));
   const sig = await hmacHex(payload);
   return `${payload}.${sig}`;
 }
@@ -42,6 +45,8 @@ export type SessionClaims = {
   authUserId: string;
   /** `iat` em ms. Comparado com `session_revocations.revoked_before`. */
   issuedAt: number;
+  /** O admin da Girumo que usa no lugar da pessoa: o acesso é dele, e não dela. */
+  impersonatedBy: string | null;
 };
 
 /**
@@ -65,7 +70,7 @@ export async function parseSession(token: string | undefined | null): Promise<Se
     const json = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
     const issuedAt = typeof json.iat === "number" ? json.iat : 0;
     if (Date.now() - issuedAt >= MAX_AGE_S * 1000) return null;
-    return typeof json.sub === "string" ? { authUserId: json.sub, issuedAt } : null;
+    return typeof json.sub === "string" ? { authUserId: json.sub, issuedAt, impersonatedBy: typeof json.imp === "string" ? json.imp : null } : null;
   } catch {
     return null;
   }

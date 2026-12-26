@@ -231,6 +231,18 @@ test("PATCH senha com a senha certa: troca, derruba as outras sessões e mantém
   assert.equal(revogacao.isSessionRevoked(claims!.issuedAt - 60_000, String(corte.corpo?.revoked_before)), true);
 });
 
+test("PATCH senha por um admin da Girumo no lugar da pessoa: o cookie novo continua marcado", async () => {
+  for (const impersonatedBy of ["o-admin", null]) {
+    const req = pedido("PATCH", { password: "senha-nova-456", currentPassword: SENHA_ATUAL });
+    req.headers.delete("authorization");
+    req.headers.set("cookie", `${auth.SESSION_COOKIE}=${await auth.signSession(DONO, { impersonatedBy })}`);
+    const res = await rota.PATCH(req);
+    assert.equal(res.status, 200);
+    const cookie = /dz_session=([^;]+)/.exec(res.headers.get("set-cookie") ?? "")?.[1];
+    assert.equal((await auth.parseSession(decodeURIComponent(cookie ?? "")))?.impersonatedBy, impersonatedBy);
+  }
+});
+
 test("PATCH senha igual à atual: mensagem em português e ninguém é desconectado", async () => {
   falhaDoUpdate = { status: 422, code: "same_password" };
   const res = await rota.PATCH(pedido("PATCH", { password: SENHA_ATUAL, currentPassword: SENHA_ATUAL }));

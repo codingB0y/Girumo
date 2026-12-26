@@ -4,6 +4,7 @@ import { SESSION_COOKIE, signSession, sessionCookieOptions } from "@/lib/auth";
 import { buildTenantSlug, resolveDisplayName } from "@/lib/auth/oauth-account";
 import { acceptPendingInvite } from "@/lib/auth/accept-pending-invite";
 import { googleOwnershipProof } from "@/lib/auth/pending-invite";
+import { registrarEntrada } from "@/lib/auth/registro-de-acesso";
 import { getAppUrl } from "@/lib/environment";
 import { getSupabaseAdmin, getSupabaseServerAnon } from "@/lib/supabase/server";
 import { provisionEntrySubscription } from "@/lib/billing/entry-subscription";
@@ -75,7 +76,7 @@ export async function POST(req: Request) {
 
   // Conta ja provisionada: so renova o cookie de compatibilidade.
   if (membership?.tenant_id) {
-    await setSessionCookie(authUser.id);
+    await abrirSessao(req, authUser.id, String(membership.tenant_id));
     return Response.json({
       id: authUser.id,
       email,
@@ -134,7 +135,7 @@ export async function POST(req: Request) {
         return Response.json({ error: acceptanceError }, { status: 500 });
       }
 
-      await setSessionCookie(authUser.id);
+      await abrirSessao(req, authUser.id, invite.tenant_id);
       return Response.json({
         id: authUser.id,
         email,
@@ -212,7 +213,7 @@ export async function POST(req: Request) {
   await provisionEntrySubscription(supabase, tenantId, "google_oauth");
   await liberarPaginasDaLojaNova(tenantId);
 
-  await setSessionCookie(authUser.id);
+  await abrirSessao(req, authUser.id, tenantId);
 
   // Mesmo funil do cadastro por e-mail: sem isto, signup via Google fica
   // invisivel no relatorio. Junto com o e-mail de boas-vindas, roda depois da
@@ -242,7 +243,9 @@ export async function POST(req: Request) {
   );
 }
 
-async function setSessionCookie(authUserId: string): Promise<void> {
+/** O cookie e o registro de acesso da entrada: as três saídas com sessão passam por aqui. */
+async function abrirSessao(req: Request, authUserId: string, tenantId: string): Promise<void> {
   const token = await signSession(authUserId);
   (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions);
+  await registrarEntrada({ authUserId, tenantId, headers: req.headers });
 }

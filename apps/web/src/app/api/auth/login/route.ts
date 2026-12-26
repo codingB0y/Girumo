@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { SESSION_COOKIE, signSession, sessionCookieOptions } from "@/lib/auth";
 import { MENSAGEM_DE_LIMITE, tipoDaFalhaDeLogin } from "@/lib/auth/erros-do-auth";
+import { registrarEntrada } from "@/lib/auth/registro-de-acesso";
 import { createSupabaseAnonClient, getSupabaseAdmin } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -50,6 +51,7 @@ export async function POST(req: Request) {
 
   const token = await signSession(data.user.id);
   (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions);
+  await registrarEntrada({ authUserId: data.user.id, tenantId: membership?.tenant_id ?? null, headers: req.headers });
 
   return Response.json({
     id: data.user.id,

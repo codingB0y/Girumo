@@ -4,11 +4,11 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 
 import { signSession } from "@/lib/auth";
-import { accountIdFromSessionToken } from "@/lib/session";
+import { claimsFromSessionToken } from "@/lib/session";
 
 /**
  * O caminho de cookie das rotas legadas (upload de mídia, ofertas, agendas,
- * links, disparo) passa por `getSessionAccountId`. Até 10/10/2026 ele só
+ * links, disparo) passa por `getSessionClaims`. Até 10/10/2026 ele só
  * conferia assinatura e prazo: um cookie revogado no logout seguia valendo
  * nessas rotas pelos 30 dias do `iat`, enquanto `getTenantContext` já recusava.
  */
@@ -44,7 +44,7 @@ after(() => {
 test("cookie válido e não revogado devolve o usuário", async () => {
   revokedBefore = null;
   const token = await signSession("usuario-1");
-  assert.equal(await accountIdFromSessionToken(token), "usuario-1");
+  assert.equal((await claimsFromSessionToken(token))?.authUserId, "usuario-1");
 });
 
 test("cookie emitido antes da revogação é recusado", async (t) => {
@@ -52,16 +52,16 @@ test("cookie emitido antes da revogação é recusado", async (t) => {
   const token = await signSession("usuario-1");
   // Past the 1 s clock-skew margin: with +1000 a token issued in the same millisecond was still accepted.
   revokedBefore = new Date(Date.now() + 2000).toISOString();
-  assert.equal(await accountIdFromSessionToken(token), null);
+  assert.equal(await claimsFromSessionToken(token), null);
 });
 
 test("cookie emitido depois da revogação volta a valer", async () => {
   revokedBefore = new Date(Date.now() - 60_000).toISOString();
   const token = await signSession("usuario-1");
-  assert.equal(await accountIdFromSessionToken(token), "usuario-1");
+  assert.equal((await claimsFromSessionToken(token))?.authUserId, "usuario-1");
 });
 
 test("cookie ausente ou adulterado é recusado", async () => {
-  assert.equal(await accountIdFromSessionToken(undefined), null);
-  assert.equal(await accountIdFromSessionToken("payload.assinatura-falsa"), null);
+  assert.equal(await claimsFromSessionToken(undefined), null);
+  assert.equal(await claimsFromSessionToken("payload.assinatura-falsa"), null);
 });

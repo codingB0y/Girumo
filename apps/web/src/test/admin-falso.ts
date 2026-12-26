@@ -93,7 +93,7 @@ export function servirAdmin(tabelas: Record<string, Linha[]>) {
     const cookies = new RequestCookies(new Headers({ cookie: `${SESSION_COOKIE}=${await signSession(ADMIN.id)}` }));
     const trabalho = { route: "/admin", incrementalCache: {} } as unknown as WorkStore;
     // `action` é a fase de uma rota de verdade: em `render` o `revalidateTag` lança.
-    const requisicao = { type: "request", phase: "action", cookies, userspaceMutableCookies: cookies } as unknown as WorkUnitStore;
+    const requisicao = { type: "request", phase: "action", headers: new Headers(), cookies, userspaceMutableCookies: cookies } as unknown as WorkUnitStore;
     mundo.comoAdmin = (fn) => workAsyncStorage.run(trabalho, () => workUnitAsyncStorage.run(requisicao, fn));
   });
   after(() => {
