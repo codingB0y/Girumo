@@ -4,7 +4,7 @@ import { TabelaDePlanos, type Linha } from "@/components/home-vitrine/tabela-pla
 
 const LETRAS: readonly Letra[] = ["p", "m", "g"];
 
-/* O que muda de um plano pro outro, da mesma lista de `/lp2`. */
+/* O que muda de um plano pro outro, da lista em `components/home/conteudo.ts`. */
 const DIFERENCAS: readonly Linha[] = [
   ...COMPARACAO.filter(({ p, m, g }) => p !== m || m !== g).map(({ item, p, m, g }) => ({ recurso: item, valores: [p, m, g] as const })),
   { recurso: "Teste grátis de 7 dias", valores: [true, true, "paga depois do ok"] },

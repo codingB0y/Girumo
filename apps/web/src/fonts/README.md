@@ -20,6 +20,7 @@ próprio loader dele (`next@15.5.24`, 01/10/2026), só o subset **latin**, que e
 | `martian-mono`        | Martian Mono        | `martian-mono-latin.woff2`              | nenhuma tela hoje |
 | `bricolage-grotesque` | Bricolage Grotesque | `bricolage-grotesque-latin.woff2`       | páginas v3 (impacto) |
 | `fraunces`            | Fraunces            | `fraunces-latin.woff2`                  | páginas v3 (editorial) |
+| `anybody`             | Anybody (só wdth)   | `anybody-900-caixa-alta.woff2`          | `/lp2` (encarte) |
 
 Cada `localFont()` usa `adjustFontFallback: false` e aponta para uma face de
 `fallbacks.css`, com as métricas que o `next/font/google` usava. Não é detalhe de swap:
@@ -27,6 +28,22 @@ caractere que a fonte não tem (→, ✓, ★) é desenhado sempre pelo fallback
 métricas que o `next/font/local` calcula sozinho já alargaram a seta de um letreiro.
 Família nova: copiar as métricas de `calculateSizeAdjustValues` em
 `next/dist/server/font-utils`.
+
+A `anybody` é a exceção às duas regras acima. O arquivo é um **recorte** (8 KB em vez de 56): peso preso em 900, só a
+largura varia (50% a 150%), e só maiúsculas, algarismos e a pontuação dos cartazes. Não tem face em `fallbacks.css`
+porque nada cai no fallback: se um título usa letra que o arquivo não tem, o build quebra (`components/encarte/letras.ts`).
+Feito com o `fonttools`, do `anybody-latin-standard-normal.woff2` do pacote `@fontsource-variable/anybody`:
+
+```bash
+fonttools varLib.instancer anybody-latin-standard-normal.woff2 wght=900 -o a900.ttf
+```
+
+```bash
+pyftsubset a900.ttf --text=' !$%+,-.0123456789?ABCDEFGHIJKLMNOPQRSTUVWXYZ×“”' --layout-features=kern --flavor=woff2 --notdef-outline --name-IDs='*'
+```
+
+As tabelas de `letras.ts` saem dele, com o eixo de largura em 50 e em 150: avanço e folga de cada letra (`hmtx` e
+`glyf`) e o ajuste de cada par (`kern`). Arquivo novo, tabelas novas.
 
 Todas são SIL Open Font License 1.1 (`OFL.txt` em cada pasta, copiado de
 `github.com/google/fonts/ofl/<família>`). A IBM Plex reserva o nome "Plex": não

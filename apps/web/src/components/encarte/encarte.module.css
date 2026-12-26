@@ -1,0 +1,422 @@
+/*
+ * O encarte inteiro num arquivo só, e não em utilitárias: a letra é medida pela célula (`cqi`), a capa pela janela, e as
+ * células encostam umas nas outras com sangria. Muda de colunas em 1180, 1000 e 700 px. As cores vêm do `@theme` de
+ * `globals.css`; o rosa e as medidas de sangria são só daqui.
+ */
+
+.pg { --lima: var(--color-acid-500); --rosa: #ff5fa8; --azul: var(--color-cobalt-500); --volt: var(--color-volt-950); --i: clamp(18px, 2.78vw, 54px); --vao: clamp(8px, .95vw, 18px); --cabeca: 64px; background: #fff; color: var(--volt); font: 500 clamp(17px, calc(9px + .75vw), 23px)/1.42 var(--font-plex-sans), sans-serif; overflow-x: clip }
+:where(.pg) * { min-width: 0 }
+:where(.pg) p, :where(.pg) li, :where(.pg) small, :where(.pg) summary { text-wrap: pretty }
+:where(.pg) picture { display: block }
+:where(.pg) img { width: 100%; height: auto }
+:where(.pg) summary { cursor: pointer; list-style: none }
+:where(.pg) summary::-webkit-details-marker { display: none }
+:where(.pg) :focus-visible { outline: 3px solid var(--volt); outline-offset: 3px; box-shadow: 0 0 0 3px #fff }
+/* O `html` do site desconta 5rem da rolagem; aqui a seção encosta no cabeçalho. */
+:where(.pg) [id] { scroll-margin-top: calc(var(--cabeca) - 5rem) }
+.soLeitor { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+
+/* A Plex do site vai até 600: o 700 é pedido direto ao eixo de peso. */
+.botao, .lide, .soma, .menu summary, .chao h3, .cupom>div:last-child>p, .balcao summary, .recado b, .regra h2, .barra b { font-weight: 700; font-variation-settings: "wght" 700 }
+
+/* Letra de cartaz: `letras.ts` diz o corpo (--k), a largura (--s) e as folgas (--e, --d) para a linha encher a célula. */
+.nome { container-type: inline-size; width: 100% }
+.linha { display: block; width: max-content; white-space: nowrap; text-transform: uppercase; font-family: var(--font-anybody); font-weight: 900; font-size: calc(var(--k)*1cqi); font-stretch: var(--s); margin-left: calc(var(--e)*-1em); line-height: .675; padding-top: .06em; margin-bottom: -.06em }
+.linha i { position: relative; top: -.15em; font-style: normal }
+.soCel { display: none }
+.nome>.linha+.linha { margin-top: var(--vao) }
+.nome.folgado>.linha+.linha { margin-top: calc(var(--vao)*1.9) }
+.nome.junto>.linha+.linha, .testa .nome>.linha+.linha { margin-top: calc(var(--vao)*.78) }
+.testa .nome.folgado>.linha+.linha { margin-top: calc(var(--vao)*1.45) }
+
+/* Botões */
+.botao { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: clamp(56px, 3.9vw, 74px); padding: 8px clamp(20px, 1.7vw, 34px); background: var(--volt); color: #fff; font-size: clamp(17px, 1.18vw, 22px); line-height: 1.15; text-align: center }
+.botao svg { flex: none; width: 1.3em; height: 1.3em }
+.botao:hover { background: #fff; color: var(--volt) }
+.botao:active { transform: translateY(2px) }
+.botao.lima { background: var(--lima); color: var(--volt) }
+.botao.branco { background: #fff; color: var(--volt) }
+.botao.lima:hover, .botao.branco:hover { background: var(--rosa) }
+
+/* Cabeça do encarte */
+.cabeca { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 22px; height: var(--cabeca); padding-left: var(--i); background: #fff }
+.logo { display: flex; align-items: center; min-height: 44px }
+.logo img { width: auto; height: 25px }
+.edicao { font-size: 15px; white-space: nowrap }
+.cabeca>nav { display: flex; gap: 4px; margin-left: auto }
+.cabeca nav a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; font-size: 16px; font-weight: 600 }
+.cabeca nav a:hover, .cabeca>.botao:hover { background: var(--lima) }
+.cabeca>.botao { align-self: stretch; min-height: 0; padding: 0 26px; font-size: 16px }
+.menu { display: none }
+
+/* Capa: 7 colunas de letra e 5 de foto. Em janela baixa a letra cede largura para a foto, senão as linhas encostam. */
+.capa { --alto: clamp(520px, 100svh - var(--cabeca), 1040px); --frase: calc(2*clamp(20px, 2.1vw, 40px) + max(clamp(56px, 3.9vw, 74px), 2.64*clamp(17px, 1.53vw, 28px))); display: grid; grid-template-columns: min(58.3333%, calc((var(--alto) - var(--frase) - 2*var(--i))/.73 + 2*var(--i))) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; height: var(--alto) }
+.capaTipo { grid-area: 1/1; background: var(--lima); padding: var(--i) }
+.capaTipo h1 { height: 100% }
+.arte { container-type: inline-size; display: flex; flex-direction: column; justify-content: space-between; height: 100% }
+.filaDaCapa { display: flex; align-items: flex-start; gap: 2.87cqi }
+.filaDaCapa .linha { margin-right: calc(var(--d)*-1em) }
+.filaDaCapa .linha+.linha:not(.numero+.linha) { margin-top: 2.58cqi }
+.numero { flex: none }
+@media (min-aspect-ratio: 163/100) { .arte .linha { font-size: calc(var(--kb)*1cqi); font-stretch: var(--sb); margin-left: calc(var(--eb)*-1em); margin-right: calc(var(--db)*-1em) } }
+.capaFoto { grid-area: 1/2; position: relative; overflow: hidden; background: var(--rosa); container-type: size }
+.fone { --f: min(56cqw, 68cqh); position: absolute; left: calc(30.8cqw - var(--f)/2); top: 9.6cqh; width: var(--f); padding: 1.75cqw; background: var(--volt); border-radius: 9cqw }
+.fone img { border-radius: 7.4cqw }
+.estouro { position: absolute; right: .5cqw; top: 22cqh; width: 39.6cqw; aspect-ratio: 1; display: grid; place-content: center; justify-items: center; color: #fff; font-weight: 600; font-size: clamp(14px, 3.2cqw, 26px); line-height: 1; text-align: center; transform: rotate(-9deg); container-type: inline-size }
+.estouro svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--azul) }
+.estouro>span { position: relative }
+.capaFrase { grid-area: 2/1/3/3; display: flex; align-items: center; justify-content: space-between; gap: 24px 40px; padding: clamp(20px, 2.1vw, 40px) var(--i); background: var(--volt); color: #fff }
+.capaFrase p { max-width: 36em; font-size: clamp(17px, 1.53vw, 28px); font-weight: 600; line-height: 1.32; text-wrap: balance }
+.capaFrase div { display: flex; flex: none; gap: 10px }
+
+/* Preço em letra de cartaz, e a etiqueta: bloco chapado, encostado no canto da oferta */
+.preco { display: flex; align-items: flex-start; justify-content: center; font-family: var(--font-anybody); font-weight: 900; line-height: .675 }
+.cifrao { font-size: .36em; font-stretch: 90%; margin-right: .18em; padding-top: .06em; margin-bottom: -.06em }
+.valor { font-stretch: 62%; padding-top: .06em; margin-bottom: -.06em }
+.estouro .preco { font-size: 41cqi; margin: 4.4cqi 0 4.6cqi }
+.etiqueta { --le: clamp(150px, 13.4vw, 256px); display: grid; align-content: center; gap: calc(var(--le)*.075); width: var(--le); padding: calc(var(--le)*.115) calc(var(--le)*.09) calc(var(--le)*.125); background: var(--azul); color: #fff; font-size: clamp(14px, 1.12vw, 21px); font-weight: 600; line-height: 1 }
+.etiqueta .preco { justify-content: flex-start; font-size: calc(var(--le)*.42) }
+.etiqueta .cifrao { font-size: max(13px, .3em) }
+.azul .etiqueta { background: var(--volt) }
+
+/* De onde vem: logo abaixo da capa */
+.faixa { display: grid; grid-template-columns: 3fr 9fr; background: var(--rosa) }
+.faixa img { height: 100%; object-fit: cover }
+.faixa div { display: flex; align-items: center; justify-content: space-between; gap: 16px 48px; padding: clamp(24px, 2.5vw, 48px) var(--i) }
+.faixa .lide { max-width: 23em }
+.faixa .lide+p { flex: none; max-width: 14em }
+
+/* Ofertas */
+.encarte { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)) }
+.celula { position: relative; display: flex; flex-direction: column; padding: var(--i); overflow: hidden }
+.verde { background: var(--lima) }
+.rosa { background: var(--rosa) }
+.branca { background: #fff }
+.azul { background: var(--azul); color: #fff }
+.volt { background: var(--volt); color: #fff }
+.testa { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 clamp(14px, 1.6vw, 30px); margin: calc(var(--i)*-1) calc(var(--i)*-1) 0 0 }
+.testa .nome { margin-top: var(--i) }
+.celula>.nome+p, .link .nome+p, .testa+p { margin-top: clamp(18px, 1.7vw, 32px) }
+.celula p:not(.nome) { max-width: 36em }
+.lide { font-size: clamp(20px, 1.75vw, 32px); line-height: 1.28 }
+.fundoReto { flex: 1; display: grid; align-content: center; margin: 0 calc(var(--i)*-1) calc(var(--i)*-1); background: #fff }
+.venda { grid-column: 1/8; grid-row: span 2 }
+.venda picture { margin-top: auto; padding-top: clamp(28px, 2.6vw, 50px) }
+.fala { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 clamp(16px, 2.2vw, 42px); margin: clamp(20px, 2vw, 38px) calc(var(--i)*-1) 0 0 }
+.lotou { grid-column: 8/13 }
+.lotou .testa+p { margin-bottom: clamp(24px, 2.3vw, 44px) }
+.lotou .fundoReto { padding: clamp(16px, 1.5vw, 28px) calc(var(--i) - 2.6%) clamp(6px, .6vw, 12px) }
+.link { grid-column: 8/13; display: grid; grid-template-columns: minmax(0, 1fr) 46%; gap: 0 calc(var(--i)*.7); padding: 0 0 0 var(--i) }
+.link>div { display: flex; flex-direction: column; padding: var(--i) 0 }
+.link .nome+p { margin-bottom: clamp(20px, 2vw, 36px) }
+.link .etiqueta { margin: auto 0 calc(var(--i)*-1) calc(var(--i)*-1) }
+.link .qr { display: grid; align-content: center; justify-items: center; gap: 14px; background: var(--rosa); color: var(--volt); text-align: center }
+.qr img { width: 82% }
+.qr p { font-size: clamp(13px, .92vw, 17px); font-weight: 600; line-height: 1.3 }
+.hora { grid-column: 1/6 }
+.hora .lide+p { margin-top: .7em }
+.arara { grid-column: 6/9; padding: 0 }
+.arara img { position: absolute; inset: 0; height: 100%; object-fit: cover; object-position: 36% 50% }
+.agenda { grid-column: 9/13; justify-content: center; padding: clamp(18px, 1.9vw, 36px) clamp(18px, 2vw, 38px) clamp(10px, 1vw, 20px) }
+.anuncio { grid-column: 1/13; display: grid; grid-template-columns: 7fr 5fr; padding: 0 }
+.anuncio .testa, .volta { display: contents }
+.anuncio .testa .nome { width: auto; margin: var(--i) var(--i) 0 }
+.anuncio .etiqueta { justify-self: end }
+.gigante { width: auto; margin: clamp(20px, 2.1vw, 40px) var(--i) var(--i) }
+.conta { align-self: end; padding: 0 var(--i) var(--i) }
+.conta .lide+p { margin-top: .7em }
+.anuncio .bloco { grid-column: 1/-1; background: #fff }
+.anuncio .bloco img { border: 0 solid transparent; border-width: 0 1.07vw; border-image: var(--borda) 0 3 stretch }
+.site { grid-column: 1/6 }
+.leque { position: relative; flex: 1; min-height: clamp(420px, 38vw, 720px); margin: clamp(20px, 2.2vw, 42px) calc(var(--i)*-1) calc(var(--i)*-1) }
+.leque span { position: absolute; left: 25%; top: clamp(14px, 1.5vw, 30px); width: 50%; height: 128%; background: #f7f8f4; outline: clamp(4px, .4vw, 8px) solid var(--rosa); transform-origin: 50% 112%; transition: rotate .35s cubic-bezier(.2, .8, .2, 1) }
+.leque span:nth-child(1) { rotate: -18deg; margin-top: clamp(14px, 1.5vw, 28px); background: #0c2139 }
+.leque span:nth-child(2) { rotate: 18deg; margin-top: clamp(14px, 1.5vw, 28px) }
+.leque span:nth-child(3) { rotate: -9deg }
+.leque span:nth-child(4) { rotate: 9deg; background: #294763 }
+.leque span:nth-child(5) { margin-top: -18px; background: #286aa6 }
+.caminho { grid-column: 6/13 }
+.caminho .testa .nome, .instagram .testa .nome { max-width: 34vw }
+.caminho picture { margin-top: clamp(24px, 2.5vw, 48px) }
+.instagram { grid-column: 1/8 }
+.par { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 0 var(--i); flex: 1; margin: clamp(20px, 2vw, 36px) calc(var(--i)*-1) calc(var(--i)*-1) 0 }
+.par>div:first-child { display: flex; flex-direction: column; padding-bottom: var(--i) }
+.aParte { margin-top: auto; padding-top: 20px }
+.par .bloco { align-self: end; background: #fff; padding: clamp(14px, 1.5vw, 28px) }
+.bling { grid-column: 8/13 }
+.bling .testa+p { margin-bottom: clamp(22px, 2.2vw, 42px) }
+.bling .fundoReto { padding: clamp(14px, 1.5vw, 28px) var(--i) clamp(12px, 1.2vw, 24px) calc(var(--i)*.7) }
+
+/* De onde veio a Girumo */
+.origem { display: grid; grid-template-columns: 7fr 5fr; grid-template-rows: minmax(0, 1fr) auto; height: clamp(460px, 42.4vw, 820px) }
+.origem img { height: 100%; object-fit: cover }
+.origem .fotoDaFila { grid-row: 1/3; object-position: 50% 40% }
+.origem .clientes { object-position: 50% 58% }
+.origem .nome { width: 70% }
+
+/* Sacolas */
+.topoDosTamanhos { padding: var(--i) var(--i) 0 }
+.topoDosTamanhos p { margin-top: clamp(16px, 1.6vw, 30px) }
+.planos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto }
+.plano { display: grid; grid-row: span 2; grid-template-rows: subgrid }
+.sacola { position: relative; align-self: end; justify-self: center; margin-top: clamp(18px, 2.4vw, 44px) }
+.sacola>svg { width: 100%; height: auto }
+.planoP { --cor: var(--lima) }
+.planoM { --cor: var(--rosa) }
+.planoG { --cor: var(--azul) }
+.planoP .sacola { width: clamp(180px, 15.6vw, 300px) }
+.planoM .sacola { width: clamp(220px, 19.4vw, 372px) }
+.planoG .sacola { width: clamp(262px, 23.4vw, 450px); color: #fff }
+.rosto { position: absolute; left: 7.4%; right: 22.6%; top: 31.4%; bottom: 4.4%; display: flex; flex-direction: column; justify-content: space-between; container-type: inline-size }
+.rosto .preco { justify-content: flex-start; font-size: 58cqi }
+.rosto .cifrao { font-size: max(13px, .27em) }
+.porMes { font-size: max(13px, 8.6cqi); font-weight: 600; line-height: 1 }
+.chao { display: flex; flex-direction: column; padding: clamp(20px, 2vw, 38px) var(--i) var(--i); background: var(--volt); color: #fff }
+.chao h3 { font-size: clamp(20px, 1.7vw, 30px); line-height: 1.2 }
+.chao h3 i, .chao h3 span { display: none }
+.chao ul { margin: 14px 0 26px }
+.chao li { position: relative; padding-left: 22px; margin-top: 9px; line-height: 1.36 }
+.chao li::before { content: ""; position: absolute; left: 0; top: .42em; width: 10px; height: 10px; background: var(--cor) }
+.chao li.soma { padding-left: 0 }
+.chao li.soma::before { display: none }
+.chao .botao { margin-top: auto; align-self: stretch }
+
+/* Vale */
+.vale { background: var(--rosa); padding: clamp(36px, 4vw, 80px) var(--i) }
+.cupom { position: relative; display: grid; grid-template-columns: 7fr 5fr; background: #fff; outline: 3px dashed var(--volt); outline-offset: -3px }
+.cupom>div { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 20px; padding: var(--i) }
+.cupom .nome { width: 84% }
+.cupom>div:last-child { border-left: 3px dashed var(--volt) }
+.cupom p { font-size: clamp(20px, 1.8vw, 34px); line-height: 1.3 }
+.cupom small { font-size: clamp(15px, 1.05vw, 20px); line-height: 1.4 }
+.tesoura { position: absolute; left: clamp(26px, 5vw, 90px); top: 0; width: clamp(38px, 3.6vw, 64px); height: auto; fill: var(--volt); transform: translateY(-50%) }
+
+/* Perguntas do balcão */
+.balcao { display: grid; grid-template-columns: 4fr 8fr; gap: var(--i); padding: clamp(40px, 4.6vw, 90px) var(--i) }
+.balcao .nome { width: 84% }
+.lista { columns: 2; column-gap: var(--i) }
+.lista details { break-inside: avoid; border-top: 3px solid var(--volt) }
+.lista summary { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; min-height: 44px; padding: 13px 0; font-size: clamp(17px, 1.25vw, 21px); line-height: 1.3 }
+.lista i { position: relative; flex: none; width: 18px; height: 18px; margin-top: 3px }
+.lista i::before, .lista i::after { content: ""; position: absolute; left: 0; top: 7px; width: 18px; height: 4px; background: currentColor }
+.lista i::after { transform: rotate(90deg) }
+.lista details[open] i::after { display: none }
+.lista p { padding: 0 34px 20px 0 }
+
+/* Contracapa */
+.contra { background: var(--lima); padding: var(--i) }
+.fim { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 0 clamp(40px, 4.4vw, 84px); margin-top: clamp(26px, 2.8vw, 54px) }
+.conte { display: grid; grid-template-columns: clamp(72px, 6.4vw, 122px) minmax(0, 1fr) clamp(72px, 6.4vw, 122px); gap: 0 clamp(14px, 1.4vw, 26px) }
+.passo { position: relative; min-height: 72px; background: #fff; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none }
+.passo::before, .passo.mais::after { content: ""; position: absolute; left: 50%; top: 50%; width: 42%; height: clamp(7px, .62vw, 12px); background: currentColor; transform: translate(-50%, -50%) }
+.passo.mais::after { transform: translate(-50%, -50%) rotate(90deg) }
+.passo:hover { background: var(--rosa) }
+.passo[aria-disabled="true"] { background: none; color: #4b7a12; cursor: default }
+@media (scripting: none) { .passo { visibility: hidden } }
+.recado { position: relative; padding: clamp(20px, 2vw, 38px) clamp(20px, 2.2vw, 42px); background: #fff; font-size: clamp(20px, 1.95vw, 36px); font-weight: 600; line-height: 1.3 }
+.recado::before { content: ""; position: absolute; right: 100%; top: 0; width: clamp(20px, 2vw, 36px); height: clamp(28px, 2.8vw, 50px); background: #fff; clip-path: polygon(0 0, 101% 0, 101% 100%) }
+.manda .botao { width: 100% }
+.apoio { margin-top: clamp(14px, 1.3vw, 24px); font-size: clamp(18px, 1.4vw, 25px); font-weight: 600 }
+
+/* Regulamento */
+.regra { padding: clamp(32px, 3.4vw, 64px) var(--i) var(--i); background: var(--volt); color: #fff; font-size: clamp(15px, 1vw, 18px); line-height: 1.5 }
+.regra h2 { font-size: 18px }
+.colunas { columns: 3; column-gap: var(--i); margin-top: 12px }
+.colunas p { break-inside: avoid; margin-bottom: 10px }
+.pe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 26px; margin-top: 26px }
+.pe img { width: auto; height: 24px; margin-right: auto }
+.regra a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: 3px }
+
+.barra { display: none }
+
+@media (prefers-reduced-motion: no-preference) {
+  .estouro { animation: prego 1.5s cubic-bezier(.3, .7, .3, 1) 1 }
+  .leque:hover span:nth-child(4) { rotate: 12deg }
+  .leque:hover span:nth-child(3) { rotate: -12deg }
+  .leque:hover span:nth-child(2) { rotate: 24deg }
+  .leque:hover span:nth-child(1) { rotate: -24deg }
+}
+@keyframes prego { 0% { transform: rotate(9deg) } 35% { transform: rotate(-17deg) } 65% { transform: rotate(-5deg) } 100% { transform: rotate(-9deg) } }
+@media (prefers-reduced-motion: reduce) { .pg * { transition: none !important; animation: none !important } }
+
+/* Notebook pequeno */
+@media (max-width: 1180px) {
+  .hora { grid-column: 1/7 }
+  .agenda { grid-column: 7/13; padding-inline: clamp(28px, 5.4vw, 64px) }
+  .arara { display: none }
+  .par { grid-template-columns: minmax(0, 1fr) 336px; gap: 0 22px }
+}
+
+/* Tablet */
+@media (max-width: 1000px) {
+  .cabeca { gap: 16px }
+  .cabeca>nav { display: none }
+  .edicao { margin-right: auto }
+  .menu { display: block; align-self: stretch; margin-left: -16px }
+  .menu summary { display: flex; align-items: center; height: 100%; padding: 0 20px; background: var(--volt); color: #fff; font-size: 16px }
+  .menu nav { position: absolute; left: 0; right: 0; top: 100%; z-index: 6; display: grid; background: var(--volt); color: #fff }
+  .cabeca .menu a { min-height: 54px; padding: 0 var(--i); font-size: 19px; border-top: 1px solid #35454e }
+  .cabeca .menu a:hover { color: var(--volt) }
+  .cabeca>.botao { order: 3; margin-left: -16px; background: var(--rosa); color: var(--volt) }
+  .etiqueta { --le: 136px }
+  .testa .nome { max-width: 52vw }
+  .venda { grid-column: 1/-1; grid-row: auto }
+  .lotou { grid-column: 1/8 }
+  .link { grid-column: 8/13; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; padding: 0 }
+  .link>div { padding: var(--i) }
+  .link .qr { gap: 10px }
+  .qr img { width: 136px }
+  .qr br { display: none }
+  .agenda { padding-inline: 18px }
+  .anuncio { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) }
+  .anuncio .testa { display: grid; grid-column: 1/-1; margin: 0 0 24px; padding-left: var(--i) }
+  .anuncio .testa .nome { margin: var(--i) 0 0 }
+  .volta { display: block; padding: 0 var(--i) var(--i) }
+  .gigante { margin: 0 }
+  .conta { padding: 22px 0 0 }
+  .anuncio .bloco { grid-column: auto; display: grid; align-content: center; padding: 28px }
+  .anuncio .bloco img { border: 0; border-image: none }
+  .leque span { left: 10%; width: 80% }
+  .instagram, .bling { grid-column: 1/-1 }
+  .instagram .lide { font-size: 26px }
+  .bling .fundoReto { padding: 24px var(--i) 20px }
+  .planoP .sacola { width: 21.5vw }
+  .planoM .sacola { width: 26vw }
+  .planoG .sacola { width: 31vw }
+  .chao .botao { padding-inline: 10px; white-space: nowrap }
+  .balcao { grid-template-columns: minmax(0, 1fr) }
+  .balcao .nome { width: 46% }
+}
+
+/* Capa em pé: letras, frase e celular um embaixo do outro */
+@media (max-width: 700px), (max-width: 1000px) and (orientation: portrait) {
+  .capa { display: block; height: auto }
+  .capaTipo h1, .arte { height: auto }
+  .arte { gap: 2.58cqi }
+  .arte .linha { font-size: calc(var(--km)*1cqi); font-stretch: var(--sm); margin-left: calc(var(--em)*-1em); margin-right: calc(var(--dm)*-1em) }
+  .capaFrase { flex-wrap: wrap }
+  .capaFrase p { flex: 1 1 100%; font-size: 22px }
+  .capaFoto { height: 600px }
+  .fone { left: 8cqw; top: 40px; width: 46cqw; padding: 12px; border-radius: 52px }
+  .fone img { border-radius: 41px }
+  .estouro { width: 34cqw; right: 7cqw; top: 64px; font-size: 3cqw }
+  .faixa { background: var(--lima) }
+}
+
+/* Celular */
+@media (max-width: 700px) {
+  .pg { --i: 18px; --vao: 9px; --cabeca: 0px }
+  .linha { font-size: calc(var(--km, var(--k))*1cqi); font-stretch: var(--sm, var(--s)); margin-left: calc(var(--em, var(--e))*-1em) }
+  .soCel { display: block }
+  .soPc { display: none }
+
+  .cabeca { position: relative; height: 56px; gap: 12px }
+  .logo img { height: 22px }
+  .edicao { margin: 0 0 0 auto; font-size: 13px }
+  .menu { margin: 0 }
+  .menu summary { padding: 0 18px }
+  .cabeca>.botao { display: none }
+
+  .capaFrase { display: block; padding: 14px 18px }
+  .capaFrase p { font-size: 17px; line-height: 1.34; text-wrap: pretty }
+  .capaFrase div { margin-top: 12px; gap: 8px }
+  .capaFrase .botao { flex: 1 1 auto; min-height: 52px; padding: 6px 12px; font-size: 16px; white-space: nowrap }
+  .capaFoto { height: 430px }
+  .fone { left: 10px; top: 10px; width: calc(100vw - 132px); padding: 7px; border-radius: 32px }
+  .fone img { border-radius: 26px }
+  .estouro { width: 122px; right: -3px; top: 26px; font-size: 13px }
+
+  .faixa { display: block }
+  .faixa picture, .faixa>img { display: none }
+  .faixa div { display: block; padding: 20px 18px 22px }
+  .faixa .lide+p { margin-top: 8px; max-width: none; font-size: 16px }
+
+  .etiqueta { --le: 132px; font-size: 14px }
+  .encarte { display: block }
+  .celula { padding: 26px 18px }
+  .celula>.nome+p, .link .nome+p, .testa+p { margin-top: 16px }
+  .testa { gap: 0 16px; margin: -26px -18px 0 0 }
+  .testa .nome { margin-top: 24px }
+  .testa .nome, .caminho .testa .nome, .instagram .testa .nome { max-width: none }
+  .lide, .instagram .lide { font-size: 20px }
+  .fala { gap: 0 14px; margin: 18px -18px 0 0 }
+  .fundoReto { margin: 0 -18px -26px }
+  .venda picture { padding-top: 24px }
+  .lotou .testa+p, .bling .testa+p { margin-bottom: 22px }
+  .lotou .fundoReto { padding: 16px 3px 12px }
+  .link { grid-template-columns: minmax(0, 1fr) 164px; grid-template-rows: auto; gap: 0 16px; padding: 0 0 0 18px }
+  .link>div { padding: 26px 0 }
+  .link .nome+p { margin-bottom: 20px }
+  .link .etiqueta { margin-bottom: -26px }
+  .qr img { width: 132px }
+  .qr br { display: inline }
+  .qr p { font-size: 13px }
+  .arara { display: block; padding: 0 }
+  .arara img { position: static; height: 230px; object-position: 50% 40% }
+  .agenda { padding: 22px 18px 10px }
+  .anuncio { display: block; padding: 0 }
+  .anuncio .testa { margin: 0; padding-left: 18px }
+  .anuncio .testa .nome { margin-top: 24px }
+  .volta { padding: 20px 18px }
+  .conta { padding-top: 18px }
+  .anuncio .bloco { display: block; padding: 14px 18px 12px }
+  .leque { min-height: 222px; margin: 18px -18px -26px }
+  .leque span { left: 18%; width: 64%; top: 12px; outline-width: 4px }
+  .caminho { padding-bottom: 18px }
+  .caminho picture { margin-top: 18px }
+  .par { display: block; margin: 18px -18px -26px }
+  .par>div:first-child { padding: 0 18px 20px }
+  .par .bloco { padding: 14px 18px 6px }
+  .bling .fundoReto { display: block; padding: 18px 18px 16px }
+
+  .origem { display: block; height: auto }
+  .origem .fotoDaFila { height: 176px; object-position: 70% 31% }
+  .origem .clientes { display: none }
+  .origem .nome { width: 76% }
+
+  .topoDosTamanhos { padding: 34px 18px 0 }
+  .planos { grid-template-columns: 86fr 112fr 140fr; grid-template-rows: none; gap: 0 8px; padding: 20px 18px 0 }
+  .plano { display: contents }
+  .plano .sacola { grid-row: 1; width: 100%; margin-top: 0 }
+  .chao { grid-column: 1/-1; margin: 0 -18px; padding: 26px 18px 8px }
+  .planoG .chao { padding-bottom: 34px }
+  .chao h3 { display: flex; align-items: center; gap: 12px; font-size: 20px }
+  .chao h3 i { --l: 42px; flex: none; display: grid; place-items: center; width: var(--l); height: var(--l); padding-top: .13em; background: var(--cor); color: var(--volt); font: 900 calc(var(--l)*.575)/1 var(--font-anybody); font-stretch: 100% }
+  .planoG .chao h3 i { color: #fff }
+  .chao h3 span { display: inline; flex: none; margin-left: auto; font-size: clamp(16px, 4.36vw, 18px); white-space: nowrap }
+
+  .vale { padding: 40px 18px }
+  .cupom { grid-template-columns: minmax(0, 1fr) }
+  .cupom>div { padding: 28px 20px 22px }
+  .cupom>div:last-child { align-items: stretch; padding: 22px 20px 26px; border-left: 0; border-top: 3px dashed var(--volt) }
+  .cupom .nome, .balcao .nome { width: 74% }
+
+  .balcao { display: block; padding: 40px 18px }
+  .lista { columns: 1; margin-top: 26px }
+
+  .contra { padding: 34px 18px }
+  .fim { display: block; margin-top: 26px }
+  .conte { grid-template-columns: 72px minmax(0, 1fr) 72px; gap: 0 16px }
+  .manda { margin-top: 40px }
+  .recado { padding: 18px 18px 20px }
+  .recado::before { right: auto; left: 50%; top: auto; bottom: 100%; width: 40px; height: 22px; transform: translateX(-50%); clip-path: polygon(50% 0, 100% 101%, 0 101%) }
+
+  .regra { padding: 34px 18px 100px }
+  .colunas { columns: 1 }
+  .pe { display: grid; grid-template-columns: auto auto 1fr }
+  .pe img { grid-column: 1/-1; margin: 0 0 6px }
+
+  .barra { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; align-items: stretch; justify-content: space-between; height: calc(66px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: var(--volt); color: #fff; border-top: 2px solid #fff; transition: transform .2s }
+  .barra.fora { transform: translateY(110%) }
+  .barra p { display: flex; flex-direction: column; justify-content: center; padding-left: 18px; font-size: 14px; line-height: 1.2 }
+  .barra b { font-size: 18px }
+  .barra .botao { min-height: 48px; margin: 8px; padding: 0 16px; font-size: 16px }
+}
+
+/* Celular estreito */
+@media (max-width: 385px) {
+  .edicao span { display: none }
+  .chao h3 { gap: 8px; font-size: 18px }
+  .chao h3 i { --l: 36px }
+  .contra .botao { padding-inline: 10px; font-size: 16px }
+}

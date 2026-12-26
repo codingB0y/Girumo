@@ -1,18 +1,13 @@
 import type { Metadata } from "next";
-import { ENDERECO } from "@/components/home/conteudo";
-import { PaginaPrincipal } from "@/components/home/pagina-principal";
+import { PaginaEncarte } from "@/components/encarte/pagina-encarte";
+import { ENDERECO, TAMANHOS } from "@/components/home/conteudo";
 import { BRAND } from "@/lib/brand";
 
-const TITULO = "Girumo: posta nos seus grupos de WhatsApp e mostra quanto cada um vendeu";
-const DESCRICAO =
-  "Encheu o grupo. Vendeu quanto? Você escreve a novidade uma vez, a Girumo posta nos seus grupos de WhatsApp e mostra quanto cada um vendeu. A partir de R$ 197 por mês.";
-/** O que aparece quando mandam o link no WhatsApp: a pergunta e a lista do topo da página. */
-const IMAGEM_DO_LINK = "/principal/compartilhar.png";
-const ALT_DA_IMAGEM =
-  "Encheu o grupo. Vendeu quanto? Tela da Girumo com quanto cada grupo vendeu: VIP Atacado 12, R$ 12.456. Números de exemplo.";
-
-/** A folha da montagem mostra uma semana que ainda vem: a página é refeita uma vez por dia. */
-export const revalidate = 86400;
+const TITULO = "Girumo: 1 post, 50 grupos de WhatsApp, 0 copia e cola";
+const DESCRICAO = `A Girumo posta pelo seu número nos seus grupos de WhatsApp, abre outro quando um lota e mostra quanto cada um vendeu. A partir de R$ ${TAMANHOS[0].preco} por mês.`;
+/** O que aparece quando mandam o link no WhatsApp: a manchete da capa. */
+const IMAGEM_DO_LINK = "/encarte/compartilhar.png";
+const ALT_DA_IMAGEM = `1 post, 50 grupos, 0 copia e cola. Painel da Girumo no celular, postando em 12 grupos. A partir de R$ ${TAMANHOS[0].preco} por mês.`;
 
 /* Fora do índice, como as páginas de anúncio: disputaria busca com a home. */
 export const metadata: Metadata = {
@@ -33,5 +28,5 @@ export const metadata: Metadata = {
 };
 
 export default function Lp2Page() {
-  return <PaginaPrincipal />;
+  return <PaginaEncarte />;
 }
