@@ -180,7 +180,8 @@ function createStore(): WebhookStore {
 
         const cartao = await lerCartao(subscription);
         const { subject, html } = trialEndingEmail({
-          planName: plano.name ?? "seu plano",
+          planCode: plano.code,
+          planName: plano.name,
           amountCents,
           chargeAt: new Date(subscription.trial_end * 1000).toISOString(),
           cardLast4: cartao.last4,
