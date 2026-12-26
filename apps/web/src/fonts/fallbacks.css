@@ -5,7 +5,7 @@
  * Não é só o intervalo do swap: todo caractere que a fonte não tem (→, ✓, ★...)
  * é desenhado PARA SEMPRE por este fallback. O next/font/local calcula as métricas
  * do próprio arquivo e chega em números diferentes (Martian Mono: size-adjust
- * 153.41% contra 157.02%), o que alargava a seta do letreiro da /lp3 e empurrava
+ * 153.41% contra 157.02%), o que alargava a seta de um letreiro e empurrava
  * a linha inteira. Por isso cada localFont() usa adjustFontFallback: false e
  * aponta para a face daqui.
  */

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
-import { APEX_HOST, APP_HOST, APP_ONLY_PATHS, PUBLIC_SITE_HOST, appDomainRedirects, bioDomainRedirects, chatDomainRedirects, rastreioDomainRedirects, siteDomainRedirects } from "./domain-redirects";
+import { APEX_HOST, APP_HOST, APP_ONLY_PATHS, PUBLIC_SITE_HOST, appDomainRedirects, bioDomainRedirects, chatDomainRedirects, rastreioDomainRedirects, retiredHomeRedirects, siteDomainRedirects } from "./domain-redirects";
+import { isFirstPartyHost } from "./custom-domains/host";
 
 test("manda para o app só quem chega pelo host público", () => {
   const redirects = appDomainRedirects();
@@ -113,4 +114,26 @@ test("o chat do site sai de app. e do apex para o www com 308; /chat puro fica o
   // O bio e o rastreio continuam com `:path*` (a raiz deles é página).
   assert.equal(bioDomainRedirects()[0].source, "/bio/:path*");
   assert.equal(rastreioDomainRedirects()[0].source, "/rastreio/:path*");
+});
+
+test("as duas homes aposentadas vão para / só em host do Girumo", () => {
+  const regras = retiredHomeRedirects();
+  assert.deepEqual(regras.map((r) => r.source), ["/lp3", "/lp4"]);
+  for (const r of regras) {
+    assert.equal(r.destination, "/");
+    // O redirect do Next repassa a query quando o destino não traz a própria: o utm_* do anúncio antigo chega na home.
+    assert.equal(r.permanent, true);
+    assert.equal(r.has.length, 1);
+    assert.equal(r.has[0].type, "host");
+    const hostCasa = new RegExp(`^${r.has[0].value}$`);
+    for (const h of [PUBLIC_SITE_HOST, APP_HOST, APEX_HOST, "localhost"]) assert.equal(hostCasa.test(h), true, h);
+    // No domínio de loja, /lp3 pode ser link de campanha ou página do site: não se mexe.
+    for (const h of ["links.loja-exemplo.com.br", "loja-exemplo.com.br", "www.loja-exemplo.com.br"]) {
+      assert.equal(hostCasa.test(h), false, h);
+      assert.equal(isFirstPartyHost(h), false, h);
+    }
+    const casa = getPathMatch(r.source, { strict: true });
+    assert.notEqual(casa(r.source), false);
+    for (const p of ["/lp", "/lp2", "/lp30", `${r.source}/grupos-goiania.webp`]) assert.equal(casa(p), false, p);
+  }
 });
