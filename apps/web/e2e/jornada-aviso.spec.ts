@@ -33,9 +33,11 @@ const NEGADO = { ad_storage: "denied", analytics_storage: "denied", ad_user_data
 const CONCEDIDO = { ad_storage: "granted", analytics_storage: "granted", ad_user_data: "granted", ad_personalization: "granted" };
 const RASTREADOR = /connect\.facebook\.net|facebook\.com|googletagmanager\.com|google-analytics\.com|doubleclick\.net/;
 
-type Loja = { nome: string; chave: string; aviso: boolean };
+type Loja = { nome: string; chave: string; aviso: boolean; nova?: true };
 const COM: Loja = { nome: "e2e-aviso-com", chave: "gs_e2eavisocom00000", aviso: true };
 const SEM: Loja = { nome: "e2e-aviso-sem", chave: "gs_e2eavisosem00000", aviso: false };
+/** Loja que acabou de entrar: sem linha em `journey_sites`, quem a cria é a primeira visita. */
+const NOVA: Loja = { nome: "e2e-aviso-nova", chave: "", aviso: true, nova: true };
 const caminhos = (l: Loja) => ({ bio: `/bio/${l.nome}`, lp: `/p/${l.nome}`, site: `/s/${l.nome}/vip`, link: `/r/${l.nome}` });
 
 test.describe.configure({ mode: "serial" });
@@ -66,15 +68,18 @@ async function semear(l: Loja): Promise<void> {
   }
   lojas.push(loja);
   ok(await banco.from("tenant_settings").upsert({ tenant_id: loja, site_enabled: true, journey_enabled: true }, { onConflict: "tenant_id" }).select("tenant_id"));
-  ok(
-    await banco
-      .from("journey_sites")
-      .upsert({ tenant_id: loja, site_key: l.chave, consent: avisoNoBanco(l.aviso ? "aviso" : "sem_aviso") }, { onConflict: "tenant_id" })
-      .select("tenant_id"),
-  );
+  if (l.nova) ok(await banco.from("journey_sites").delete().eq("tenant_id", loja).select("tenant_id"));
+  else {
+    ok(
+      await banco
+        .from("journey_sites")
+        .upsert({ tenant_id: loja, site_key: l.chave, consent: avisoNoBanco(l.aviso ? "aviso" : "sem_aviso") }, { onConflict: "tenant_id" })
+        .select("tenant_id"),
+    );
+  }
 
   // `/r/`: campanha com um grupo aberto, para o clique não cair no aviso de "grupo cheio".
-  const jid = `12036300000000${l.aviso ? "7101" : "7102"}@g.us`;
+  const jid = `12036300000000${l.nova ? "7103" : l.aviso ? "7101" : "7102"}@g.us`;
   ok(
     await banco
       .from("groups")
@@ -235,8 +240,8 @@ async function abrirLink(n: Navegador, l: Loja): Promise<string> {
   return html;
 }
 
-async function linkSemRastreador(n: Navegador): Promise<void> {
-  const html = await abrirLink(n, COM);
+async function linkSemRastreador(n: Navegador, l: Loja = COM): Promise<void> {
+  const html = await abrirLink(n, l);
   expect(html).not.toMatch(/fbevents|fbq\(|gtag|googletagmanager|a\.js|p\.js|t\.js/);
   expect(n.pedidos.filter((u) => RASTREADOR.test(u))).toEqual([]);
   expect(n.pedidos.filter((u) => /\/j\/\w+\.js/.test(u))).toEqual([]);
@@ -257,6 +262,7 @@ test.beforeAll(async () => {
   banco = createClient(URL_SUPABASE, CHAVE_SERVICE_ROLE, { auth: { autoRefreshToken: false, persistSession: false } });
   await semear(COM);
   await semear(SEM);
+  await semear(NOVA);
 });
 
 test.afterAll(async () => {
@@ -338,4 +344,45 @@ test("loja sem aviso: nada de a.js nem p.js, nenhuma chamada de permissão, e o 
   }
   await linkComRastreador(n, SEM);
   await n.contexto.close();
+});
+
+for (const largura of [320, 390, 1440]) {
+  test(`loja nova nasce com o aviso ligado e não cobre o botão da página, em ${largura} px`, async ({ browser }) => {
+    const n = await novoNavegador(browser);
+    await n.page.setViewportSize({ width: largura, height: 700 });
+    const c = caminhos(NOVA);
+    for (const caminho of [c.site, c.lp, c.bio]) {
+      await abrir(n, caminho);
+      await expect(banner(n.page), caminho).toBeVisible();
+      await conferirNegado(n.page, caminho);
+      // Sem política cadastrada, o aviso aparece sem o link.
+      await expect(banner(n.page).getByRole("link"), caminho).toHaveCount(0);
+      const sobra = await n.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(sobra, caminho).toBeLessThanOrEqual(0);
+    }
+    for (const caminho of [c.site, c.lp]) {
+      await abrir(n, caminho);
+      const botao = n.page.locator("main button[type=submit], form button[type=submit]").first();
+      await botao.scrollIntoViewIfNeeded();
+      await botao.click({ trial: true });
+    }
+    await n.contexto.close();
+  });
+}
+
+test("loja nova: 'só medir' não manda nada aos anúncios, e 'Pode' manda", async ({ browser }) => {
+  const c = caminhos(NOVA);
+  const recusa = await novoNavegador(browser);
+  await abrir(recusa, c.lp);
+  await recusa.page.getByRole("button", { name: "Só medir a visita" }).click();
+  await conferirNegado(recusa.page, c.lp);
+  await linkSemRastreador(recusa, NOVA);
+  await recusa.contexto.close();
+
+  const aceita = await novoNavegador(browser);
+  await abrir(aceita, c.lp);
+  await aceita.page.getByRole("button", { name: "Pode", exact: true }).click();
+  await expect.poll(async () => ultimaPermissao(await filaDoPixel(aceita.page))).toEqual(["consent", "grant"]);
+  await linkComRastreador(aceita, NOVA);
+  await aceita.contexto.close();
 });

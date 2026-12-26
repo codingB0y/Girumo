@@ -185,6 +185,8 @@ export type AjustesDaJornada = {
     /** O que o visitante lê: o salvo ou o padrão. */
     texto: string;
     link: string | null;
+    /** A página de privacidade que a loja publicou, para pôr no aviso com um toque. Só com o aviso ligado e sem link. */
+    paginaDaPolitica: string | null;
     vendaSemVisita: boolean;
     listaDeclaradaEm: string | null;
     termosDoGoogleEm: string | null;

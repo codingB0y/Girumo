@@ -15,6 +15,7 @@ const EFEITO =
 const VENDA = "Usar também a venda de quem nunca abriu o site";
 const LISTA = "Declaro que posso usar a minha lista de clientes em anúncios.";
 const POLITICA = "Tenho uma política de privacidade publicada no link acima.";
+const SEM_LINK = "Falta o link da sua política de privacidade. Cole aqui para ele aparecer no aviso.";
 const OPCAO = "flex min-h-11 items-center gap-2 text-13 text-volt-950";
 
 /** Como `lib/jornada/medidor/a.ts` desenha no site. Os dois "botões" são o mesmo, e nenhum é clicável. */
@@ -88,6 +89,19 @@ export function AvisoDeCookies({ ajustes, aoSalvar }: { ajustes: AjustesDaJornad
           {texto.length}/{TEXTO_MAX}. Mudar o texto pergunta de novo a quem já respondeu.
         </span>
       </label>
+      {aviso.ligado && !aviso.link && (
+        <div className="space-y-2">
+          <p role="status" className="pn-aviso rounded-lg text-13 font-semibold">{SEM_LINK}</p>
+          {aviso.paginaDaPolitica && (
+            <>
+              <p className="break-all text-13 text-volt-950">A loja publicou {aviso.paginaDaPolitica}</p>
+              <button type="button" disabled={salvando} onClick={() => mudar({ link: aviso.paginaDaPolitica ?? "" })} className={BOTAO}>
+                Usar este endereço
+              </button>
+            </>
+          )}
+        </div>
+      )}
       <label className="block">
         <span className="block text-15 font-semibold text-volt-950">Link da política de privacidade</span>
         <input type="url" inputMode="url" placeholder="https://" value={link} onChange={(e) => setLink(e.target.value)} className={cn(CAMPO, "mt-1")} />

@@ -144,15 +144,24 @@ async function lerLinha(coluna: "tenant_id" | "site_key", valor: string): Promis
   return data ? paraSite(data as unknown as Linha) : null;
 }
 
-/** O endereço da política nos Dados da loja. Falha de leitura não impede a linha de nascer: nasce sem link. */
+/** Como montar o endereço de uma página pronta da loja ("/privacidade"), e a marca dela. `null` = loja sem site. */
+export async function paginasDaLoja(tenantId: string) {
+  const ajustes = await ajustesDoSite(tenantId);
+  if (!ajustes) return null;
+  const [links, site] = await Promise.all([getCustomDomain(tenantId, "links"), getCustomDomain(tenantId, "site")]);
+  const ativo = (d: typeof links) => (d?.status === "active" ? d.hostname : null);
+  const dominios = { links: ativo(links), site: ativo(site) };
+  return {
+    marca: ajustes.marca,
+    endereco: (caminho: string) => enderecoPublico({ site: getPublicSiteUrl(), loja: ajustes.endereco, dominios, caminho }),
+  };
+}
+
+/** A política dos Dados da loja. Falha de leitura não impede a linha de nascer: nasce sem link. */
 async function linkDaPoliticaDaLoja(tenantId: string): Promise<string | null> {
   try {
-    const ajustes = await ajustesDoSite(tenantId);
-    if (!ajustes) return null;
-    const [links, site] = await Promise.all([getCustomDomain(tenantId, "links"), getCustomDomain(tenantId, "site")]);
-    const ativo = (d: typeof links) => (d?.status === "active" ? d.hostname : null);
-    const dominios = { links: ativo(links), site: ativo(site) };
-    return politicaDaMarca(ajustes.marca, (caminho) => enderecoPublico({ site: getPublicSiteUrl(), loja: ajustes.endereco, dominios, caminho }));
+    const loja = await paginasDaLoja(tenantId);
+    return loja ? politicaDaMarca(loja.marca, loja.endereco) : null;
   } catch {
     return null;
   }
