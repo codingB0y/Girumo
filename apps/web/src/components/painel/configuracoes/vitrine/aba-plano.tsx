@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { diaMesBR } from "@/lib/date-br";
 import { formatarPreco, planoComAGente, planoNaFrase, planosParaOferecer, type PlanoCatalogo } from "@/lib/billing/plan-display";
 import type { SubscriptionState } from "@/lib/billing/subscription-access";
-import { estaNoFechado } from "./plano-estado";
+import { estaNoFechado, trocaNoPainel } from "./plano-estado";
 
 export type PlanoNaTela = PlanoCatalogo & { id: string };
 
@@ -40,6 +40,8 @@ export type PropsDoPlano = {
   abrindoPortal: boolean;
   erro: string | null;
   onAssinar: (codigo: string) => void;
+  /** Abre a prévia da troca (`troca-de-plano.tsx`). */
+  onTrocar: (codigo: string) => void;
   onPortal: () => void;
 };
 
@@ -93,6 +95,7 @@ export function AbaPlano({
   abrindoPortal,
   erro,
   onAssinar,
+  onTrocar,
   onPortal,
 }: PropsDoPlano) {
   const renova = diaMesBR(renovaEm);
@@ -100,6 +103,8 @@ export function AbaPlano({
   const outros = planosParaOferecer(planos).filter((p) => p.code !== codigo);
   // Quem está no fechado com a gente também desce com a gente: o checkout recusaria a troca.
   const noFechado = estaNoFechado(codigo, vigente, estado);
+  // Com assinatura viva o checkout recusaria: seriam duas cobrando.
+  const troca = trocaNoPainel(codigo, estado);
   // Só com a lista na mão: o G sozinho pareceria o único plano que existe.
   const mostraFechado = !noFechado && cargaDosPlanos === "ok";
 
@@ -187,12 +192,12 @@ export function AbaPlano({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => onAssinar(p.code)}
+                    onClick={() => (troca ? onTrocar(p.code) : onAssinar(p.code))}
                     disabled={assinando === p.code}
                     className="inline-flex h-10 items-center gap-2 text-13 text-cobalt-500 disabled:opacity-50"
                   >
                     {assinando === p.code && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                    Ver o que libera
+                    {troca ? "Ver o que muda" : "Ver o que libera"}
                   </button>
                 )}
               </li>

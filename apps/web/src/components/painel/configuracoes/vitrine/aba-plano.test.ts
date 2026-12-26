@@ -25,6 +25,7 @@ function html(over: Partial<PropsDoPlano> = {}): string {
     abrindoPortal: false,
     erro: null,
     onAssinar: noop,
+    onTrocar: noop,
     onPortal: noop,
     ...over,
   };
@@ -85,7 +86,7 @@ test("boleto emitido diz que o acesso está liberado e nunca Renova em", () => {
 });
 
 test("erro do checkout chega à tela (409 de quem está no teste)", () => {
-  const msg = "Você está no teste grátis. Para trocar de plano, use Gerenciar cobrança em Configurações › Plano.";
+  const msg = "Você está no teste grátis. Para trocar de plano, vá em Configurações › Plano.";
   const h = html({ estado: "trial", erro: msg });
   assert.match(h, /role="alert"/);
   assert.ok(h.includes(msg));
@@ -108,15 +109,17 @@ const PLANOS = [
   { id: "3", code: "PERFORMANCE_MAX", name: "Operação", price_cents: 49700, stripe_price_id: "price_g", sort_order: 3 },
 ];
 const botoes = (h: string) => h.match(/Ver o que libera/g)?.length ?? 0;
+const trocas = (h: string) => h.match(/Ver o que muda/g)?.length ?? 0;
 const conversas = (h: string) => h.match(/>Falar com o Igor</g)?.length ?? 0;
 
-test("quem está no M assina o P sozinha e fala com o Igor para o G, no nome e no preço do banco", () => {
+test("quem está no M troca para o P sozinha e fala com o Igor para o G, no nome e no preço do banco", () => {
   const h = html({ planos: PLANOS });
   assert.match(h, /P · Grupos/);
   assert.match(h, />Operação</);
   assert.match(h, /R\$\s?497 por mês\. A gente monta em uma semana\./);
   assert.doesNotMatch(h, /697|Essencial/);
-  assert.equal(botoes(h), 1);
+  assert.equal(trocas(h), 1);
+  assert.equal(botoes(h), 0);
   assert.equal(conversas(h), 1);
   assert.match(h, /href="https:\/\/wa\.me\/[^"]*text=Ol%C3%A1/);
 });
@@ -162,4 +165,14 @@ test("sem plano que ela possa assinar, o G continua lá", () => {
   const h = html({ planos: [] });
   assert.equal(conversas(h), 1);
   assert.doesNotMatch(h, /Nenhum outro plano/);
+});
+
+test("com assinatura viva o botão é o da troca; sem ela, o de assinar", () => {
+  for (const estado of ["active", "trial", "trial_canceled", "canceling", "pending_payment", "pending_expired", "payment_failed"] as const) {
+    assert.deepEqual([trocas(html({ planos: PLANOS, estado })), botoes(html({ planos: PLANOS, estado }))], [1, 0], estado);
+  }
+  for (const estado of ["canceled", "trial_card_reused", "none"] as const) {
+    assert.deepEqual([trocas(html({ planos: PLANOS, estado, vigente: false })), botoes(html({ planos: PLANOS, estado, vigente: false }))], [0, 1], estado);
+  }
+  assert.deepEqual([trocas(html({ planos: PLANOS, codigo: "FREE" })), botoes(html({ planos: PLANOS, codigo: "FREE" }))], [0, 2]);
 });

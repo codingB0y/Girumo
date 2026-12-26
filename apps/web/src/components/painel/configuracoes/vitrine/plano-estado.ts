@@ -1,3 +1,4 @@
+import { planByCode } from "@/lib/billing/plan-catalog";
 import { fechadoComAGente } from "@/lib/billing/plan-display";
 import {
   subscriptionAccess,
@@ -53,4 +54,12 @@ export function estadoDoPlano(sub: LinhaDaAssinatura | null, agora: Date): Estad
  */
 export function estaNoFechado(codigo: string | null, vigente: boolean, estado: SubscriptionState | null): boolean {
   return fechadoComAGente(codigo) && (vigente || estado === "payment_failed" || estado === "pending_expired");
+}
+
+/** Estados em que não sobra assinatura para trocar: aí ela assina de novo, pelo checkout. */
+const SEM_ASSINATURA: ReadonlySet<SubscriptionState> = new Set(["none", "canceled", "trial_card_reused"]);
+
+/** A loja está no P ou no M e tem o que trocar? Quem confere de verdade é `GET /api/billing/trocar`, que lê o Stripe. */
+export function trocaNoPainel(codigo: string | null, estado: SubscriptionState | null): boolean {
+  return planByCode(codigo)?.sale === "trial" && estado !== null && !SEM_ASSINATURA.has(estado);
 }

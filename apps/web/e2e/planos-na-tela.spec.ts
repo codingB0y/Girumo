@@ -90,14 +90,14 @@ for (const [banco, planos] of Object.entries(BANCOS)) {
       await responder(page, planos, {}, planos[1]);
       await page.goto("/painel/configuracoes?secao=plano");
       const aba = page.getByTestId("configuracoes-plano");
-      await expect(aba.getByRole("button", { name: "Ver o que libera" })).toHaveCount(1, { timeout: 30_000 });
+      await expect(aba.getByRole("button", { name: "Ver o que muda" })).toHaveCount(1, { timeout: 30_000 });
       await expect(aba.getByRole("link", { name: /^Falar com o Igor/ })).toHaveCount(1);
 
       await page.unrouteAll();
       await responder(page, planos, {}, planos[2]);
       await page.goto("/painel/configuracoes?secao=plano");
       await expect(aba.getByRole("link", { name: /^Falar com o Igor/ })).toHaveCount(2, { timeout: 30_000 });
-      await expect(aba.getByRole("button", { name: "Ver o que libera" })).toHaveCount(0);
+      await expect(aba.getByRole("button", { name: /^Ver o que/ })).toHaveCount(0);
       await expect(aba).not.toContainText(/[46]97/);
       expect(await semRolarDeLado(page)).toBe(true);
     });

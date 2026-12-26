@@ -48,11 +48,10 @@ export async function POST(req: Request) {
       semTeste: body.semTeste,
       readFacts: () => readTrialFacts(supabase, ctx.tenantId),
     });
-    // A frase diz ONDE está o botão: ela também aparece no paywall, que não tem
-    // "Gerenciar cobrança" — só Configurações › Plano tem.
+    // A frase diz ONDE se troca: ela também aparece no paywall, que só assina.
     if (decisao === "em_teste") {
       return Response.json(
-        { error: "Você está no teste grátis. Para trocar de plano, use Gerenciar cobrança em Configurações › Plano." },
+        { error: "Você está no teste grátis. Para trocar de plano, vá em Configurações › Plano." },
         { status: 409 },
       );
     }
@@ -69,13 +68,13 @@ export async function POST(req: Request) {
     });
 
     // Independe da flag: com plano vivo, outro Checkout vira uma 2ª assinatura e
-    // as duas cobram. Troca de plano e pagamento atrasado são no portal.
+    // as duas cobram. Troca de plano é em `billing/trocar`; pagamento atrasado, no portal.
     const existentes = await stripe.subscriptions.list({ customer: customerId, status: "all", limit: 20 });
     if (temPlanoVivo(existentes.data)) {
       return Response.json(
         {
           error:
-            "Você já tem uma assinatura. Para trocar de plano ou regularizar o pagamento, use Gerenciar cobrança em Configurações › Plano.",
+            "Você já tem uma assinatura. Para trocar de plano, vá em Configurações › Plano. Para acertar um pagamento, use Gerenciar cobrança, no mesmo lugar.",
         },
         { status: 409 },
       );
