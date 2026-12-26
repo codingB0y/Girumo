@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { romaneioDoPlano, type AssinaturaResumo } from "@/lib/painel/casca";
 import { numero } from "@/lib/painel/grupos";
-import { NAV_ALL, NAV_BARRA_DESKTOP, isNavItemActive } from "@/lib/painel-nav";
+import { NAV_ALL, NAV_BARRA_COM_RECUPERAR, isNavItemActive } from "@/lib/painel-nav";
 import { cn } from "@/lib/utils";
 import { useCasca } from "./casca-context";
 import { ListaDosModulos } from "./lista-dos-modulos";
@@ -35,7 +35,8 @@ function useAssinatura(aberto: boolean): AssinaturaResumo | undefined {
 
 /** Módulos que só moram no Mais: nenhum item da barra acende neles, então o botão acende. */
 // Vendas está em NAV_ALL por causa da vendedora, mas o dono não a vê no Mais.
-const SO_NO_MAIS = NAV_ALL.filter((item) => !NAV_BARRA_DESKTOP.includes(item) && item.modulo !== "vendas");
+// O Recuperar só existe no menu com o add-on, e aí mora na barra (xl+): é ele que acende, não o Mais.
+const SO_NO_MAIS = NAV_ALL.filter((item) => !NAV_BARRA_COM_RECUPERAR.includes(item) && item.modulo !== "vendas");
 
 /**
  * "Mais" da barra de cima (spec G2, decisão 4): painel ancorado ao botão com
@@ -48,11 +49,8 @@ const SO_NO_MAIS = NAV_ALL.filter((item) => !NAV_BARRA_DESKTOP.includes(item) &&
  */
 export function MenuMais({ instagramAguardando = 0 }: { instagramAguardando?: number }) {
   const pathname = usePathname();
-  const { recuperar, liberacoes } = useCasca();
-  // Add-on ligado mora na barra (xl+) e é ele que acende; o Mais só acende pelos que moram só nele.
-  const noMais = SO_NO_MAIS.some(
-    (item) => !(item.comOferta && liberacoes?.[item.comOferta]) && isNavItemActive(pathname, item.href),
-  );
+  const { recuperar } = useCasca();
+  const noMais = SO_NO_MAIS.some((item) => isNavItemActive(pathname, item.href));
   const esperando = recuperar?.enabled ? recuperar.precisaDeVoce : 0;
   const [aberto, setAberto] = useState(false);
   const id = useId();

@@ -5,8 +5,8 @@ import { exigeCredenciais } from "./sessao-helpers";
 
 /**
  * O Recuperar na barra de cima e no Mais: a partir de 1280 px o item entra na barra com o contador;
- * abaixo disso (1024 a 1279) mora no Mais, que ganha um ponto. O status é simulado
- * (page.route): nada toca o banco.
+ * abaixo disso (1024 a 1279) mora no Mais, que ganha um ponto. Sem o add-on, não aparece.
+ * O status é simulado (page.route): nada toca o banco.
  */
 test.beforeEach(() => exigeCredenciais());
 
@@ -64,15 +64,18 @@ test("1280 px: o item entra na barra com o contador e o Mais perde o ponto; na p
   await expect(barra.getByRole("button", { name: /precisam de você no Recuperar/ })).toHaveCount(0);
 });
 
-test("desligado: fora da barra, no Mais, e abre a oferta", async ({ page }) => {
+test("desligado: fora da barra e fora do Mais", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await moca(page, { status: { enabled: false, precisaDeVoce: 0 } });
+  // Sem esperar a resposta, o item ainda escondido passaria por engano.
+  const status = page.waitForResponse("**/api/recuperar/status");
   await page.goto("/painel/grupos", { waitUntil: "load" });
+  await status;
   await fechaBannerDev(page);
   const barra = page.getByTestId("painel-barra");
   await expect(barra.getByRole("link", { name: /^Recuperar/ })).toHaveCount(0);
   await barra.getByRole("button", { name: "Mais" }).click();
-  await page.getByTestId("painel-menu-mais").getByRole("link", { name: "Recuperar" }).click();
-  await expect(page).toHaveURL(/\/painel\/recuperar$/);
-  await expect(page.getByRole("heading", { level: 1, name: "O Recuperar ainda está sendo construído" })).toBeVisible();
+  const menu = page.getByTestId("painel-menu-mais");
+  await expect(menu.getByRole("link", { name: /^Configurações|^Funis/ }).first()).toBeVisible();
+  await expect(menu.getByRole("link", { name: /^Recuperar/ })).toHaveCount(0);
 });
