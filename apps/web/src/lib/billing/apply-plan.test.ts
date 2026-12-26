@@ -111,6 +111,18 @@ test("cancelar loja de antes: nem grava nem chama ninguém", async () => {
   }
 });
 
+test("loja de antes que desce do G com o Instagram ligado: nada desliga, e diz que ele ficou, uma vez só", async () => {
+  row = { ...NEW_STORE, instagram_enabled: true };
+  assert.deepEqual((await applyPlan(STORE, M, fakeDeps().deps)).leftOn, ["instagram"]);
+  assert.equal(row?.instagram_enabled, true);
+  assert.equal((await applyPlan(STORE, M, fakeDeps().deps)).leftOn, undefined);
+
+  row = { ...NEW_STORE, instagram_enabled: true };
+  assert.equal((await applyPlan(STORE, M, fakeDeps({ instagramAddonLive: async () => true }).deps)).leftOn, undefined, "o add-on paga");
+  row = { ...NEW_STORE, instagram_enabled: true };
+  assert.equal((await applyPlan(STORE, G, fakeDeps().deps)).leftOn, undefined, "o G inclui");
+});
+
 test("cancelar o M: desliga, solta as conexões, e não mexe em site_enabled", async () => {
   row = { ...NEW_STORE, journey_enabled: true, chat_enabled: true, plan_features: M_LIST };
   const { calls, deps } = fakeDeps();
@@ -192,7 +204,7 @@ test("a Zernio demora: a resposta não espera, e a tarefa fica para depois", asy
 });
 
 test("applyPlanById: acha o plano pelo id, e o que o catálogo não tem nunca vira cancelamento", async () => {
-  assert.deepEqual(await applyPlanById(STORE, "plan_m", fakeDeps().deps), { unknownCode: null });
+  assert.equal((await applyPlanById(STORE, "plan_m", fakeDeps().deps)).unknownCode, null);
   assert.deepEqual(row?.plan_features, M_LIST);
   assert.deepEqual(await applyPlanById(STORE, "plan_free", fakeDeps().deps), { unknownCode: "FREE" });
   assert.deepEqual(await applyPlanById(STORE, "sumiu", fakeDeps().deps), { unknownCode: "sem código" });

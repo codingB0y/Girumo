@@ -74,7 +74,7 @@ export interface WebhookStore {
   /**
    * Liga e desliga o que o plano dá (`apply-plan.ts`); `planId: null` = a loja ficou sem plano.
    * `unknownCode` = plano que o catálogo do código não tem: nada foi aplicado. `leftOn` = o que a loja de antes que
-   * cancelou ainda tem ligado.
+   * cancelou, ou desceu de plano, ainda tem ligado sem pagar.
    */
   applyPlan(input: { tenantId: string; planId: string | null } & ApplyPlanOptions): Promise<{ unknownCode: string | null; leftOn?: string[] } & StoreResult>;
   /** O plano da loja dá o Instagram, sem contar o add-on (`tenant-features.ts`)? */
@@ -286,7 +286,7 @@ async function applyPlan(tenantId: string, planId: string | null, store: Webhook
       tenant_id: tenantId,
       level: "warn",
       event: "billing.plano.loja_de_antes_cancelou",
-      message: "Loja de antes da regra dos planos cancelou: o que foi ligado à mão continua no ar. Desligue no admin.",
+      message: "Loja de antes da regra dos planos cancelou ou trocou de plano: o que foi ligado à mão continua no ar. Desligue no admin.",
       metadata: { ligado: applied.leftOn },
     });
   }
