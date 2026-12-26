@@ -18,10 +18,6 @@ import { findOrphanComponents, type SourceFile } from "./component-reachability"
 const ORFAOS_CONHECIDOS: Record<string, string> = {
   "src/components/audit-log-panel.tsx": "Versao antiga: /admin/logs usa admin/logs-client.",
   "src/components/copy-link-button.tsx": "Tem teste e nenhum importador — mesmo padrao do #114.",
-  "src/components/landing/v2/flow-canvas.tsx": "Sobra do redesign da landing v2.",
-  "src/components/landing/v2/group-wall.tsx": "Sobra do redesign da landing v2.",
-  "src/components/lp/method-accordion.tsx": "Sobra da /lp antiga.",
-  "src/components/lp2/video-facade.tsx": "Sobra da /lp2, sem importador.",
   "src/components/ui/badge.tsx": "Cadeia orfa: so audit-log-panel usa.",
   "src/components/ui/card.tsx": "Cadeia orfa: so audit-log-panel usa.",
   "src/components/ui/skeleton.tsx": "Sem nenhum importador.",

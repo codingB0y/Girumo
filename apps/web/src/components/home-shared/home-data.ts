@@ -1,9 +1,8 @@
 import { PLANS, type Plan } from "@/components/lp3/landing-data";
 
 /**
- * Dados das duas homes de 15/10/2026: a Vitrine (V4) em "/" e a Produto (V3) em
- * "/page2". Mockups aprovados no canvas "Girumo Home": V4P e V3P, 1440 e 390.
- * Fontes em girumo-design-refs/home-2026-10-15/v3-v4-paginas.
+ * Dados da home de 15/10/2026, a Vitrine (V4) em "/". Mockup aprovado no canvas
+ * "Girumo Home": V4P, 1440 e 390. Fontes em girumo-design-refs/home-2026-10-15/v3-v4-paginas.
  */
 
 export type NomePlano = "Essencial" | "Growth" | "Operação";
@@ -83,11 +82,8 @@ export const IMG = {
   disparosCelular: { src: "/home/painel-disparos-celular.webp", width: 780, height: 1554 },
   gruposCelular: { src: "/home/painel-grupos-celular.webp", width: 390, height: 777 },
   hojeCelular: { src: "/home/painel-hoje-celular.webp", width: 390, height: 777 },
-  numerosCelular: { src: "/home/painel-numeros-celular.webp", width: 390, height: 777 },
-  entradasCelular: { src: "/home/painel-entradas-celular.webp", width: 390, height: 777 },
   linkRecorte: { src: "/home/painel-link-recorte.webp", width: 780, height: 210 },
   agendarRecorte: { src: "/home/painel-agendar-recorte.webp", width: 780, height: 440 },
-  chavesRecorte: { src: "/home/painel-chaves-recorte.webp", width: 780, height: 380 },
   fotoDonaCafe: { src: "/home/foto-dona-cafe.webp", width: 1440, height: 800 },
   fotoMercado: { src: "/home/foto-mercado.webp", width: 440, height: 800 },
   fotoChaves: { src: "/home/foto-chaves.webp", width: 440, height: 802 },
