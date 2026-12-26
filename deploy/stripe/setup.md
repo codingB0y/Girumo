@@ -84,9 +84,10 @@ ponta a ponta.
 
 Limites conhecidos:
 
-- Trocar de plano pelo portal: o webhook acha o plano pelo preco da assinatura
-  (`plans.stripe_price_id`). Preco que nao esta em `plans` mantem o plano do metadata,
-  entao o portal so pode oferecer os precos do catalogo.
+- Trocar entre P e M e so no painel (Configuracoes -> Plano, `/api/billing/trocar`): o portal nao
+  oferece a troca. A diferenca dos dias entra na proxima fatura; nada e cobrado na hora. O webhook
+  acha o plano pelo preco da assinatura (`plans.stripe_price_id`); preco que nao esta em `plans`
+  mantem o plano do metadata. Para o G, ou saindo dele, e com a gente.
 - Cancelar o plano cancela o add-on Instagram no Stripe, e o Instagram desliga
   quando o add-on cai. Instagram ligado a mao (sem add-on) NAO desliga com o
   plano: desligar a mao.
@@ -129,7 +130,9 @@ o `STRIPE_WEBHOOK_SECRET` do endpoint existente.
 4. Iniciar checkout de cada plano pago em modo teste.
 5. Confirmar que `subscriptions` foi atualizada no Supabase.
 6. Confirmar evento `stripe.subscription.synced` em Auditoria.
-7. Abrir Customer Portal.
+7. Trocar de P para M e voltar, em Configuracoes -> Plano: o valor mostrado e o da proxima fatura
+   no Stripe, e as funcoes ligam e desligam quando o webhook chega. Entre uma troca e outra, 2 minutos.
+   Abrir Customer Portal.
 8. Testar cancelamento no modo teste: Configuracoes -> Plano passa a mostrar
    "Assinatura cancelada — acesso ate DD/MM, sem nova cobranca" e some o link
    "Cancelar assinatura".

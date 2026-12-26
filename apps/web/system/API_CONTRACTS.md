@@ -221,7 +221,7 @@ se assina sozinho: é sempre o caso do G (`PERFORMANCE_MAX`), mesmo que a linha 
 
 ### POST /api/billing/checkout  ✅ (dono ou admin)
 Body `{ planCode, semTeste? }` → `200 { url }` do Checkout do Stripe. `409` para o G ("O G a gente fecha com você no WhatsApp."), para
-quem está no teste e para quem já tem assinatura. `404` plano fora do catálogo · `400` plano sem preço no Stripe.
+quem está no teste e para quem já tem assinatura (aí é `/api/billing/trocar`, em [`planos/C7.md`](planos/C7.md)). `404` plano fora do catálogo · `400` plano sem preço no Stripe.
 
 ### GET /api/subscription  ✅ (navegador, sessão)
 → `{ status, current_period_end, cancel_at_period_end, metadata: { stripe_status, cancel_reason }, plans: { code, name, price_cents } }`,
