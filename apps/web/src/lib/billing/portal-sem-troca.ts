@@ -61,8 +61,8 @@ function recursos({ features: f }: Config): NonNullable<CreateParams["features"]
           mode: cancelar.mode,
           // Rateio só existe no cancelamento imediato.
           proration_behavior: cancelar.mode === "immediately" ? cancelar.proration_behavior : "none",
-          ...(cancelar.cancellation_reason
-            ? { cancellation_reason: { enabled: cancelar.cancellation_reason.enabled, options: motivos.length > 0 ? motivos : "" } }
+          ...(cancelar.cancellation_reason?.enabled && motivos.length > 0
+            ? { cancellation_reason: { enabled: true, options: motivos } }
             : {}),
         }
       : { enabled: false },
@@ -88,7 +88,8 @@ function paraCriar(padrao: Config): CreateParams {
 /** Atualizar mantém o que não é mandado: o que saiu da padrão vai vazio, para limpar. */
 function paraAtualizar(padrao: Config): UpdateParams {
   const { headline, privacy_policy_url, terms_of_service_url } = padrao.business_profile;
-  const features = recursos(padrao);
+  const features: NonNullable<UpdateParams["features"]> = recursos(padrao);
+  if (features.subscription_cancel?.enabled) features.subscription_cancel.cancellation_reason ??= { enabled: false };
   if (features.payment_method_update?.enabled) {
     features.payment_method_update.payment_method_configuration ??= "";
   }
@@ -141,9 +142,12 @@ export async function configuracaoDoPortal(
 
     etapa = "criar";
     const params = paraCriar(padrao);
-    // Mesmo pedido, mesma chave: o Stripe devolve a configuração já criada em vez de fazer outra.
-    const idempotencyKey = `portal-sem-troca:${createHash("sha256").update(JSON.stringify(params)).digest("hex")}`;
-    const criada = await stripe.billingPortal.configurations.create(params, { ...PRAZO, idempotencyKey });
+    // Duas aberturas juntas mandam a mesma chave, e o Stripe cria uma só. A hora entra porque ele repete a resposta por um
+    // dia: sem ela, um erro passageiro ou uma configuração arquivada voltariam o dia todo.
+    const hora = new Date().toISOString().slice(0, 13);
+    const idempotencyKey = `portal-sem-troca:${hora}:${createHash("sha256").update(JSON.stringify(params)).digest("hex")}`;
+    // Mais tentativas: a segunda recebe 409 enquanto a primeira ainda cria.
+    const criada = await stripe.billingPortal.configurations.create(params, { ...PRAZO, maxNetworkRetries: 3, idempotencyKey });
     await avisar({ evento: "troca_ligada", resultado: "criada" });
     return criada.id;
   } catch (error) {

@@ -58,7 +58,7 @@ async function abrirPortal(customer: string) {
   const configuration = await configuracaoDoPortal(stripe, avisar);
   if (configuration) {
     try {
-      return await stripe.billingPortal.sessions.create({ ...params, configuration });
+      return await stripe.billingPortal.sessions.create({ ...params, configuration }, { timeout: 8_000, maxNetworkRetries: 0 });
     } catch (error) {
       await avisar({ evento: "falhou", etapa: "abrir", motivo: motivoDaFalha(error) });
     }

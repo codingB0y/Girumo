@@ -97,7 +97,6 @@ test("troca ligada e sem configuração do app: cria a cópia com a troca deslig
         enabled: true,
         mode: "at_period_end",
         proration_behavior: "none",
-        cancellation_reason: { enabled: false, options: ["other"] },
       },
       subscription_update: { enabled: false },
     },
@@ -154,6 +153,7 @@ test("a padrão mudou: atualiza a do app, limpando o que saiu", async () => {
   assert.equal(p.chamadas[1].id, "bpc_app");
   assert.deepEqual(p.chamadas[1].params.business_profile, { headline: "", privacy_policy_url: "", terms_of_service_url: "" });
   assert.deepEqual(featuresDe(p.chamadas[1]).invoice_history, { enabled: false });
+  assert.deepEqual(featuresDe(p.chamadas[1]).subscription_cancel?.cancellation_reason, { enabled: false });
   assert.deepEqual(featuresDe(p.chamadas[1]).subscription_update, { enabled: false });
   assert.deepEqual(p.avisos, [{ evento: "troca_ligada", resultado: "atualizada" }]);
 });
@@ -196,16 +196,48 @@ test("conta sem configuração padrão: segue como hoje, com aviso", async () =>
   assert.equal(p.avisos[0].evento, "sem_padrao");
 });
 
-test("duas aberturas ao mesmo tempo: mesma chave, uma configuração só", async () => {
+test("duas aberturas ao mesmo tempo: mesma chave, uma configuração só", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-26T12:00:00Z") });
   const p = porta([padrao()]);
   assert.deepEqual(await Promise.all([p.abrir(), p.abrir()]), ["bpc_nova_1", "bpc_nova_1"]);
   const criacoes = p.chamadas.filter((c) => c.metodo === "create");
   assert.equal(criacoes.length, 2);
   assert.equal(criacoes[0].opcoes?.idempotencyKey, criacoes[1].opcoes?.idempotencyKey);
+  assert.ok(Number(criacoes[0].opcoes?.maxNetworkRetries) >= 3, "a segunda recebe 409 enquanto a primeira cria");
+
+  // Uma hora depois a chave é outra: resposta guardada de configuração arquivada não volta o dia todo.
+  t.mock.timers.setTime(Date.parse("2026-12-26T13:00:00Z"));
+  await p.abrir();
+  assert.notEqual(p.chamadas.at(-1)?.opcoes?.idempotencyKey, criacoes[0].opcoes?.idempotencyKey);
 });
 
-test("toda chamada tem prazo curto: o portal não espera a configuração", async () => {
+test("listar, criar e atualizar têm prazo curto: o portal não espera a configuração", async () => {
   const p = porta([padrao()]);
   await p.abrir();
   for (const c of p.chamadas) assert.ok(Number(c.opcoes?.timeout) <= 5000, c.metodo);
+});
+
+test("o que foi criado ou atualizado não é atualizado de novo na abertura seguinte", async () => {
+  const semNada = padrao({
+    business_profile: { headline: null, privacy_policy_url: null, terms_of_service_url: null },
+    features: { customer_update: { enabled: false, allowed_updates: [] } },
+  });
+  for (const inicio of [[semNada], [semNada, doApp({ features: { invoice_history: { enabled: false } } })]]) {
+    const ida = porta(inicio);
+    await ida.abrir();
+    // O Stripe devolve o que recebeu, com "" virando null e o que não foi mandado no padrão dele.
+    const enviado = ida.chamadas[1].params as { features: Config["features"]; business_profile: Record<string, string> };
+    const { headline, privacy_policy_url, terms_of_service_url } = enviado.business_profile;
+    const gravada = doApp({
+      business_profile: { headline: headline || null, privacy_policy_url: privacy_policy_url || null, terms_of_service_url: terms_of_service_url || null },
+      features: {
+        ...enviado.features,
+        customer_update: { enabled: false, allowed_updates: ["email"] },
+        subscription_cancel: { ...enviado.features.subscription_cancel, cancellation_reason: { enabled: false, options: ["unused"] } },
+      },
+    });
+    const volta = porta([semNada, gravada]);
+    assert.equal(await volta.abrir(), "bpc_app");
+    assert.deepEqual(volta.metodos(), ["list"]);
+  }
 });
