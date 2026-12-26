@@ -8,7 +8,8 @@ type EmailResult = { subject: string; html: string };
 type EmailTemplates = {
   welcomeEmail: (name: string, appUrl: string) => EmailResult;
   trialEndingEmail: (input: {
-    planName: string;
+    planCode: string | null;
+    planName: string | null;
     amountCents: number;
     chargeAt: string;
     cardLast4: string | null;
@@ -54,6 +55,7 @@ export const GIRUMO_EMAIL_QA_DATA = Object.freeze({
   name: "Marina Girumo QA",
   appUrl: resolveQaAppUrl(),
   trial: Object.freeze({
+    planCode: "GROWTH",
     planName: "Growth",
     amountCents: 29700,
     chargeAt: "2026-10-10T15:00:00.000Z",

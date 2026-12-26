@@ -78,16 +78,17 @@ export async function planoDaAssinatura(
   return { planId: linha.plano.id, planCode: linha.plano.code, planName: null, error: null };
 }
 
-/** O nome para avisar a loja: o do plano do preço; sem ele, o do id achado. */
+/** O código e o nome para avisar a loja: os do plano do preço; sem ele, os que o metadata traz. */
 export async function nomeDoPlanoDaAssinatura(
   subscription: Stripe.Subscription,
   planByPrice: PlanByPrice,
   lerLinhaAtual: LerLinhaAtual,
   nomePorId: (planId: string) => Promise<{ name: string | null; error: string | null }>,
-): Promise<{ name: string | null; error: string | null }> {
+): Promise<{ code: string | null; name: string | null; error: string | null }> {
   const plano = await planoDaAssinatura(subscription, planByPrice, lerLinhaAtual);
-  if (plano.error || plano.planName || !plano.planId) return { name: plano.planName, error: plano.error };
-  return nomePorId(plano.planId);
+  const code = plano.planCode;
+  if (plano.error || plano.planName || !plano.planId) return { code, name: plano.planName, error: plano.error };
+  return { code, ...(await nomePorId(plano.planId)) };
 }
 
 /** `plans` é catálogo global: sem filtro de tenant, de propósito (ver /api/plans). */

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { ForaDoPlano } from "@/components/painel/fora-do-plano";
 import { AbaAnuncios } from "@/components/painel/resultados/anuncios/aba-anuncios";
 import { CartaoAnuncioWhatsapp } from "@/components/painel/resultados/anuncios/cartao-anuncio-whatsapp";
 import { CartaoDaMeta } from "@/components/painel/resultados/anuncios/cartao-meta";
@@ -12,6 +13,7 @@ import {
 } from "@/components/painel/resultados/anuncios/dialogo-de-gasto";
 import { useJornada } from "@/components/painel/resultados/use-jornada";
 import { useRole } from "@/components/painel/role-provider";
+import type { TamanhoQueFalta } from "@/lib/billing/fora-do-plano-texto";
 import { dayBR } from "@/lib/date-br";
 import { buscar } from "@/lib/painel/carregar";
 import type { Carga } from "@/lib/painel/types";
@@ -35,6 +37,8 @@ export default function PainelResultadosAnuncios() {
   const [atalho, setAtalho] = useState<AtalhoDoPeriodo>("30d");
   const [resposta, setResposta] = useState<RespostaAnuncios | null>(null);
   const [carga, setCarga] = useState<Carga>("carregando");
+  // Plano sem Anúncios (403 `fora_do_plano` da rota).
+  const [falta, setFalta] = useState<TamanhoQueFalta | null>(null);
   // Trocar de período rápido dispara duas buscas; só a última pode escrever na tela,
   // senão a de 7 dias que chegou atrasada pinta o funil com o botão "90 dias" marcado.
   const ultima = useRef(0);
@@ -46,10 +50,15 @@ export default function PainelResultadosAnuncios() {
       `/api/resultados/anuncios?de=${de}&ate=${ate}${doFunil && `&${doFunil}`}`,
       ehRespostaAnuncios,
       (r) => {
-        if (esta === ultima.current) setResposta(r);
+        if (esta !== ultima.current) return;
+        setResposta(r);
+        setFalta(null);
       },
       (c) => {
         if (esta === ultima.current) setCarga(c);
+      },
+      (r) => {
+        if (esta === ultima.current) setFalta(r.size);
       },
     );
   }, [atalho, doFunil]);
@@ -107,6 +116,9 @@ export default function PainelResultadosAnuncios() {
         resposta={resposta}
         hoje={dayBR()}
         aoTentarDeNovo={carregar}
+        travada={
+          falta ? <ForaDoPlano recurso="ads" podePedir={role !== null && hasPermission(role, "billing:view")} /> : undefined
+        }
         acoesDoCabecalho={lancaGasto ? <BotaoLancarGasto onClick={abrir} /> : undefined}
         rodapeDoGasto={
           lancaGasto && gasto ? <RodapeDoGasto quantos={gasto.lancamentos.length} onLancar={abrir} /> : undefined

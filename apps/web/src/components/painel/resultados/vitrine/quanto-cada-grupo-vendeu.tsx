@@ -77,7 +77,9 @@ export function QuantoCadaGrupoVendeu({ dados, carga, mes, agora, aoEscolherMes,
           </div>
         ) : (
           <>
-            <p className="mt-1 text-13 text-slate-600">
+            {/* O funil credita a origem da visita, e este bloco o grupo em que ela estava: sem a frase, os dois "grupo" não batem. */}
+            <p className="mt-1 max-w-[72ch] text-13 text-slate-600">
+              Conta toda compra de quem estava no grupo, mesmo quando a cliente chegou pelo site ou por um anúncio.
               Se a cliente está em dois grupos, a venda vai para o primeiro em que a Girumo viu ela.
             </p>
             {grupos.length > 0 && (

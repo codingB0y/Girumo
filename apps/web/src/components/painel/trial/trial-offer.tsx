@@ -12,10 +12,11 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { abrirCheckout } from "@/lib/billing/checkout-client";
-import { formatarPreco, planosParaOferecer, type PlanoCatalogo } from "@/lib/billing/plan-display";
+import { formatarPreco, planoComAGente, planoNaFrase, planosParaOferecer, type PlanoCatalogo, type PlanoFechado } from "@/lib/billing/plan-display";
 import { guardarPlano, lerPlanoGuardado, planoInicial } from "@/lib/billing/plano-escolhido";
 import { datasDoTeste } from "@/lib/billing/trial-copy";
 
+import { PlanoComAGente } from "../plano-com-a-gente";
 import { useFocusTrap } from "../use-focus-trap";
 
 interface TrialOfferProps {
@@ -27,6 +28,7 @@ const FOCO =
 
 export function TrialOffer({ onClose }: TrialOfferProps) {
   const [planos, setPlanos] = useState<PlanoCatalogo[]>([]);
+  const [fechado, setFechado] = useState<PlanoFechado | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [escolhido, setEscolhido] = useState<string | null>(null);
   // Qual botão levou ao Checkout: só ele mostra "Abrindo…".
@@ -41,7 +43,9 @@ export function TrialOffer({ onClose }: TrialOfferProps) {
     fetch("/api/plans")
       .then((r) => (r.ok ? r.json() : []))
       .then((d) => {
-        const lista = planosParaOferecer(Array.isArray(d) ? d : []);
+        const catalogo: PlanoCatalogo[] = Array.isArray(d) ? d : [];
+        const lista = planosParaOferecer(catalogo);
+        setFechado(planoComAGente(catalogo));
         setPlanos(lista);
         // O da letra com que ela chegou; sem isso, o do meio, como no mockup aprovado.
         setEscolhido(planoInicial(lista, lerPlanoGuardado()));
@@ -128,7 +132,7 @@ export function TrialOffer({ onClose }: TrialOfferProps) {
               Ganhe 7 dias grátis no Girumo
             </h2>
             <p id="oferta-teste-resumo" className="mt-1 text-sm text-volt-950/70">
-              Escolha o plano, cadastre o cartão e use tudo liberado por 7 dias. Hoje você não paga nada.
+              Escolha o plano, cadastre o cartão e use por 7 dias. Hoje você não paga nada.
             </p>
           </div>
           <button
@@ -171,7 +175,7 @@ export function TrialOffer({ onClose }: TrialOfferProps) {
           )}
 
           {planos.length > 0 && (
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               {planos.map((p) => {
                 const marcado = escolhido === p.code;
                 return (
@@ -216,6 +220,8 @@ export function TrialOffer({ onClose }: TrialOfferProps) {
             </div>
           )}
         </fieldset>
+
+        {fechado && <PlanoComAGente plano={fechado} className="mt-3 rounded-xl border border-volt-950/[0.12] px-4 py-3" />}
 
         <ol
           aria-label="Como funciona a cobrança"
@@ -266,7 +272,7 @@ export function TrialOffer({ onClose }: TrialOfferProps) {
               aria-disabled={abrindo === "teste" || undefined}
               className={`min-h-11 rounded-[var(--radius-control)] bg-cobalt-500 px-5 text-sm font-semibold text-white transition-colors duration-[var(--duration-micro)] hover:bg-cobalt-700 disabled:opacity-50 ${FOCO}`}
             >
-              {abrindo === "teste" ? "Abrindo…" : `Começar 7 dias grátis${plano ? ` no plano ${plano.name}` : ""}`}
+              {abrindo === "teste" ? "Abrindo…" : `Começar 7 dias grátis${plano ? ` no ${planoNaFrase(plano.code, plano.name)}` : ""}`}
             </button>
           </div>
         </div>

@@ -63,6 +63,8 @@ const chamadas: Chamada[] = [];
 let papel = "owner";
 let rpc: { status: number; corpo: unknown } = { status: 200, corpo: PESSOAS };
 let leadsFalham = false;
+/** A leitura da lista do plano; `null` é a loja de antes dos planos P, M e G. */
+let plano: [number, unknown] = [200, [{ plan_features: null }]];
 
 /** `id=in.(a,b)` do postgrest-js → ["a", "b"]. */
 function idsDaBusca(url: URL): string[] {
@@ -80,6 +82,7 @@ const supabase = createServer((req, res) => {
     let corpo: unknown = { message: `inesperado: ${chave}` };
     if (url.pathname === "/auth/v1/user") [status, corpo] = [200, { id: "usuario-1", email: "dono@loja.test" }];
     else if (url.pathname === "/rest/v1/memberships") [status, corpo] = [200, [{ tenant_id: "loja-b", role: papel, modules: [] }]];
+    else if (chave === "GET /rest/v1/tenant_settings") [status, corpo] = plano;
     else if (chave === "POST /rest/v1/rpc/attribution_people") [status, corpo] = [rpc.status, rpc.corpo];
     else if (chave === "GET /rest/v1/leads") {
       const ids = idsDaBusca(url);
@@ -109,6 +112,7 @@ beforeEach(() => {
   papel = "owner";
   rpc = { status: 200, corpo: PESSOAS };
   leadsFalham = false;
+  plano = [200, [{ plan_features: null }]];
 });
 
 const PERIODO = "de=2026-09-11&ate=2026-10-10";
@@ -240,4 +244,29 @@ test("erro do banco, formato quebrado ou leads fora do ar: 500 sem vazar a mensa
   resposta = await GET(pedir(`${PERIODO}&lista=sem-compra`));
   assert.equal(resposta.status, 500);
   assert.doesNotMatch(await resposta.text(), /leads caiu/);
+});
+
+test("plano: lista nula e lista com Anúncios respondem igual", async () => {
+  const antes = await (await GET(pedir(PERIODO))).text();
+  plano = [200, [{ plan_features: ["ads"] }]];
+  const depois = await GET(pedir(PERIODO));
+  assert.deepEqual([depois.status, await depois.text()], [200, antes]);
+});
+
+test("plano P: 403 fora_do_plano na gaveta e na lista, sem consultar ninguém", async () => {
+  plano = [200, [{ plan_features: [] }]];
+  for (const busca of [PERIODO, `${PERIODO}&lista=compraram`]) {
+    const r = await GET(pedir(busca));
+    assert.equal(r.status, 403, busca);
+    assert.deepEqual(await r.json(), { code: "fora_do_plano", size: "m", error: "Anúncios vem no plano M." });
+  }
+  assert.deepEqual([doRpc().length, dosLeads().length], [0, 0]);
+});
+
+test("plano ilegível: o 500 da rota, sem consultar ninguém", async (t) => {
+  t.mock.method(console, "error", () => {});
+  plano = [500, { message: "segredo do banco" }];
+  const r = await GET(pedir(PERIODO));
+  assert.deepEqual([r.status, await r.json()], [500, { error: "Não deu para carregar quem veio por este anúncio." }]);
+  assert.equal(doRpc().length, 0);
 });

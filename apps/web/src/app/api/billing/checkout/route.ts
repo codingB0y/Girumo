@@ -1,4 +1,5 @@
 import { getAppUrl, getStripe } from "@/lib/billing/stripe";
+import { fechadoComAGente } from "@/lib/billing/plan-display";
 import { getStripePriceId, normalizePlanCode } from "@/lib/billing/plans";
 import { resolveTenantCustomerId } from "@/lib/billing/tenant-customer";
 import { checkoutSessionParams, temPlanoVivo, trialCheckoutDecision } from "@/lib/billing/checkout-session";
@@ -17,6 +18,11 @@ export async function POST(req: Request) {
 
     const body = (await req.json().catch(() => ({}))) as { planCode?: string; semTeste?: boolean };
     const planCode = normalizePlanCode(body.planCode);
+
+    // Antes de ler preço: nem o do banco nem o da variável de ambiente pode abrir um checkout dele.
+    if (fechadoComAGente(planCode)) {
+      return Response.json({ error: "O G a gente fecha com você no WhatsApp." }, { status: 409 });
+    }
 
     const supabase = getSupabaseAdmin();
     const { data: plan, error: planError } = await supabase

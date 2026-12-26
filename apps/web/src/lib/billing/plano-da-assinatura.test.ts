@@ -88,14 +88,16 @@ test("nome do plano: o do preço; sem ele, o do id do metadata", async () => {
   const porId = async () => ({ name: "Plano pelo id", error: null });
   const semLer = async () => assert.fail("o preço já deu o nome");
   assert.deepEqual(await nomeDoPlanoDaAssinatura(assinatura(DO_METADATA), catalogo(plano("novo")), semLerLinha, semLer), {
+    code: "NOVO",
     name: "Plano novo",
     error: null,
   });
   assert.deepEqual(await nomeDoPlanoDaAssinatura(assinatura(DO_METADATA), catalogo(), semLinha, porId), {
+    code: "ANTIGO",
     name: "Plano pelo id",
     error: null,
   });
-  assert.deepEqual(await nomeDoPlanoDaAssinatura(assinatura(), catalogo(), semLinha, semLer), { name: null, error: null });
+  assert.deepEqual(await nomeDoPlanoDaAssinatura(assinatura(), catalogo(), semLinha, semLer), { code: null, name: null, error: null });
 });
 
 test("nome do plano: erro em qualquer das leituras sobe", async () => {
