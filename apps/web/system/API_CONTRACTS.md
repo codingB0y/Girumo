@@ -788,9 +788,21 @@ Leva até 10 minutos para valer nos sites.
 Spec: `docs/superpowers/specs/2026-12-25-exclusao-de-loja-encerrada-design.md`. `organizations.closed_at` é do banco (trigger):
 nenhuma rota grava. Os 90 dias contam dela (`lib/encerramento/prazo.ts`).
 
-- `GET /api/cron/encerramentos` (uma vez por dia, `isCronAuthorized`) → `200 { ok: true, vencidas, aVencer, comPlano, avisosNovos,
-  email }` · `401` · `500 { error: "falhou" }`. Avisa no sino do admin (`admin_alerts`, uma vez por loja e por semana) e por
-  e-mail. A encerrada com um plano valendo só conta em `comPlano`: o aviso pede para reativar. Não apaga.
+- `GET /api/cron/encerramentos` (uma vez por dia, `isCronAuthorized`) → `200 { ok: true, vencidas, aVencer, comPlano,
+  avisosNovos, email, semToque, paradas, acessosVencidos, montagens }` · `401` · `500 { error: "falhou" }`. Avisa no sino do admin
+  (`admin_alerts`, uma vez por loja e por semana) e por e-mail. A encerrada com um plano valendo só conta em `comPlano`: o aviso
+  diz para reativar ou tirar o plano. `semToque` é `null` com a chave desligada, e então nada é apagado; ligada, é
+  `{ lojas, ficaram, acessos }`, o que a rotina apagou sozinha. As que `ficaram`, por falha ou por falta de tempo, vão para o
+  sino com o motivo. `paradas` e `acessosVencidos` são o que ainda espera alguém depois dela, e vão para o sino uma vez por
+  semana: as exclusões que não terminaram, contando a de loja já apagada em que apareceu dado depois, e os registros de acesso
+  com mais de 6 meses. Dá `500` também quando não leu a chave (e então nada saiu) ou quando o sino não guardou um aviso da
+  rotina (e as lojas já saíram).
+  Ao lado, sem um segurar o outro, passa pelas montagens do G: `montagens` é `{ avisadas, encerradas, erros }`, e com `erros` a
+  resposta inteira vem com `500`.
+- `POST /api/admin/encerramentos/chave` `{ ligada: boolean }` → `200 { success: true, message }` · `400` · `401` · `500`. A chave
+  "apagar sem o toque" (`store_deletion_settings`), com quem mudou e quando.
+- `POST /api/admin/encerramentos/acessos` → `200 { success: true, message }` · `401` · `500`. Apaga os registros de acesso com mais
+  de 6 meses (184 dias).
 - `DELETE /api/auth/account`: antes de tudo, copia os registros de acesso do login para `access_records` (6 meses), com o acesso
   de agora. Se a cópia falhar, `500` e nada muda. Encerra toda loja em que só este login é dono. A que tem outro dono segue
   inteira, e a que já estava suspensa continua suspensa.
@@ -799,8 +811,8 @@ nenhuma rota grava. Os 90 dias contam dela (`lib/encerramento/prazo.ts`).
   loja digitado, conferido no servidor. `ativa`: a tela mostrava a loja ativa; ausente vale como não. `faltou`: algum parceiro
   que não trava não respondeu, e `message` diz qual conferir por lá. Recusas, sempre `{ error }`: `400` nome diferente · `404`
   loja que não existe · `409` não pode sair, ou ainda não (plano valendo, assinatura viva no Stripe, loja do sistema, número
-  oficial que acabou de sair, tabela nova sem destino, ativa sem a tela saber, reativada no meio) · `502` parou, e tentar de novo
-  continua de onde parou. Toda recusa diz se algo já saiu, e qual parceiro conferir.
+  oficial que acabou de sair, tabela nova sem destino, ativa sem a tela saber, reativada ou assinada no meio) · `502` parou, e
+  tentar de novo continua de onde parou. Toda recusa diz se algo já saiu, e qual parceiro conferir.
 - `{ action: "activate" }` na mesma rota: `404` se a loja já saiu, `409` se começou a ser apagada. Quem recusa é o banco
   (`EN002`), por qualquer caminho que a tente pôr em `active`.
 - `POST /api/admin/tenants/bulk` só tem `suspend` e `activate`: apagar em massa saiu. Reativar vai uma por uma: se alguma for

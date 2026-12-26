@@ -1,6 +1,6 @@
 # Exclusão de loja encerrada: cumprir os 90 dias da política — design
 
-**Data:** 25/12/2026 · **Status:** em construção, em três PRs (data e aviso; exclusão; tela e chave).
+**Data:** 25/12/2026 · **Status:** entregue em três PRs (data e aviso; exclusão; tela e chave). A chave nasce desligada.
 
 ## Pedido
 
@@ -36,7 +36,8 @@ O botão vale antes do dia 90 porque a promessa é **em até** 90 dias: só depo
 
 A loja suspensa nunca sai sozinha, nem com a chave ligada: quem a tirou do ar fomos nós, e ela pode voltar. Para ela o toque é
 sempre de uma pessoa. Continua suspensa a que nós suspendemos e o dono depois apagou a conta, e fica suspensa a que alguém tocou
-em "Excluir" e não saiu: esse toque valeu para aquela hora, e não para a rotina terminar meses depois.
+em "Excluir" e não saiu: esse toque valeu para aquela hora, e não para a rotina terminar meses depois. Quem diz que ela foi
+suspensa é `suspended_at`, além do `status`: um `canceled` gravado por cima não a apaga, e só reativar a limpa.
 
 ## O que a rotina faz
 
@@ -45,23 +46,47 @@ por loja e por semana: rodar duas vezes no dia não repete, porque o código do 
 Quando há aviso novo, manda também um e-mail aos administradores da plataforma, só com a quantidade e o link da tela: sem nome
 de loja. **Não apaga nada**, a não ser com a chave ligada.
 
+Conta também, de novo, o que há das lojas já apagadas. Um envio de arquivo (o endereço dele vale 2 h) ou uma sincronização que já
+tinha começado pode gravar depois de a loja sair, e quatro tabelas não têm FK que recuse. Sobrou alguma coisa: a exclusão volta
+para "Por terminar". A loja que alguém restaurou à mão fica de fora: com a exclusão aberta, o banco não a deixaria voltar.
+
+Por último, o sino avisa do que ficou por terminar: um aviso por semana para cada exclusão aberta, e um para os registros de
+acesso vencidos. Vem depois da rotina e não depende da chave. Com ela ligada, o que sobrou aí é o que a rotina não conseguiu, e
+ninguém estaria olhando.
+
 A chave ("Apagar sem o toque") mora no banco, em `store_deletion_settings`, e nasce desligada. Liga-se na tela, com
-confirmação, e fica gravado quem ligou e quando. Linha ausente ou erro de leitura valem como desligada.
+confirmação, e fica gravado quem ligou e quando. Linha ausente vale como desligada. Se não der para ler, nada sai e o cron
+responde 500. Ligada, a rotina apaga depois de avisar: as lojas que o dono encerrou, do dia 87 em diante, as exclusões que
+pararam depois de a loja sair e os registros de acesso vencidos. A chave é lida antes de cada loja e de novo antes do ponto sem
+volta, junto com o prazo e com quem encerrou. O que não couber em uma manhã fica para a outra, e o sino avisa.
+
+No botão, quem apagou lê a resposta na tela. Na rotina ninguém está olhando, e a resposta vai para o sino: a loja que ela tentou
+e não apagou, com o motivo (o mesmo motivo toca uma vez por semana), e o parceiro que não desligou, tenha a loja saído ou não. Se
+o sino não guardar um desses avisos, o texto fica no log e o cron responde 500.
+
+## A tela
+
+`/admin/encerramentos`: a chave, as exclusões por terminar, as lojas vencidas, as que vencem em até 30 dias, as que têm mais
+tempo pela frente, as lojas sem dono, os registros de acesso vencidos e as 20 últimas exclusões. Cada loja mostra as datas,
+quanto sai (linhas por tabela, arquivos e logins) e o botão, que pede o nome dela. A loja com um plano valendo e a dona dos
+planos aparecem sem botão, com o motivo. A parte que não deu para ler diz isso, e não vira lista vazia.
 
 ## O que apagar uma loja quer dizer
 
 Um caminho só (`src/lib/encerramento/apagar-loja.ts`), usado pela tela nova, pelo "Excluir" da ficha da loja e pela rotina com
 a chave ligada. A exclusão em massa sai: cada loja pede o nome dela. A ordem, com cada passo repetível:
 
-1. Confere o nome digitado no servidor. Recusa a loja com um plano valendo, a loja do sistema e qualquer outra que seja dona do
-   catálogo de planos (`plans`): sem ela os planos da plataforma cairiam juntos. Recusa também a loja ativa que a página mostrava
-   encerrada: alguém a reativou depois que a página abriu, e o plano que a protegeria foi cancelado quando ela encerrou.
+1. Confere o nome digitado no servidor. Recusa a loja do sistema e qualquer outra que seja dona do catálogo de planos (`plans`):
+   sem ela os planos da plataforma cairiam juntos. Recusa também a loja ativa que a página mostrava encerrada: alguém a reativou
+   depois que a página abriu, e o plano que a protegeria foi cancelado quando ela encerrou.
 2. Recusa se o banco tiver tabela com `tenant_id` sem destino declarado em `destinos.ts`.
 3. Pergunta ao Stripe, e não só ao banco, se a loja ainda tem assinatura que cobra. Tem: recusa, e diz para suspender antes ou,
    na que já está encerrada, cancelar por lá. O banco não conhece a assinatura criada à mão no Dashboard, e a atrasada não
    concede plano mas segue cobrando. Olha o cliente da loja no Stripe e o da assinatura que o webhook gravou, que podem ser
-   dois. Assinatura que diz ser de outra loja não conta, nem é cancelada. Só então chama `encerrarLoja`, que também fecha a
-   página de pagamento que ficou aberta. Se o número oficial do WhatsApp não saiu, para. Se saiu há menos de um dia, também: a
+   dois. Assinatura que diz ser de outra loja não conta, nem é cancelada. Depois olha o plano no banco, por último, porque o
+   Stripe demora: um plano valendo recusa. Só então chama `encerrarLoja`, que cancela a assinatura, encerra o plano e fecha a
+   página de pagamento que ficou aberta. Se ela cancelou uma assinatura, alguém assinou nesse instante: a loja fica, suspensa.
+   Se o número oficial do WhatsApp não saiu, para. Se saiu há menos de um dia, também: a
    linha dele em `journey_whatsapp` é o único jeito de achar uma conta que termine de nascer no parceiro, e é o cron da Jornada
    que a solta.
 4. Solta os parceiros. Evolution, Instagram e Meta travam se falharem (seguiriam recebendo dado ou cobrando), e o que sai da
@@ -99,7 +124,8 @@ encerrada sem dado nenhum apagado, ou parte apagada. A que já perdeu alguma coi
 O único lugar com IP e hora é a sessão do Supabase e o aceite dos termos, e os dois somem junto com o login. Por isso a cópia
 acontece também quando o dono apaga a própria conta, e não só ao apagar a loja. Nesse caso entra ainda o acesso daquele
 momento. Fica de fora a sessão que só o nosso servidor abriu (login por senha que o navegador ainda não renovou): o IP dela é o
-nosso. Registro de acesso com mais de 6 meses aparece na tela com um botão para apagar; com a chave ligada, a rotina apaga.
+nosso. Registro de acesso com mais de 6 meses (184 dias, o maior semestre possível) vira um aviso por semana e aparece na tela
+com um botão para apagar; com a chave ligada, a rotina apaga.
 
 **Limite de hoje:** a cópia só alcança a sessão aberta. "Sair" e trocar a senha encerram as sessões da pessoa, e os acessos de
 antes já não existem quando a loja é apagada. Guardar os 6 meses por inteiro pede gravar cada login na hora, o que fica fora
