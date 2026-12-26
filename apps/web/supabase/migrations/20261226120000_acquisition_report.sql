@@ -37,7 +37,7 @@ as $$
     union all
     select 'sources', nome, count(*) from origens group by 2
   ), ordenadas as (
-    select lista, nome, total, row_number() over (partition by lista order by total desc, nome) as posicao
+    select lista, nome, total, row_number() over (partition by lista order by total desc, nome collate "C") as posicao
       from contagens
   )
   select jsonb_build_object(
