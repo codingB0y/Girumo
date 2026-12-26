@@ -21,7 +21,7 @@ export function Cabecalho() {
           <a href="#duvidas">Dúvidas</a>
         </nav>
         <div className={s.fim}>
-          <Link href="/login">Entrar</Link>
+          <a href="/login">Entrar</a>
           <BotaoZap
             className={s.pequeno}
             icone={false}

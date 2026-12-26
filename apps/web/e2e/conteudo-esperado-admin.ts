@@ -119,6 +119,10 @@ export const CONTEUDO_ESPERADO_ADMIN: Record<string, ConteudoAdmin> = {
     ancora: /Logs/,
     contagem: { tabela: "logs", vazio: /Nenhum (log|evento)|nenhum (log|evento)/ },
   },
+  "/admin/pagina": {
+    ancora: /Quem abriu a página/,
+    semLista: "Contagens por janela de acquisition_events; o teste de baixo em admin-rotas confere o dado.",
+  },
   "/admin/quadro": {
     ancora: /Quadro/,
     // Nao e descuido: o quadro le `board_features` do Supabase de PRODUCAO
