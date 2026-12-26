@@ -177,7 +177,7 @@ export function FunnelTab(props: FunnelTabProps) {
   const motivo = !anchor
     ? "Escolha a data."
     : !aberturaOk
-      ? "A hora da abertura precisa ser até 11:00: o reforço sai ao meio-dia."
+      ? "A hora da abertura precisa ser até 11:00."
     : semGrupos
       ? "Esta campanha ainda não tem grupos."
       : uploading !== null

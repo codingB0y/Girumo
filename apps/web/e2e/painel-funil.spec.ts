@@ -301,23 +301,23 @@ test("Grade do dia repetida: um funil por dia, dia seguinte herda e troca só a 
   await page.getByRole("group", { name: "Repetir nos dias seguintes" }).getByRole("button", { name: rotulo, exact: true }).click();
   await page.getByRole("group", { name: "Dia", exact: true }).getByRole("button", { name: rotulo, exact: true }).click();
 
-  // O dia seguinte vem igual ao primeiro: o botão já conta os 6 e habilita.
+  // O dia seguinte vem igual ao primeiro: o botão já conta os 4 e habilita.
   await expect(page.getByTestId("funil-previa-grade-de-hoje")).toContainText("body manga longa");
   await grade.getByLabel("peça", { exact: true }).fill("conjunto moletom");
   await expect(page.getByTestId("funil-previa-grade-de-hoje")).toContainText("conjunto moletom por R$ 29,90");
 
-  await page.getByRole("button", { name: /^Agendar 6 mensagens/ }).click();
-  await expect(page.getByText("Grade do dia · 3/3")).toHaveCount(2);
+  await page.getByRole("button", { name: /^Agendar 4 mensagens/ }).click();
+  await expect(page.getByText("Grade do dia · 2/2")).toHaveCount(2);
 
-  expect(chamadas).toHaveLength(6);
+  expect(chamadas).toHaveLength(4);
   const mensagens = chamadas.map((c) => c.body);
   const runs = mensagens.map((m) => m.funnelRunId);
-  expect(new Set(runs.slice(0, 3)).size).toBe(1);
-  expect(new Set(runs.slice(3)).size).toBe(1);
-  expect(runs[0]).not.toBe(runs[3]);
+  expect(new Set(runs.slice(0, 2)).size).toBe(1);
+  expect(new Set(runs.slice(2)).size).toBe(1);
+  expect(runs[0]).not.toBe(runs[2]);
   for (const m of mensagens) expect(m.recurrence).toBe("none");
   expect(String(mensagens[0].body)).toContain("body manga longa");
-  expect(String(mensagens[3].body)).toContain("conjunto moletom");
+  expect(String(mensagens[2].body)).toContain("conjunto moletom");
 });
 
 test("hora por praça: Bom Retiro manda a grade às 08:00; outro horário depois das 11:00 trava", async ({ page }) => {
@@ -344,18 +344,22 @@ test("hora por praça: Bom Retiro manda a grade às 08:00; outro horário depois
   await expect(agendar).toBeDisabled();
   await expect(page.locator("#funil-motivo")).toContainText("até 11:00");
 
+  // Abertura tarde: o post do meio-dia anda para dar 2 horas e a tela diz.
+  await page.getByLabel("Hora da abertura", { exact: true }).fill("11:00");
+  await expect(page.getByRole("article", { name: "Últimas da grade" })).toContainText("Ficou às 13:00");
+
   await pracas.getByRole("button", { name: "Bom Retiro", exact: true }).click();
   await expect(grade).toContainText("08:00");
   await expect(agendar).toBeEnabled();
   await agendar.click();
-  await expect(page.getByText("Grade do dia · 3/3")).toBeVisible();
+  await expect(page.getByText("Grade do dia · 2/2")).toBeVisible();
 
   const horas = chamadas
     .map((c) => {
       const d = new Date(String(c.body.scheduledAt));
       return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
     });
-  expect(horas).toEqual(["8:00", "8:12", "12:00"]);
+  expect(horas).toEqual(["8:00", "12:00"]);
 });
 
 test("hora editável por etapa: só o reforço muda de hora, e a mudança vai no agendamento", async ({ page }) => {
@@ -383,14 +387,14 @@ test("hora editável por etapa: só o reforço muda de hora, e a mudança vai no
   await expect(ultimas).toContainText("hora editada");
   await expect(ultimas).toContainText("14:30");
 
-  await page.getByRole("button", { name: /^Agendar 3 mensagens/ }).click();
-  await expect(page.getByText("Grade do dia · 3/3")).toBeVisible();
+  await page.getByRole("button", { name: /^Agendar 2 mensagens/ }).click();
+  await expect(page.getByText("Grade do dia · 2/2")).toBeVisible();
   const horas = chamadas
     .map((c) => {
       const d = new Date(String(c.body.scheduledAt));
       return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
     });
-  expect(horas).toEqual(["6:00", "6:12", "14:30"]);
+  expect(horas).toEqual(["6:00", "14:30"]);
 });
 
 test("comunidade não tem a sub-aba Funil", async ({ page }) => {

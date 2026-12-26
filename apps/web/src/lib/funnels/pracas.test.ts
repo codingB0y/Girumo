@@ -19,18 +19,18 @@ const horas = (t: FunnelTemplate, opening?: string) =>
 test("Brás é o roteiro como está escrito", () => {
   assert.equal(openingOf("bras", ""), ROTEIRO_OPENING);
   assert.deepEqual(horas(grade, "06:00"), horas(grade));
-  assert.deepEqual(horas(grade), ["10 6:00", "10 6:12", "10 12:00"]);
+  assert.deepEqual(horas(grade), ["10 6:00", "10 12:00"]);
 });
 
-test("Bom Retiro e Região da 44 abrem 08:00; o link das vagas anda junto, o meio-dia fica", () => {
+test("Bom Retiro e Região da 44 abrem 08:00; a grade anda junto, o meio-dia fica", () => {
   assert.equal(openingOf("bom-retiro", ""), "08:00");
   assert.equal(openingOf("regiao-44", ""), "08:00");
-  assert.deepEqual(horas(grade, "08:00"), ["10 8:00", "10 8:12", "10 12:00"]);
+  assert.deepEqual(horas(grade, "08:00"), ["10 8:00", "10 12:00"]);
 });
 
 test("Outro horário usa o que foi digitado", () => {
   assert.equal(openingOf("outra", "07:30"), "07:30");
-  assert.deepEqual(horas(grade, "07:30"), ["10 7:30", "10 7:42", "10 12:00"]);
+  assert.deepEqual(horas(grade, "07:30"), ["10 7:30", "10 12:00"]);
 });
 
 test("evento: as duas aberturas andam, véspera 19:00 e meio-dia ficam", () => {

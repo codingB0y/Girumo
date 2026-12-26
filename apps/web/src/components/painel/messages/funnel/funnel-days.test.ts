@@ -62,7 +62,7 @@ test("o plano do dia extra sai completo, com a data dele", () => {
   assert.equal(plans[0].at.getTime(), new Date(2026, 8, 30, 6, 0).getTime());
   assert.equal(
     plans[0].text,
-    "Bom dia! Grade de hoje da Mega Stock Kids: body manga longa por R$ 29,90 no atacado, grade 1 ao 8. Só 30 peças, corre que acaba rápido.",
+    "Bom dia! Grade de hoje da Mega Stock Kids: body manga longa por R$ 29,90 no atacado, grade 1 ao 8. Só 30 peças, corre que acaba rápido. Pedido pelo link: https://app.girumo.com.br/r/kids",
   );
   assert.equal(plans[0].media, foto);
 });

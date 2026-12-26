@@ -10,7 +10,13 @@
 import type { Destino } from "@/lib/campaigns/destino";
 import { ROTEIRO_OPENING, atOpening } from "@/lib/funnels/pracas";
 import { anchorValues, missingKeys, renderCopy, resolveStepDate } from "@/lib/funnels/render";
-import type { FunnelField, FunnelStep, FunnelTemplate, FunnelTemplateId } from "@/lib/funnels/templates";
+import {
+  ESPACO_ENTRE_POSTS_MIN,
+  type FunnelField,
+  type FunnelStep,
+  type FunnelTemplate,
+  type FunnelTemplateId,
+} from "@/lib/funnels/templates";
 
 export type StepMedia = { id: string; name: string; previewUrl: string };
 
@@ -43,6 +49,8 @@ export type StepPlan = {
   isPast: boolean;
   /** A hora veio do lojista, não do roteiro/praça. */
   timeEdited: boolean;
+  /** A hora do roteiro foi adiada para dar o espaço do post anterior. */
+  pushed: boolean;
   included: boolean;
   mentionAll: boolean;
   edited: boolean;
@@ -141,7 +149,7 @@ export function planFunnel(
 ): StepPlan[] {
   const ancora = anchorValues(ctx.anchor);
   const abertura = ctx.opening ?? ROTEIRO_OPENING;
-  return t.steps.map((original, i) => {
+  const plans = t.steps.map((original, i) => {
     const draft = drafts[original.id] ?? {};
     const doRoteiro = atOpening(original, abertura);
     const step = withTime(doRoteiro, draft.time);
@@ -173,6 +181,7 @@ export function planFunnel(
       at,
       isPast,
       timeEdited: step !== doRoteiro,
+      pushed: false,
       included: !isPast && !draft.excluded,
       mentionAll: draft.mentionAll ?? step.mentionAll,
       edited,
@@ -185,6 +194,26 @@ export function planFunnel(
       media: draft.media,
     };
   });
+  return spaceOut(plans);
+}
+
+/**
+ * Com a abertura tarde, a etapa presa a ela encosta na de hora fixa. O post
+ * seguinte anda para depois do espaço que o número respeita; hora digitada pelo
+ * lojista não muda.
+ */
+function spaceOut(plans: StepPlan[]): StepPlan[] {
+  let anterior = -Infinity;
+  for (const p of [...plans].sort((a, b) => a.at.getTime() - b.at.getTime())) {
+    if (!p.included) continue;
+    const minimo = anterior + ESPACO_ENTRE_POSTS_MIN * 60_000;
+    if (!p.timeEdited && p.at.getTime() < minimo) {
+      p.at = new Date(minimo);
+      p.pushed = true;
+    }
+    anterior = Math.max(anterior, p.at.getTime());
+  }
+  return plans;
 }
 
 /** Só etapa incluída bloqueia: passada ou desmarcada não segura o botão. */
