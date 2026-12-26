@@ -95,3 +95,16 @@ test("os limites são os mesmos do banco", () => {
   assert.equal(doBanco("posts_por_grupo_dia"), String(POSTS_POR_GRUPO_DIA));
   assert.equal(doBanco("espacamento_entre_posts"), `interval '${ESPACO_ENTRE_POSTS_MIN / 60} hours'`);
 });
+
+test("retomar depois da hora do primeiro post mantém o segundo adiado", () => {
+  const primeiro = planFunnel(grade, {}, ctx(sabado, "11:00"))[0];
+  const depois = { ...ctx(sabado, "11:00"), now: new Date(2026, 9, 10, 12, 30), scheduled: { "grade-de-hoje": primeiro } };
+  const [, segundo] = planFunnel(grade, {}, depois);
+  assert.equal(stepTime(segundo.at), "13:00");
+  assert.equal(segundo.included, true);
+});
+
+test("hora digitada a menos de 2 h diz a que horas o post sai", () => {
+  const [, segundo] = planFunnel(grade, { "ultimas-da-grade": { time: "07:00" } }, ctx(sabado));
+  assert.equal(stepTime(segundo.heldUntil as Date), "08:00");
+});

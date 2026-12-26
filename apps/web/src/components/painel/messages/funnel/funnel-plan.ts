@@ -41,6 +41,8 @@ export type FunnelContext = {
   link: string;
   /** Abertura da praça ("08:00"); ausente = a do roteiro. */
   opening?: string;
+  /** Etapas que já viraram mensagem: não andam e contam como post anterior. */
+  scheduled?: Readonly<Record<string, StepPlan>>;
 };
 
 export type StepPlan = {
@@ -51,6 +53,8 @@ export type StepPlan = {
   timeEdited: boolean;
   /** A hora do roteiro foi adiada para dar o espaço do post anterior. */
   pushed: boolean;
+  /** A hora digitada está perto demais do post anterior: é a esta hora que ele sai. */
+  heldUntil?: Date;
   included: boolean;
   mentionAll: boolean;
   edited: boolean;
@@ -194,24 +198,39 @@ export function planFunnel(
       media: draft.media,
     };
   });
-  return spaceOut(plans);
+  return spaceOut(plans, drafts, ctx);
 }
 
 /**
  * Com a abertura tarde, a etapa presa a ela encosta na de hora fixa. O post
  * seguinte anda para depois do espaço que o número respeita; hora digitada pelo
- * lojista não muda.
+ * lojista não muda, só ganha o aviso de quando sai.
  */
-function spaceOut(plans: StepPlan[]): StepPlan[] {
+function spaceOut(
+  plans: StepPlan[],
+  drafts: Readonly<Record<string, StepDraft>>,
+  { now, scheduled = {} }: FunnelContext,
+): StepPlan[] {
+  const horaDe = (p: StepPlan) => (scheduled[p.step.id] ?? p).at.getTime();
   let anterior = -Infinity;
-  for (const p of [...plans].sort((a, b) => a.at.getTime() - b.at.getTime())) {
-    if (!p.included) continue;
-    const minimo = anterior + ESPACO_ENTRE_POSTS_MIN * 60_000;
-    if (!p.timeEdited && p.at.getTime() < minimo) {
-      p.at = new Date(minimo);
-      p.pushed = true;
+  for (const p of [...plans].sort((a, b) => horaDe(a) - horaDe(b))) {
+    if (scheduled[p.step.id]) {
+      anterior = Math.max(anterior, horaDe(p));
+      continue;
     }
-    anterior = Math.max(anterior, p.at.getTime());
+    const sai = Math.max(p.at.getTime(), anterior + ESPACO_ENTRE_POSTS_MIN * 60_000);
+    if (drafts[p.step.id]?.excluded || (p.timeEdited ? p.isPast : sai <= now.getTime())) continue;
+    if (sai > p.at.getTime()) {
+      if (p.timeEdited) {
+        p.heldUntil = new Date(sai);
+      } else {
+        p.at = new Date(sai);
+        p.pushed = true;
+        p.isPast = false;
+        p.included = true;
+      }
+    }
+    anterior = sai;
   }
   return plans;
 }
