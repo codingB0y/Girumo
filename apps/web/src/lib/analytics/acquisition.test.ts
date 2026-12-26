@@ -9,7 +9,18 @@ import {
 } from "./acquisition";
 
 test("aceita o evento da allowlist e recusa qualquer outro nome", () => {
-  assert.equal(isOutboundEvent("whatsapp_click"), true);
+  const aceitos = [
+    "page_view",
+    "section_view",
+    "whatsapp_click",
+    "signup_click",
+    "price_click",
+    "ad_test_sent",
+    "share_click",
+    "faq_open",
+  ];
+  for (const evento of aceitos) assert.equal(isOutboundEvent(evento), true, evento);
+  assert.equal(isOutboundEvent("whatsapp_rodape"), false);
   assert.equal(isOutboundEvent("signup"), false);
   assert.equal(isOutboundEvent(""), false);
   assert.equal(isOutboundEvent(null), false);
@@ -77,4 +88,33 @@ test("distingue o motivo da recusa para o erro poder ser logado", () => {
   const semCaminho = parseOutboundBeacon({ event: "whatsapp_click", source_path: "evil" });
   assert.equal(semCaminho.ok, false);
   if (!semCaminho.ok) assert.equal(semCaminho.reason, "bad_path");
+});
+
+function parse(extra: Record<string, unknown>) {
+  const parsed = parseOutboundBeacon({ event: "signup_click", source_path: "/", ...extra });
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) throw new Error("recusado");
+  return parsed.value;
+}
+
+test("guarda placement, plano e visita válidos", () => {
+  const value = parse({ placement: "planos-p", plan: "m", visit_id: "3f1c9a70-1111-4222-8333-944455556666" });
+  assert.equal(value.placement, "planos-p");
+  assert.equal(value.plan, "m");
+  assert.equal(value.visitId, "3f1c9a70-1111-4222-8333-944455556666");
+});
+
+test("valor inválido não derruba o evento, só fica de fora", () => {
+  for (const placement of ["Com Espaco", "a".repeat(41), "", "a_b", 7, undefined]) {
+    assert.equal(parse({ placement }).placement, null, String(placement));
+  }
+  for (const plan of ["P", "x", "pm", "", 1]) assert.equal(parse({ plan }).plan, null, String(plan));
+  for (const visit_id of ["curto", "a".repeat(65), "com espaco aqui", 12345678]) {
+    assert.equal(parse({ visit_id }).visitId, null, String(visit_id));
+  }
+});
+
+test("a query não vai para o caminho de origem, nem derruba um link de anúncio longo", () => {
+  assert.equal(parse({ source_path: "/?email=alguem@exemplo.com.br" }).sourcePath, "/");
+  assert.equal(parse({ source_path: `/precos?fbclid=${"x".repeat(400)}#topo` }).sourcePath, "/precos");
 });
