@@ -108,7 +108,12 @@ export function ConviteDaEquipe({
       </fieldset>
 
       {funcao === "seller" && (
-        <CamposDoAcesso legenda="O que ela pode acessar" modulos={modulos} onModulos={onModulos} />
+        <CamposDoAcesso
+          legenda="O que ela pode acessar"
+          pergunta="Ela anota a venda e vê só as vendas dela. Quer que ela poste nos grupos também?"
+          modulos={modulos}
+          onModulos={onModulos}
+        />
       )}
 
       <PlanLimitAlert
