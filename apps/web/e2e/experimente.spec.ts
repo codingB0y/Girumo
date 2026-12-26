@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
 
 declare global {
   interface Window {
-    anotarMedicao: (corpo: string) => void;
+    medicoes: Promise<string>[];
   }
 }
 
@@ -20,12 +20,12 @@ test("/lp3 simula o post com o nome da loja sem mandar nada para fora", async ({
   const requisicoes: string[] = [];
   page.on("request", (r) => requisicoes.push(`${r.url()} ${r.postData() ?? ""}`));
   // A medição sai por `sendBeacon` com Blob, que o `postData()` não lê; e ela só sai em navegador de gente.
-  await page.exposeFunction("anotarMedicao", (corpo: string) => requisicoes.push(corpo));
   await page.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false });
+    window.medicoes = [];
     const enviar = Navigator.prototype.sendBeacon;
     Navigator.prototype.sendBeacon = function (url, corpo) {
-      if (corpo instanceof Blob) void corpo.text().then((texto) => window.anotarMedicao(texto));
+      window.medicoes.push(new Response(corpo).text());
       return enviar.call(this, url, corpo);
     };
   });
@@ -42,11 +42,15 @@ test("/lp3 simula o post com o nome da loja sem mandar nada para fora", async ({
   // O toque é o que a medição grava: ele sai, sem o que foi escrito. A navegação para o WhatsApp fica presa.
   await page.evaluate(() => document.addEventListener("click", (e) => e.preventDefault()));
   await fim.click();
-  await page.waitForLoadState("networkidle");
+
+  // Ler o corpo de um envio leva um instante: espera todos, senão a conferência do fim leria de menos.
+  const medicoes = await page.evaluate(() => Promise.all(window.medicoes));
+  expect(medicoes.map((corpo) => JSON.parse(corpo))).toContainEqual(
+    expect.objectContaining({ event: "whatsapp_click", placement: "fecho" }),
+  );
 
   const guardado = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, document.cookie, location.href]));
-  const saiu = decodeURIComponent([...requisicoes, guardado].join("\n").replaceAll("+", " "));
-  expect(saiu).toContain('"placement":"fecho"');
+  const saiu = decodeURIComponent([...requisicoes, ...medicoes, guardado].join("\n").replaceAll("+", " "));
   expect(saiu).not.toContain("Zq7");
   expect(saiu).not.toContain("Kx9");
 });
