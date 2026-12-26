@@ -8,8 +8,9 @@ import { Loader2 } from "lucide-react";
 import { FalarComOIgor, PlanoComAGente } from "@/components/painel/plano-com-a-gente";
 import { cn } from "@/lib/utils";
 import { diaMesBR } from "@/lib/date-br";
-import { fechadoComAGente, formatarPreco, planoNaFrase, planosParaOferecer, type PlanoCatalogo } from "@/lib/billing/plan-display";
+import { formatarPreco, planoNaFrase, planosParaOferecer, type PlanoCatalogo } from "@/lib/billing/plan-display";
 import type { SubscriptionState } from "@/lib/billing/subscription-access";
+import { estaNoFechado } from "./plano-estado";
 
 export type PlanoNaTela = PlanoCatalogo & { id: string };
 
@@ -98,7 +99,9 @@ export function AbaPlano({
   const emTeste = estado === "trial" || estado === "trial_canceled";
   const outros = planosParaOferecer(planos).filter((p) => p.code !== codigo);
   // Quem está no fechado com a gente também desce com a gente: o checkout recusaria a troca.
-  const estaNoFechado = vigente && fechadoComAGente(codigo);
+  const noFechado = estaNoFechado(codigo, vigente, estado);
+  // Só com a lista na mão: o G sozinho pareceria o único plano que existe.
+  const mostraFechado = !noFechado && cargaDosPlanos === "ok";
 
   if (carga === "carregando") {
     return (
@@ -167,7 +170,7 @@ export function AbaPlano({
         </div>
       )}
 
-      {(outros.length > 0 || !estaNoFechado) && (
+      {(outros.length > 0 || mostraFechado) && (
         <div>
           <p className="font-data text-12 uppercase tracking-[0.06em] text-slate-600">
             {nome ? "Trocar de plano" : "Planos"}
@@ -179,8 +182,8 @@ export function AbaPlano({
                 className="flex min-h-12 items-center justify-between gap-4 border-b border-line-200 py-2 last:border-b-0"
               >
                 <span className="font-data text-13 text-volt-950">{p.name}</span>
-                {estaNoFechado ? (
-                  <FalarComOIgor mensagem={`Olá! Quero mudar para o ${planoNaFrase(p.code, p.name)}.`} />
+                {noFechado ? (
+                  <FalarComOIgor sobre={`o ${planoNaFrase(p.code, p.name)}`} mensagem={`Olá! Quero mudar para o ${planoNaFrase(p.code, p.name)}.`} />
                 ) : (
                   <button
                     type="button"
@@ -194,7 +197,7 @@ export function AbaPlano({
                 )}
               </li>
             ))}
-            {!estaNoFechado && (
+            {mostraFechado && (
               <li className="py-3">
                 <PlanoComAGente />
               </li>
@@ -206,8 +209,15 @@ export function AbaPlano({
       {/* "Nenhum outro plano" é sobre a lista já filtrada, não sobre o catálogo
           inteiro — e só vale quando a consulta de planos respondeu: com ela fora
           do ar a lista chega vazia, e a frase seria mentira. */}
-      {cargaDosPlanos === "ok" && outros.length === 0 && estaNoFechado && (
+      {cargaDosPlanos === "ok" && outros.length === 0 && noFechado && (
         <p className="text-[14px] text-slate-600">Nenhum outro plano disponível agora.</p>
+      )}
+
+      {cargaDosPlanos === "erro" && (
+        <div className="space-y-3">
+          <p className="text-[14px] text-slate-600">Não deu para carregar os outros planos. Atualize a página.</p>
+          {noFechado && <FalarComOIgor sobre="trocar de plano" mensagem="Olá! Estou no plano G e quero trocar de plano." />}
+        </div>
       )}
 
       {erro && (

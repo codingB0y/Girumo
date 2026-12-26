@@ -130,9 +130,32 @@ test("quem está no G fala com o Igor para descer e não vê botão que o checko
 });
 
 test("quem teve o G e cancelou assina P ou M sozinha", () => {
-  const h = html({ planos: PLANOS, codigo: "PERFORMANCE_MAX", nome: "Operação", vigente: false });
+  const h = html({ planos: PLANOS, codigo: "PERFORMANCE_MAX", nome: "Operação", vigente: false, estado: "canceled" });
   assert.equal(botoes(h), 2);
   assert.equal(conversas(h), 1);
+});
+
+test("no G com pagamento atrasado a conversa continua; o checkout recusaria P e M", () => {
+  for (const estado of ["payment_failed", "pending_expired"] as const) {
+    const h = html({ planos: PLANOS, codigo: "PERFORMANCE_MAX", vigente: false, estado });
+    assert.equal(botoes(h), 0);
+    assert.equal(conversas(h), 2);
+    assert.doesNotMatch(h, /697/);
+  }
+});
+
+test("catálogo que falhou avisa, e o G não aparece como se fosse o único", () => {
+  const h = html({ planos: [], cargaDosPlanos: "erro" });
+  assert.match(h, /Não deu para carregar os outros planos/);
+  assert.doesNotMatch(h, /697/);
+  assert.equal(conversas(html({ planos: [], cargaDosPlanos: "erro", codigo: "PERFORMANCE_MAX" })), 1);
+  assert.doesNotMatch(html({ planos: [], cargaDosPlanos: "carregando" }), /697/);
+});
+
+test("cada conversa diz de qual plano é", () => {
+  const h = html({ planos: PLANOS, codigo: "PERFORMANCE_MAX" });
+  assert.match(h, /aria-label="Falar com o Igor sobre o plano P \(abre o WhatsApp\)"/);
+  assert.match(h, /aria-label="Falar com o Igor sobre o plano M \(abre o WhatsApp\)"/);
 });
 
 test("sem plano que ela possa assinar, o G continua lá", () => {

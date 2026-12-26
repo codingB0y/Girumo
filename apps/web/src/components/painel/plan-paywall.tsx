@@ -19,7 +19,8 @@
 // React no escopo: o tsx do teste usa o runtime clássico de JSX (mesmo padrão de aba-plano.tsx).
 import React, { useCallback, useEffect, useState } from "react";
 
-import { PlanoComAGente } from "@/components/painel/plano-com-a-gente";
+import { estadoDoPlano, estaNoFechado, type LinhaDaAssinatura } from "@/components/painel/configuracoes/vitrine/plano-estado";
+import { FalarComOIgor, PlanoComAGente } from "@/components/painel/plano-com-a-gente";
 import { useTrial } from "@/components/painel/trial/use-trial";
 import { useFocusTrap } from "@/components/painel/use-focus-trap";
 import { abrirCheckout } from "@/lib/billing/checkout-client";
@@ -31,6 +32,20 @@ import {
 } from "@/lib/billing/plan-display";
 import type { TrialView } from "@/lib/billing/trial";
 import { linhaDoPrecoNoTeste } from "@/lib/billing/trial-copy";
+import { authenticatedFetch } from "@/lib/supabase/client";
+
+/** A loja já está no G? Sem resposta, `false`: o paywall de sempre, e o checkout recusa quem já tem assinatura. */
+async function lerSeEstaNoFechado(): Promise<boolean> {
+  try {
+    const res = await authenticatedFetch("/api/subscription");
+    if (!res.ok) return false;
+    const sub = (await res.json()) as (LinhaDaAssinatura & { plans?: { code?: string } | null }) | null;
+    const estado = estadoDoPlano(sub, new Date());
+    return estaNoFechado(sub?.plans?.code ?? null, estado?.grantsPlan ?? false, estado?.state ?? null);
+  } catch {
+    return false;
+  }
+}
 
 export type ModoDoPaywall = "carregando" | "normal" | "teste" | "em_teste";
 
@@ -90,6 +105,7 @@ type Assinando = { planCode: string; semTeste: boolean } | null;
 export function PlanPaywall({ motivo, onClose }: PlanPaywallProps) {
   const [planos, setPlanos] = useState<PlanoCatalogo[]>([]);
   const [carregando, setCarregando] = useState(true);
+  const [noFechado, setNoFechado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [assinando, setAssinando] = useState<Assinando>(null);
   // O foco entra no primeiro tabulável (o Fechar), fica preso no diálogo e volta
@@ -107,11 +123,16 @@ export function PlanPaywall({ motivo, onClose }: PlanPaywallProps) {
   }, [carregado]);
 
   useEffect(() => {
-    fetch("/api/plans")
+    const catalogo = fetch("/api/plans")
       .then((r) => (r.ok ? r.json() : []))
-      .then((d) => setPlanos(planosParaOferecer(Array.isArray(d) ? d : [])))
-      .catch(() => setPlanos([]))
-      .finally(() => setCarregando(false));
+      .then((d) => planosParaOferecer(Array.isArray(d) ? d : []))
+      .catch((): PlanoCatalogo[] => []);
+    // Os dois juntos: a lista não pode oferecer P e M e trocar depois por uma conversa.
+    void Promise.all([catalogo, lerSeEstaNoFechado()]).then(([lista, fechado]) => {
+      setPlanos(lista);
+      setNoFechado(fechado);
+      setCarregando(false);
+    });
   }, []);
 
   // A caminho do Stripe, fechar não cancela nada: a navegação já foi pedida e o
@@ -168,7 +189,7 @@ export function PlanPaywall({ motivo, onClose }: PlanPaywallProps) {
   // Montado desde o 1º render: região viva que nasce já com texto não é anunciada.
   // Só conta os planos quando a lista está na tela, e cala depois de um erro — o
   // alerta já fala, e "N planos" de novo seria ruído.
-  const listaNaTela = (modo === "normal" || comTeste) && !carregando && planos.length > 0;
+  const listaNaTela = (modo === "normal" || comTeste) && !carregando && !noFechado && planos.length > 0;
   const status = assinando
     ? "Abrindo o checkout seguro…"
     : erro || !listaNaTela
@@ -193,7 +214,7 @@ export function PlanPaywall({ motivo, onClose }: PlanPaywallProps) {
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 id="paywall-titulo" className="text-lg font-semibold text-volt-950">
-              {TITULO[modo]}
+              {noFechado && modo === "normal" ? "Fale com a gente pra continuar" : TITULO[modo]}
             </h2>
             <p id="paywall-motivo" className="mt-1 text-sm text-volt-950/70">
               {motivo}
@@ -233,6 +254,11 @@ export function PlanPaywall({ motivo, onClose }: PlanPaywallProps) {
             <a href="/painel/configuracoes?secao=plano" className={`inline-flex items-center ${BOTAO_COBALTO}`}>
               Trocar de plano em Configurações, aba Plano
             </a>
+          </div>
+        ) : noFechado ? (
+          <div className="mt-5 space-y-3">
+            <p className="text-sm text-volt-950/70">Você já está no maior plano. A gente resolve com você no WhatsApp.</p>
+            <FalarComOIgor sobre="o limite do plano G" mensagem="Olá! Estou no plano G e cheguei num limite." />
           </div>
         ) : (
           <div className="mt-5 space-y-3">

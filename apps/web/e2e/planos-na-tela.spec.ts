@@ -60,7 +60,7 @@ for (const [banco, planos] of Object.entries(BANCOS)) {
       const g = oferta.getByTestId("plano-com-a-gente");
       await expect(g).toContainText("G · Tudo montado");
       await expect(g).toContainText(/R\$\s697 por mês\. A gente monta em uma semana\./);
-      await expect(g.getByRole("link", { name: "Falar com o Igor" })).toHaveAttribute("href", /^https:\/\/wa\.me\/\d+\?text=Ol/);
+      await expect(g.getByRole("link", { name: /^Falar com o Igor/ })).toHaveAttribute("href", /^https:\/\/wa\.me\/\d+\?text=Ol/);
       await expect(oferta).not.toContainText(/Essencial|Growth|Operação|497/);
       expect(await semRolarDeLado(page)).toBe(true);
     });
@@ -72,8 +72,18 @@ for (const [banco, planos] of Object.entries(BANCOS)) {
       const paywall = page.getByRole("dialog", { name: "Escolha um plano pra continuar" });
       await expect(paywall.getByRole("button", { name: /^Assinar o plano/ })).toHaveCount(2);
       await expect(paywall.getByRole("button", { name: "Assinar o plano P" })).toBeVisible();
-      await expect(paywall.getByTestId("plano-com-a-gente").getByRole("link", { name: "Falar com o Igor" })).toBeVisible();
+      await expect(paywall.getByTestId("plano-com-a-gente").getByRole("link", { name: /^Falar com o Igor/ })).toBeVisible();
       await expect(paywall).not.toContainText(/Essencial|Growth|Operação|497/);
+    });
+
+    test("quem está no G e bate num teto fala com o Igor, sem oferta de plano menor", async ({ page }) => {
+      await responder(page, planos, { cartaoRepetido: true }, planos[2]);
+      await page.goto("/painel");
+      await page.getByRole("button", { name: "Ver planos" }).click({ timeout: 30_000 });
+      const paywall = page.getByRole("dialog", { name: "Fale com a gente pra continuar" });
+      await expect(paywall.getByRole("link", { name: /^Falar com o Igor/ })).toHaveCount(1);
+      await expect(paywall.getByRole("button", { name: /^Assinar/ })).toHaveCount(0);
+      await expect(paywall).not.toContainText("697");
     });
 
     test("Configurações: quem está no M e quem está no G", async ({ page }) => {
@@ -81,12 +91,12 @@ for (const [banco, planos] of Object.entries(BANCOS)) {
       await page.goto("/painel/configuracoes?secao=plano");
       const aba = page.getByTestId("configuracoes-plano");
       await expect(aba.getByRole("button", { name: "Ver o que libera" })).toHaveCount(1, { timeout: 30_000 });
-      await expect(aba.getByRole("link", { name: "Falar com o Igor" })).toHaveCount(1);
+      await expect(aba.getByRole("link", { name: /^Falar com o Igor/ })).toHaveCount(1);
 
       await page.unrouteAll();
       await responder(page, planos, {}, planos[2]);
       await page.goto("/painel/configuracoes?secao=plano");
-      await expect(aba.getByRole("link", { name: "Falar com o Igor" })).toHaveCount(2, { timeout: 30_000 });
+      await expect(aba.getByRole("link", { name: /^Falar com o Igor/ })).toHaveCount(2, { timeout: 30_000 });
       await expect(aba.getByRole("button", { name: "Ver o que libera" })).toHaveCount(0);
       await expect(aba).not.toContainText("697");
       expect(await semRolarDeLado(page)).toBe(true);
