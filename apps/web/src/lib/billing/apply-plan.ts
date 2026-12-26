@@ -1,0 +1,126 @@
+import "server-only";
+
+import { after } from "next/server";
+
+import { desligarWhatsapp } from "@/lib/jornada/conversa/desligar";
+import { desligarMeta } from "@/lib/jornada/gasto/meta-desligar";
+import { invalidarSiteDaLoja } from "@/lib/modelos/cache";
+import { pauseLiveFlows } from "@/lib/stores/ig-flows";
+import { stopActiveRuns } from "@/lib/stores/ig-runs";
+import { apagarAvisosDeFonte } from "@/lib/stores/jornada-alertas";
+import { esquecerJornada } from "@/lib/stores/jornada-sites";
+import { getSupabaseAdmin } from "@/lib/supabase/server";
+
+import type { CatalogPlan } from "./plan-catalog";
+import { planFeaturesChange, type PlanFeaturesChange, type Switch } from "./plan-features";
+import { getStripe } from "./stripe";
+import { assinaturaVivaDoAddon } from "./stripe-webhook";
+
+/** Quanto a resposta ao Stripe espera pela Zernio, que sozinha pode levar meio minuto. O resto termina depois dela. */
+const ZERNIO_WAIT_MS = 4_000;
+
+const COLUMN: Record<Switch, string> = { journey: "journey_enabled", chat: "chat_enabled", instagram: "instagram_enabled" };
+
+type SettingsRow = {
+  journey_enabled: boolean;
+  chat_enabled: boolean;
+  instagram_enabled: boolean;
+  instagram_disabled_at: string | null;
+  plan_features: string[] | null;
+};
+
+/** Lido no Stripe, e não no evento: o mesmo critério de `addonState` no webhook. */
+async function instagramAddonLive(tenantId: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin().from("organizations").select("stripe_customer_id").eq("id", tenantId).maybeSingle();
+  if (error) throw new Error(error.message);
+  const customer = (data as { stripe_customer_id?: string | null } | null)?.stripe_customer_id;
+  if (!customer) return false;
+  for await (const s of getStripe().subscriptions.list({ customer, status: "all", limit: 100 })) {
+    if (assinaturaVivaDoAddon(s, "instagram", tenantId)) return true;
+  }
+  return false;
+}
+
+export const DEPS = {
+  instagramAddonLive,
+  forgetJourney: esquecerJornada,
+  /** `revalidateTag` lança fora de uma requisição do Next. */
+  invalidateSite: (tenantId: string): void => invalidarSiteDaLoja(tenantId),
+  clearSourceAlerts: apagarAvisosDeFonte,
+  disconnectMeta: desligarMeta,
+  disconnectWhatsapp: desligarWhatsapp,
+  pauseLiveFlows,
+  stopActiveRuns,
+  /** Segura a função no ar até a tarefa acabar, com a resposta já entregue. */
+  later: (task: Promise<unknown>): void => after(() => task),
+  zernioWaitMs: ZERNIO_WAIT_MS,
+};
+export type ApplyPlanDeps = typeof DEPS;
+
+/**
+ * Liga o que o plano promete e desliga só o que o plano anterior tinha ligado (`plan-features.ts`). `null` = a loja ficou sem
+ * plano. Lança se não deu para ler ou gravar: quem chama no webhook devolve erro, e o Stripe reenvia.
+ *
+ * Pode rodar de novo com o mesmo plano: a segunda vez não muda a lista nem as chaves, e refaz o que ficou no meio.
+ */
+export async function applyPlan(tenantId: string, plan: CatalogPlan | null, deps: ApplyPlanDeps = DEPS): Promise<PlanFeaturesChange> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("tenant_settings")
+    .select("journey_enabled, chat_enabled, instagram_enabled, instagram_disabled_at, plan_features")
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  const row = data as SettingsRow | null;
+  const current = row?.plan_features ?? null;
+  const switches: Record<Switch, boolean> = {
+    journey: row?.journey_enabled === true,
+    chat: row?.chat_enabled === true,
+    instagram: row?.instagram_enabled === true,
+  };
+
+  // O Stripe só é consultado quando a resposta decide alguma coisa.
+  const losesInstagram = switches.instagram && (current?.includes("instagram") ?? false) && !plan?.features.includes("instagram");
+  const change = planFeaturesChange({
+    plan,
+    switches,
+    current,
+    instagramAddonLive: losesInstagram && (await deps.instagramAddonLive(tenantId)),
+  });
+  if (change.features === null) return change;
+
+  // Um upsert só: a chave ligada sem o nome na lista viraria "à mão" para sempre. E só as chaves que mudam, para não desfazer
+  // o que o admin mexeu entre a leitura e aqui.
+  const now = new Date().toISOString();
+  const patch: Record<string, unknown> = { tenant_id: tenantId, plan_features: change.features, updated_at: now };
+  if (plan) patch.site_enabled = true;
+  for (const s of change.turnOn) patch[COLUMN[s]] = true;
+  for (const s of change.turnOff) patch[COLUMN[s]] = false;
+  // O carimbo começa os 30 dias até as Pessoas serem apagadas: ligar limpa, e desligar não reinicia a contagem.
+  if (change.turnOn.includes("instagram")) patch.instagram_disabled_at = null;
+  if (change.turnOff.includes("instagram")) patch.instagram_disabled_at = row?.instagram_disabled_at ?? now;
+  const saved = await getSupabaseAdmin().from("tenant_settings").upsert(patch, { onConflict: "tenant_id" });
+  if (saved.error) throw new Error(saved.error.message);
+
+  // Daqui para baixo não depende do que ESTA chamada mudou, e sim de como a loja ficou: se a anterior morreu depois de gravar,
+  // o reenvio já acha a chave desligada, e o resto tem de sair assim mesmo.
+  deps.forgetJourney(tenantId);
+  deps.invalidateSite(tenantId);
+  const leftOff = (s: Switch): boolean => current !== null && !plan?.features.includes(s) && (!switches[s] || change.turnOff.includes(s));
+  if (leftOff("instagram")) {
+    await deps.pauseLiveFlows(tenantId);
+    await deps.stopActiveRuns(tenantId);
+  }
+  if (leftOff("journey")) {
+    await deps.clearSourceAlerts(tenantId);
+    await waitAtMost(Promise.all([deps.disconnectMeta(tenantId), deps.disconnectWhatsapp(tenantId)]), deps);
+  }
+  return change;
+}
+
+async function waitAtMost(task: Promise<unknown>, { later, zernioWaitMs }: ApplyPlanDeps): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = Symbol();
+  const first = await Promise.race([task, new Promise<symbol>((resolve) => (timer = setTimeout(() => resolve(late), zernioWaitMs)))]);
+  clearTimeout(timer);
+  if (first === late) later(task);
+}
