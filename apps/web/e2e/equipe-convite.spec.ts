@@ -140,6 +140,11 @@ test.describe("convite de equipe", () => {
     const vendas = acesso.getByRole("checkbox", { name: "Registrar vendas", exact: true });
     await expect(vendas).toBeChecked();
     await expect(vendas, "Registrar vendas é da vendedora sempre").toBeDisabled();
+    await expect(acesso).toContainText("Quer que ela poste nos grupos também?");
+    await expect(
+      acesso.getByRole("checkbox", { name: "Postar nos grupos", exact: true }),
+      "postar começa desmarcado: quem libera decide clicando",
+    ).not.toBeChecked();
     await acesso.getByRole("checkbox", { name: "Postar nos grupos", exact: true }).check();
 
     const resposta = await enviarConvite(page, botaoEnviar);
@@ -172,6 +177,32 @@ test.describe("convite de equipe", () => {
     expect(await patch.json()).toEqual({ id: conviteId, modules: [] });
     await expect(chips).toHaveText(["Registrar vendas"]);
     await expect(painel, "o painel fecha depois de salvar").toBeHidden();
+
+    await linha.getByRole("button", { name: `Revogar convite de ${convidada}` }).click();
+    await confirmarNaFolha(page, "Revogar");
+    await expect(equipe.getByText(convidada, { exact: true })).toHaveCount(0);
+  });
+
+  test("convidar vendedora sem liberar o Postar manda nenhum extra", async ({ page }) => {
+    const convidada = `e2e-convite-vendedora-sem-${Date.now()}@exemplo.invalid`;
+    conviteDoTeste = convidada;
+
+    await page.goto("/painel/configuracoes");
+    await page.getByRole("button", { name: /^Equipe/ }).first().click();
+
+    const equipe = page.getByTestId("configuracoes-equipe");
+    const campoEmail = equipe.getByLabel("E-mail", { exact: true });
+    const botaoEnviar = equipe.getByRole("button", { name: "Enviar convite", exact: true });
+    await expect(equipe.getByText("Dono").or(equipe.getByText("Só você por enquanto")).first()).toBeVisible();
+
+    await campoEmail.fill(convidada);
+    await expect(botaoEnviar, "o React nao registrou o e-mail digitado").toBeEnabled();
+    await equipe.getByRole("radio", { name: "Vendedora", exact: true }).check();
+
+    const resposta = await enviarConvite(page, botaoEnviar);
+    expect(resposta.request().postDataJSON()).toEqual({ email: convidada, role: "seller", modules: [] });
+    const linha = equipe.getByRole("listitem").filter({ hasText: convidada });
+    await expect(linha.getByRole("list", { name: "Acesso liberado" }).getByRole("listitem")).toHaveText(["Registrar vendas"]);
 
     await linha.getByRole("button", { name: `Revogar convite de ${convidada}` }).click();
     await confirmarNaFolha(page, "Revogar");
