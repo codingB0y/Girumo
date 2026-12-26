@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment } from "react";
 import { Check } from "lucide-react";
 import { WhatsAppIcon } from "@/components/landing/icons";
 import { PLANS, WHATSAPP_URL, type Plan } from "@/components/lp3/landing-data";
@@ -239,18 +239,15 @@ function LinhaCompacta({ plano, variant }: CartaoProps) {
 
 interface PlanCardsProps {
   variant: LpVariant;
-  /** Título da seção, dentro do bloco dos planos (a Cartaz+ usa). */
-  header?: ReactNode;
   className?: string;
 }
 
 /** Os três cartões, no preço mensal. Todo número sai de PLANS. */
-export function PlanCards({ variant, header, className }: PlanCardsProps) {
+export function PlanCards({ variant, className }: PlanCardsProps) {
   const e = ESTILO[variant];
 
   return (
     <div className={cn("flex flex-col gap-3.5", className)}>
-      {header && <div>{header}</div>}
       {/* pt: o selo do recomendado sobra 16–18 px acima do cartão. */}
       <div className={cn("grid pt-5 lg:grid-cols-3 lg:items-stretch", e.grade)}>
         {ORDEM_CELULAR.map((plano) => (

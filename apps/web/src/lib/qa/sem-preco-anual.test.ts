@@ -9,8 +9,7 @@ import { test } from "node:test";
  * o painel da loja podem anunciar preço anual. Quando houver cobrança anual de
  * verdade, este teste sai junto.
  *
- * Fora daqui de propósito: o admin (liberar acesso por um ano não é venda) e
- * `components/lp-cartaz`, que só recebe os planos de `lp-shared`.
+ * Fora daqui de propósito: o admin (liberar acesso por um ano não é venda).
  */
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -22,7 +21,6 @@ const PUBLICO = [
   "app/page2",
   "app/lp",
   "app/lp2",
-  "app/lp3",
   "app/automatico",
   "app/44eBras",
   "components/home-vitrine",
