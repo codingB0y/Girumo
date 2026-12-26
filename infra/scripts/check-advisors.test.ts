@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { ESPERAS_MS } from "./ler-com-repeticao.ts";
 import {
+  buscarLints,
   CAMINHO_ALLOWLIST,
   diffLints,
   formatarRelatorio,
@@ -157,4 +159,37 @@ test("entrada por classe nao tolera lint de outra classe", () => {
     [{ lint: "rls_enabled_no_policy", motivo: "m", desde: "2026-08-31", prazo: "2027-02-28" }],
   );
   assert.equal(resultado.bloqueantes.length, 1);
+});
+
+/** `fetch` falso que responde a lista na ordem; `null` = a rede caiu. */
+function responder(t: test.TestContext, respostas: Array<[number, unknown] | null>) {
+  t.mock.method(console, "warn", () => {});
+  return t.mock.method(globalThis, "fetch", async () => {
+    const proxima = respostas.shift();
+    if (proxima === undefined) throw new Error("tentou mais vezes do que devia");
+    if (proxima === null) throw new TypeError("fetch failed");
+    return new Response(JSON.stringify(proxima[1]), { status: proxima[0] });
+  });
+}
+const SEM_ESPERA = [0, 0, 0];
+const LINTS: [number, unknown] = [200, { lints: [{ ...lint("a"), cacheKey: undefined, cache_key: "a" }] }];
+
+test("502, rede que caiu ou 429 tentam de novo, e a resposta boa vale", async (t) => {
+  const chamadas = responder(t, [[502, {}], null, [429, {}], LINTS]);
+  assert.deepEqual((await buscarLints("ref", "token", SEM_ESPERA)).map((l) => l.cacheKey), ["a"]);
+  assert.equal(chamadas.mock.callCount(), 4);
+  assert.deepEqual(ESPERAS_MS, [2_000, 5_000, 10_000]);
+});
+
+test("502 quatro vezes REPROVA com a mensagem de sempre", async (t) => {
+  const chamadas = responder(t, Array.from({ length: 4 }, () => [502, "fora do ar"] as [number, unknown]));
+  await assert.rejects(buscarLints("ref", "token", SEM_ESPERA), /^Error: advisors\/security respondeu 502 para o projeto ref: "fora do ar"$/);
+  assert.equal(chamadas.mock.callCount(), 4);
+});
+
+test("403 e 500 reprovam na hora, sem repetir", async (t) => {
+  const chamadas = responder(t, [[403, "nao"], [500, "erro"]]);
+  await assert.rejects(buscarLints("ref", "token", SEM_ESPERA), /respondeu 403 .*\nO SUPABASE_ACCESS_TOKEN tem acesso/);
+  await assert.rejects(buscarLints("ref", "token", SEM_ESPERA), /respondeu 500/);
+  assert.equal(chamadas.mock.callCount(), 2);
 });

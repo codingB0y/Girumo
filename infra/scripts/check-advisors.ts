@@ -29,6 +29,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { lerComRepeticao } from "./ler-com-repeticao.ts";
 
 /** Um lint como a Management API devolve. */
 export type Lint = {
@@ -114,10 +115,12 @@ export function lerProjetos(bruto: string | undefined): Array<{ rotulo: string; 
     });
 }
 
-export async function buscarLints(ref: string, token: string): Promise<Lint[]> {
-  const resposta = await fetch(`https://api.supabase.com/v1/projects/${ref}/advisors/security`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+export async function buscarLints(ref: string, token: string, esperas?: readonly number[]): Promise<Lint[]> {
+  const resposta = await lerComRepeticao(
+    `https://api.supabase.com/v1/projects/${ref}/advisors/security`,
+    { headers: { Authorization: `Bearer ${token}` } },
+    esperas,
+  );
 
   if (!resposta.ok) {
     const corpo = await resposta.text();
