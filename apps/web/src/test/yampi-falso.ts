@@ -80,6 +80,9 @@ export function servirYampi(estado: EstadoYampiFalso): void {
       if (url.pathname === "/auth/v1/user") resposta = [200, { id: "usuario-1", email: "dono@loja.test" }];
       else if (url.pathname === "/rest/v1/memberships") {
         resposta = [200, [{ tenant_id: estado.tenant?.() ?? TENANT, role: estado.papel(), modules: [] }]];
+      } else if (url.pathname === "/rest/v1/tenant_settings" && !estado.banco()[`${metodo} ${url.pathname}`]) {
+        // Loja de antes dos planos P, M e G: nada trava.
+        resposta = [200, [{ plan_features: null }]];
       } else resposta = proxima(estado.banco()[`${metodo} ${url.pathname}`], `${metodo} ${url.pathname}`);
       const [status, corpo, cabecalhos = {}] = resposta;
       res.setHeader("Content-Type", "application/json");

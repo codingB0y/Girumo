@@ -153,3 +153,13 @@ test("chipDaYampi: ativa ok, aviso_desativado alerta, credencial_invalida erro",
   assert.deepEqual(chipDaYampi("aviso_desativado"), { texto: "Aviso desligado", tom: "alerta" });
   assert.deepEqual(chipDaYampi("credencial_invalida"), { texto: "Acesso recusado", tom: "erro" });
 });
+
+test("fora do plano: a mesma seção Yampi, com o que faz, o tamanho e o preço no lugar do formulário", () => {
+  const h = html({ disponivel: true, conexao: null, fora_do_plano: "m" }, { podePedir: true });
+  assert.match(h, /<section[^>]*data-testid="configuracoes-yampi"/);
+  assert.match(h, /O pedido da Yampi entra sozinho, com a origem\./);
+  assert.match(h, /Vem no M, R\$ 297 por mês\./);
+  assert.match(h, />Quero o M</);
+  assert.doesNotMatch(h, /<input|<form|não conectada/);
+  assert.doesNotMatch(html({ disponivel: true, conexao: null, fora_do_plano: "m" }), /Quero o M/);
+});

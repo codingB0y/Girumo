@@ -1,7 +1,9 @@
 import { z } from "zod";
 
+import { respostaForaDoPlano } from "@/lib/billing/fora-do-plano";
 import { montarCartaoYampi } from "@/lib/yampi/cartao";
 import { conectarYampi, desconectarYampi, type FalhaDeConexao } from "@/lib/yampi/conectar";
+import { yampiForaDoPlano } from "@/lib/yampi/fora-do-plano";
 import { lojaDoDonoYampi, passouDoTetoYampi, respostaYampi } from "@/lib/yampi/rota";
 
 export const runtime = "nodejs";
@@ -12,7 +14,10 @@ export async function GET(req: Request): Promise<Response> {
   const tenantId = await lojaDoDonoYampi(req, "yampi/cartao");
   if (tenantId instanceof Response) return tenantId;
   try {
-    return respostaYampi(await montarCartaoYampi(tenantId), 200);
+    const cartao = await montarCartaoYampi(tenantId);
+    // Com conexão (ou sem a chave de cifra) não há o que travar.
+    const travada = cartao.disponivel && !cartao.conexao && (await yampiForaDoPlano(tenantId));
+    return respostaYampi(travada ? { ...cartao, fora_do_plano: travada } : cartao, 200);
   } catch (e) {
     console.error(`[yampi/cartao] ${tenantId}: ${(e as Error).message}`);
     return respostaYampi({ error: "Não foi possível carregar a Yampi." }, 500);
@@ -34,6 +39,13 @@ const RESPOSTA_DA_FALHA: Record<FalhaDeConexao, [status: number, corpo: { error:
 export async function POST(req: Request): Promise<Response> {
   const tenantId = await lojaDoDonoYampi(req, "yampi/conectar");
   if (tenantId instanceof Response) return tenantId;
+  try {
+    const falta = await yampiForaDoPlano(tenantId);
+    if (falta) return respostaForaDoPlano("yampi", falta);
+  } catch (e) {
+    console.error(`[yampi/conectar] ${tenantId}: ${(e as Error).message}`);
+    return respostaYampi({ error: "Não foi possível conectar a Yampi." }, 500);
+  }
   const teto = await passouDoTetoYampi(tenantId);
   if (teto) return teto;
 

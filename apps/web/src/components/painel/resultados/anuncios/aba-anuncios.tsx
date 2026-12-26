@@ -46,6 +46,8 @@ export type PropsDaAbaAnuncios = {
   jornada?: boolean;
   /** O cartão da conexão da Meta (G2): aparece também na tela Vazio; some sozinho em loja sem liberação. */
   conexoes?: ReactNode;
+  /** Plano sem Anúncios: entra no lugar do relatório, sem período nem lançar gasto. */
+  travada?: ReactNode;
 };
 
 const CARTAO = "rounded-xl border border-line-200 bg-paper-0";
@@ -69,6 +71,7 @@ export function AbaAnuncios({
   rodapeDoGasto,
   jornada,
   conexoes,
+  travada,
 }: PropsDaAbaAnuncios) {
   // Anúncio que abre conversa não traz cadastro: a loja só com ele tem o que mostrar.
   const temNumero = !!resposta && (resposta.tem_cadastro || (resposta.relatorio.total.conversas ?? 0) > 0);
@@ -81,7 +84,7 @@ export function AbaAnuncios({
           <p className="mt-1 text-15 text-slate-600">Qual anúncio trouxe quem comprou, pelo telefone do cadastro.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {acoesDoCabecalho}
+          {!travada && acoesDoCabecalho}
           <Link href={HREF_INTEGRACAO_DO_SITE} className={BOTAO}>
             Integração do site
           </Link>
@@ -91,10 +94,12 @@ export function AbaAnuncios({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-200">
         <SecoesDoResultados atual="anuncios" jornada={jornada} />
         {/* Fora do padrão de 30 dias o seletor fica: sem ele não haveria como voltar. */}
-        {resposta && (temNumero || atalho !== "30d") && <SeletorDePeriodo atalho={atalho} onAtalho={onAtalho} />}
+        {!travada && resposta && (temNumero || atalho !== "30d") && <SeletorDePeriodo atalho={atalho} onAtalho={onAtalho} />}
       </div>
 
-      {carga === "erro" ? (
+      {travada ? (
+        travada
+      ) : carga === "erro" ? (
         <Erro aoTentarDeNovo={aoTentarDeNovo} />
       ) : carga === "carregando" || resposta === null ? (
         <Esqueleto />
