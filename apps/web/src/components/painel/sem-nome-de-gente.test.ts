@@ -29,13 +29,14 @@ test("o detector acha o nome em texto, atributo e frase com variável, e deixa o
 });
 
 test("nenhum texto do painel cita uma pessoa da Girumo", () => {
-  const pastas = ["src/components/painel", "src/app/painel"];
+  // `lib/billing` tem as frases de plano e de cobrança que as rotas devolvem para a tela.
+  const pastas = ["src/components/painel", "src/app/painel", "src/lib/billing"];
   const arquivos = pastas.flatMap((pasta) =>
     readdirSync(pasta, { recursive: true, encoding: "utf8" })
       .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))
       .map((f) => `${pasta}/${f}`));
   assert.ok(arquivos.length > 100, "o teste deixou de achar as telas");
-  const citam = [...arquivos, "src/lib/billing/trocar-plano.ts"].flatMap((arquivo) =>
+  const citam = arquivos.flatMap((arquivo) =>
     textosDaTela(arquivo, readFileSync(arquivo, "utf8")).filter((t) => NOME.test(t)).map((t) => `${arquivo}: ${t.trim()}`));
   assert.deepEqual(citam, []);
 });
