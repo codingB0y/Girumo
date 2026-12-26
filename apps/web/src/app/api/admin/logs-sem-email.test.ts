@@ -18,8 +18,9 @@ const mundo = servirAdmin({
   // O nome é texto livre do cadastro: pode ser um e-mail.
   organizations: [{ id: LOJA, name: "loja@exemplo.test", stripe_customer_id: null }],
   memberships: [{ tenant_id: LOJA, user_id: "33333333-3333-4333-8333-333333333333", role: "owner", accepted_at: "2026-10-01T00:00:00Z" }],
-  plans: [{ id: PLANO, code: "GROWTH", name: "Growth", stripe_price_id: "price_falso", price_cents: 19900, active: true }],
-  subscriptions: [{ tenant_id: LOJA, stripe_subscription_id: "sub_falsa" }],
+  plans: [{ id: PLANO, code: "GROWTH", name: "Growth", stripe_price_id: "price_falso", price_cents: 19900, active: true }, { id: "22222222-2222-4222-8222-333333333333", code: "PERFORMANCE_MAX" }],
+  subscriptions: [{ tenant_id: LOJA, stripe_subscription_id: "sub_falsa", plan_id: PLANO, status: "active", metadata: { stripe_status: "active" } }],
+  setup_orders: [],
   tenant_settings: [{ tenant_id: LOJA, journey_enabled: true }],
   instagram_invites: [{ id: "44444444-4444-4444-8444-444444444444", tenant_id: LOJA, stripe_coupon_id: null }],
   logs: [],
@@ -76,6 +77,7 @@ caso("tenants/[id]/jornada/reprocessar/route.ts", "admin.jornada.reprocessar", (
 
 caso("tenants/[id]/recuperar/route.ts", "admin.recuperar.ligar", (rota) => rota.POST(pedir({ acao: "ligar", avisoConfirmado: true }), naLoja));
 caso("tenants/[id]/recuperar/route.ts", "admin.recuperar.desligar", (rota) => rota.POST(pedir({ acao: "desligar" }), naLoja));
+caso("tenants/[id]/montagem/route.ts", "admin.montagem", (rota) => rota.POST(pedir(), naLoja));
 caso("tenants/[id]/courtesy/route.ts", "admin.billing.courtesy", (rota) =>
   rota.POST(pedir({ planId: PLANO, months: 2, reason: "pedido de fulana@exemplo.test" }), naLoja));
 caso("tenants/[id]/instagram-invite/route.ts", "admin.instagram.invite", (rota) => rota.POST(pedir({ discountPercent: 0 }), naLoja));

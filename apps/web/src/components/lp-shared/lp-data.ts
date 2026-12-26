@@ -14,7 +14,7 @@ export const LP_FAQ: ReadonlyArray<readonly [string, string]> = [
   ...LP3_FAQ.slice(0, 1),
   [
     "Meu número corre risco?",
-    "A Girumo só posta em grupo que você administra e nunca manda mensagem no privado — disparo em massa no privado é o que mais derruba número. Os envios seguem um ritmo seguro pra cada número, sem você configurar nada, e se o celular desconectar você recebe um aviso por e-mail.",
+    "A Girumo só posta em grupo que você administra. Do número dos grupos, nunca manda mensagem no privado: disparo em massa no privado é o que mais derruba número. Os envios seguem um ritmo seguro pra cada número, sem você configurar nada, e se o celular desconectar você recebe um aviso por e-mail.",
   ],
   ...LP3_FAQ.slice(1),
 ];

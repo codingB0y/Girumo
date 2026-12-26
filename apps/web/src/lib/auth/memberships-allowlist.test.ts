@@ -30,6 +30,8 @@ const PERMITIDOS: ReadonlyArray<{ caminho: string; motivo: string }> = [
   { caminho: "lib/melhor-envio/conexao.ts", motivo: "retorno do OAuth do Melhor Envio, sem sessão: confere que o usuário do state ainda pode conectar na loja do state" },
   { caminho: "lib/google-ads/conexao.ts", motivo: "retorno do OAuth do Google Ads, sem sessão: confere que o usuário do state ainda pode conectar na loja do state" },
   { caminho: "lib/bling/avisar-reconectar.ts", motivo: "motor do Bling (aviso/cron, sem sessão): acha os donos da loja para o e-mail de reconectar" },
+  { caminho: "lib/montagem/lista.ts", motivo: "lista da montagem do G (loja já resolvida por quem chama): tem mais alguém na equipe?" },
+  { caminho: "lib/montagem/prazos.ts", motivo: "cron das montagens do G (CRON_SECRET, sem sessão): acha a dona para os dois e-mails" },
   { caminho: "app/api/admin/", motivo: "admin da plataforma (getAdminContext)" },
   { caminho: "app/admin/", motivo: "páginas do admin da plataforma" },
 ];

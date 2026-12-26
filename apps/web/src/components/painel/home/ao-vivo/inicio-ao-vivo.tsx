@@ -5,6 +5,7 @@ import { CelebrationModal } from "@/components/painel/celebration-modal";
 import { ActivationChecklist } from "@/components/painel/home/activation-checklist";
 import { AvisoParcial, BannerDesconectado, useAtivacaoNoInicio } from "@/components/painel/home/avisos";
 import type { Campanha, Disparo, Order, Schedule, TenantSettings, TrackedLink } from "@/components/painel/home/types";
+import { LinhaDaMontagem } from "@/components/painel/montagem/linha-da-montagem";
 import type { Group } from "@/lib/mock-data";
 import type { Activation } from "@/lib/onboarding-steps";
 import type { AtividadeDaCampanha } from "@/lib/painel/atividade";
@@ -104,6 +105,7 @@ export function InicioAoVivo({
       <h1 className="sr-only">Início ao vivo</h1>
       {!isConnected && <BannerDesconectado />}
       {partial && <AvisoParcial />}
+      <LinhaDaMontagem />
       {mostrarChecklist && <ActivationChecklist activation={activation} onDismiss={onDismissOnboarding} />}
       <FaixaDeStatus
         atividade={atividade}

@@ -82,7 +82,7 @@ uploads/<tenant_id>/<categoria>/<arquivo>
 ## 5. Stripe
 
 1. Entrar com tenant de teste.
-2. Abrir checkout do plano Essencial.
+2. Abrir checkout do plano P.
 3. Pagar em modo teste.
 4. Confirmar webhook recebido com assinatura valida.
 5. Confirmar `subscriptions` atualizada no Supabase.
@@ -90,9 +90,8 @@ uploads/<tenant_id>/<categoria>/<arquivo>
 7. Fazer cancelamento/downgrade.
 8. Confirmar entitlements aplicados:
    - FREE bloqueia acima de 1 instancia;
-   - Essencial respeita limites configurados;
-   - Growth libera campanhas;
-   - Performance Max remove limites operacionais planejados.
+   - P, M e G nao tem teto de grupo, pessoa nem campanha;
+   - equipe e espaco de arquivos seguem o limite do plano.
 
 ## 6. Engine Baileys
 

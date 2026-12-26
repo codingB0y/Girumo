@@ -56,24 +56,27 @@ test("a home grava visita, seções, dúvida e toques, sem nada digitado", async
   const pagina = await contexto.newPage();
 
   await pagina.goto(`/?utm_source=${origem}&email=alguem@exemplo.com.br`);
-  await expect.poll(async () => nomes(await linhasDe(origem))).toEqual(expect.arrayContaining(["page_view", "section_view:heroi"]));
+  await expect.poll(async () => nomes(await linhasDe(origem))).toEqual(expect.arrayContaining(["page_view", "section_view:topo"]));
 
   await pagina.locator('[data-secao="planos"]').evaluate((el) => el.scrollIntoView({ block: "start" }));
   await expect.poll(async () => nomes(await linhasDe(origem))).toContain("section_view:planos");
 
-  await pagina.locator('[data-onde="planos-recomendado"]').click();
-  // Abrir, fechar e abrir de novo conta uma vez; a que nasce aberta não conta.
-  const duvida = pagina.locator("details[data-duvida]").nth(1).locator("summary");
-  await duvida.click();
-  await duvida.click();
-  await duvida.click();
-  await pagina.locator('[data-outbound="whatsapp_click"][data-onde="rodape"]').click();
+  await pagina.locator('[data-onde="tamanho-m"]').click();
+  // Abrir, fechar e abrir de novo conta uma vez; as que nascem abertas não contam.
+  const duvida = pagina.locator("details[data-duvida]:not([open])").first();
+  const chave = await duvida.getAttribute("data-duvida");
+  const pergunta = pagina.locator(`details[data-duvida="${chave}"] summary`);
+  await pergunta.click();
+  await pergunta.click();
+  await pergunta.click();
+  await pagina.locator('[data-outbound="whatsapp_click"][data-onde="fecho"]').click();
 
   await expect.poll(async () => nomes(await linhasDe(origem))).toEqual(
-    expect.arrayContaining(["signup_click:planos-recomendado", "whatsapp_click:rodape"]),
+    expect.arrayContaining(["signup_click:tamanho-m", "whatsapp_click:fecho", `faq_open:${chave}`]),
   );
   const linhas = await linhasDe(origem);
   expect(nomes(linhas).filter((n) => n === "page_view")).toHaveLength(1);
+  expect(linhas.find((l) => l.placement === "tamanho-m")?.plan).toBe("m");
   expect(nomes(linhas).filter((n) => n.startsWith("faq_open:"))).toHaveLength(1);
   expect(new Set(linhas.map((l) => l.visit_id)).size).toBe(1);
   expect(linhas[0].visit_id).toBeTruthy();
@@ -94,7 +97,7 @@ test("navegador de robô não grava nada", async ({ browser }) => {
   });
 
   await pagina.goto(`/?utm_source=${origem}`);
-  await pagina.locator('[data-outbound="whatsapp_click"][data-onde="rodape"]').click();
+  await pagina.locator('[data-outbound="whatsapp_click"][data-onde="fecho"]').click();
   // O tempo de uma seção virar "vista", para provar que nada sai.
   await pagina.waitForTimeout(1500);
 

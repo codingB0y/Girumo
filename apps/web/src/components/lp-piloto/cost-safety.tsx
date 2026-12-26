@@ -14,7 +14,7 @@ const PROTECOES: ReadonlyArray<{ icone: LucideIcon; destaque: string; resto: str
   {
     icone: ShieldCheck,
     destaque: "Só posta em grupo que você administra.",
-    resto: "Nunca manda mensagem no privado, em nenhum plano.",
+    resto: "Do número dos grupos, nunca manda mensagem no privado.",
   },
   { icone: Clock, destaque: "Ritmo seguro pra cada número.", resto: "Você não precisa configurar intervalo." },
   { icone: Bell, destaque: "Aviso por e-mail", resto: "se o celular desconectar." },

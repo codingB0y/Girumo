@@ -89,10 +89,15 @@ export default function TermosPage() {
           mesmo período até que você cancele.
         </p>
         <p>
+          São três planos: P (Grupos), M (Grupos e anúncio) e G (Tudo montado). Eles se chamavam
+          Essencial, Growth e Operação. Quem assinou antes da troca continua com o preço que
+          contratou, mesmo que o do site seja outro. Se ele for mudar, vale o aviso de 30 dias
+          abaixo.
+        </p>
+        <p>
           A cobrança é processada pela Stripe. Os meios de pagamento aceitos são os exibidos no
-          checkout no momento da contratação. Em meios com confirmação assíncrona, como boleto, o
-          plano é liberado quando o pagamento é confirmado pelo processador — não no momento da
-          emissão.
+          checkout no momento da contratação. No boleto, o plano é liberado quando o boleto é emitido.
+          Se ele não for pago, o acesso aos recursos pagos é encerrado.
         </p>
         <p>
           Se um pagamento falhar, podemos suspender o acesso aos recursos pagos até a regularização.

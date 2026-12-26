@@ -142,7 +142,7 @@ test("o chat do site sai de app. e do apex para o www com 308; /chat puro fica o
 
 test("as páginas aposentadas vão para / só em host do Girumo", () => {
   const regras = retiredHomeRedirects();
-  assert.deepEqual(regras.map((r) => r.source), ["/lp", "/lp2", "/lp3", "/lp4", "/page2", "/home-v2"]);
+  assert.deepEqual(regras.map((r) => r.source), ["/lp", "/lp2", "/lp3", "/lp4", "/page2", "/home-v2", "/home-nova"]);
   for (const r of regras) {
     assert.equal(r.destination, "/");
     // O redirect do Next repassa a query quando o destino não traz a própria: o utm_* do anúncio antigo chega na home.
