@@ -104,9 +104,16 @@ function makeStore(options: FakeOptions = {}) {
       processedEvents.add(stripeEventId);
       return { error: null };
     },
-    async subscriptionMetadata() {
-      if (options.metadataError) return { metadata: null, error: options.metadataError };
-      return { metadata: options.currentMetadata ?? null, error: null };
+    async currentSubscription() {
+      if (options.metadataError) return { metadata: null, saved: null, error: options.metadataError };
+      return { metadata: options.currentMetadata ?? null, saved: null, error: null };
+    },
+    // O que o plano liga tem os próprios testes, com linha que guarda estado: stripe-webhook-plan.test.ts.
+    async applyPlan() {
+      return { unknownCode: null, error: null };
+    },
+    async planGivesInstagram() {
+      return { gives: false, error: null };
     },
     async upsertSubscription(row): Promise<StoreResult> {
       if (upsertError) return { error: upsertError };

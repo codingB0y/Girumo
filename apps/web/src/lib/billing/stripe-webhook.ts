@@ -1,6 +1,7 @@
 import type Stripe from "stripe";
 import type { FunnelEvent } from "@/lib/analytics/funnel-summary";
 import { metadataBase } from "./manual-grant";
+import { planTransition, type SavedSubscription } from "./plan-transition";
 import type { TrialCancelReason } from "./trial";
 
 export const SYSTEM_TENANT_ID = "00000000-0000-0000-0000-000000000001";
@@ -64,9 +65,17 @@ export interface WebhookStore {
   /**
    * `subscriptions.metadata` atual do tenant (null se não há linha). O upsert
    * regrava a coluna inteira, então o webhook mescla por cima disto para não
-   * apagar chaves de outros escritores (`manual_grant` do admin).
+   * apagar chaves de outros escritores (`manual_grant` do admin). `saved` é o resto da
+   * linha, de onde sai se o plano mudou (`plan-transition.ts`).
    */
-  subscriptionMetadata(tenantId: string): Promise<{ metadata: unknown } & StoreResult>;
+  currentSubscription(tenantId: string): Promise<{ metadata: unknown; saved: SavedSubscription | null } & StoreResult>;
+  /**
+   * Liga e desliga o que o plano dá (`apply-plan.ts`); `planId: null` = a loja ficou sem plano.
+   * `unknownCode` = plano que o catálogo do código não tem: nada foi aplicado.
+   */
+  applyPlan(input: { tenantId: string; planId: string | null }): Promise<{ unknownCode: string | null } & StoreResult>;
+  /** O plano da loja dá o Instagram? Loja de antes (lista nula) não: lá ele é só do add-on. */
+  planGivesInstagram(tenantId: string): Promise<{ gives: boolean } & StoreResult>;
   upsertSubscription(row: SubscriptionRow): Promise<StoreResult>;
   insertLog(row: LogRow): Promise<StoreResult>;
   retrieveSubscription(id: string): Promise<Stripe.Subscription>;
@@ -215,7 +224,13 @@ async function handleAddon(addon: AddonId, subscription: Stripe.Subscription, st
     });
     return { error: null };
   }
-  const enabled = estado.live;
+  let enabled = estado.live;
+  if (!enabled && addon === "instagram") {
+    // Quem passou a ter o Instagram no plano cancela o add-on, e não o Instagram.
+    const plano = await store.planGivesInstagram(tenantId);
+    if (plano.error) return { error: plano.error };
+    enabled = plano.gives;
+  }
   if (estado.vivas > 1) {
     // As rotas de assinar barram a segunda, mas um Checkout aberto numa aba e o
     // cartão salvo pago na outra ainda passam. Fica alto no log para estornar.
@@ -241,16 +256,45 @@ async function handleAddon(addon: AddonId, subscription: Stripe.Subscription, st
     tenant_id: tenantId,
     level: "info",
     event: `stripe.addon.${addon}`,
-    message: enabled ? `Add-on ${nome} ativo: ${nome} liberado.` : `Sem add-on ${nome} ativo: ${nome} desligado.`,
+    message: estado.live ? `Add-on ${nome} ativo: ${nome} liberado.` : enabled ? `Sem add-on ${nome}: ${nome} segue pelo plano.` : `Sem add-on ${nome} ativo: ${nome} desligado.`,
     metadata: { stripe_subscription_id: subscription.id, status: subscription.status },
   });
   return { error: null };
+}
+
+async function applyPlan(tenantId: string, planId: string | null, store: WebhookStore): Promise<StoreResult> {
+  const applied = await store.applyPlan({ tenantId, planId });
+  if (applied.error) return { error: applied.error };
+  if (applied.unknownCode) {
+    await store.insertLog({
+      tenant_id: tenantId,
+      level: "warn",
+      event: "stripe.plano.fora_do_catalogo",
+      message: "Plano fora do catálogo: nenhuma função foi ligada nem desligada.",
+      metadata: { plan_code: applied.unknownCode },
+    });
+  }
+  return { error: null };
+}
+
+/**
+ * Dois eventos ao mesmo tempo ("assinou" e "cancelou"): o que perdeu no banco pode ter ligado as funções por último. Vale a
+ * linha que ficou.
+ */
+async function followTheRow(row: SubscriptionRow, store: WebhookStore): Promise<StoreResult> {
+  const { saved, error } = await store.currentSubscription(row.tenant_id);
+  if (error) return { error };
+  if (!saved) return { error: null };
+  const canceled = saved.status === "canceled";
+  if (canceled === (row.status === "canceled") && (canceled || saved.planId === row.plan_id)) return { error: null };
+  return applyPlan(row.tenant_id, canceled ? null : saved.planId, store);
 }
 
 async function upsertSubscription(
   subscription: Stripe.Subscription,
   eventCreatedAt: string,
   store: WebhookStore,
+  options: { takesTheRow?: boolean } = {},
 ): Promise<StoreResult> {
   // A perdedora de dois checkouts de teste simultâneos (ver handleTrialStart). Os
   // eventos dela chegam DEPOIS do cancelamento e sobrescreveriam a linha da
@@ -284,10 +328,10 @@ async function upsertSubscription(
 
   // ponytail: ler-e-mesclar tem janela de corrida com a concessão do admin
   // (ms entre o select e o upsert); `metadata || $1` via RPC fecha, se um dia doer.
-  const current = await store.subscriptionMetadata(tenantId);
+  const current = await store.currentSubscription(tenantId);
   if (current.error) return current;
 
-  const upserted = await store.upsertSubscription({
+  const row: SubscriptionRow = {
     tenant_id: tenantId,
     plan_id: planId,
     stripe_customer_id: String(subscription.customer),
@@ -317,11 +361,29 @@ async function upsertSubscription(
       // Cortesia dada pelo admin (`courtesy.ts`): quando a cobrança volta.
       courtesy_until: subscription.metadata.courtesy_until || null,
     },
-  });
+  };
+
+  // ANTES de gravar: se falhar aqui ou no upsert, a linha segue a de antes, e o reenvio vê a mudança de novo.
+  const transition = planTransition(
+    current.saved,
+    { planId: row.plan_id, stripeSubscriptionId: row.stripe_subscription_id, status: row.status, stripeEventCreatedAt: eventCreatedAt },
+    options,
+  );
+  if (transition) {
+    const applied = await applyPlan(tenantId, transition.apply === "plan" ? transition.planId : null, store);
+    if (applied.error) return applied;
+  }
+
+  const upserted = await store.upsertSubscription(row);
 
   // Este erro era descartado. Era ele que transformava "cliente pagou e a
   // assinatura nao foi gravada" num 200 alegre para o Stripe.
   if (upserted.error) return upserted;
+
+  if (transition) {
+    const followed = await followTheRow(row, store);
+    if (followed.error) return followed;
+  }
 
   // "Cancelou o plano, cai o add-on junto." O store só cancela se o customer não
   // tiver outro plano vivo (reentrega de uma assinatura antiga não derruba o add-on).
@@ -354,7 +416,7 @@ async function resyncTrialWinner(winnerId: string | null, store: WebhookStore): 
   // `now` e nao o `created` deste evento: e uma leitura fresca do Stripe, e o
   // banco descarta evento mais velho que o ultimo gravado (C.2).
   const vencedora = await store.retrieveSubscription(winnerId);
-  return upsertSubscription(vencedora, new Date().toISOString(), store);
+  return upsertSubscription(vencedora, new Date().toISOString(), store, { takesTheRow: true });
 }
 
 /**

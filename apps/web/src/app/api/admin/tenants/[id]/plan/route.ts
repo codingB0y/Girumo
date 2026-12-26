@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminContext } from "@/lib/admin-guard";
+import { applyPlan, applyPlanById } from "@/lib/billing/apply-plan";
 import { buildManualGrant, buildManualRevoke, revokeBlockedByStripe } from "@/lib/billing/manual-grant";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
+
+/** Tirar a Jornada solta as conexões na Zernio, e isso pode terminar depois da resposta. */
+export const maxDuration = 60;
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -76,6 +80,9 @@ export async function POST(req: NextRequest, { params }: Params) {
       );
     }
 
+    const failed = await planNotApplied(() => applyPlan(id, null));
+    if (failed) return failed;
+
     const { error } = await supabase
       .from("subscriptions")
       .update(buildManualRevoke({ adminUserId: admin.authUserId, currentMetadata: atual.metadata, now }))
@@ -101,6 +108,10 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (planError) return NextResponse.json({ error: planError.message }, { status: 500 });
   if (!plan) return NextResponse.json({ error: "Plano não encontrado." }, { status: 404 });
 
+  // Antes de gravar, como no webhook: se falhar, nada foi concedido, e repetir é seguro. Plano fora do catálogo não liga nada.
+  const failed = await planNotApplied(() => applyPlanById(id, plan.id));
+  if (failed) return failed;
+
   const row = buildManualGrant({
     tenantId: id,
     planId: plan.id,
@@ -123,4 +134,14 @@ export async function POST(req: NextRequest, { params }: Params) {
     success: true,
     message: `"${org.name}" agora está no plano ${plan.name} (concessão manual, sem cobrança).`,
   });
+}
+
+async function planNotApplied(apply: () => Promise<unknown>): Promise<NextResponse | null> {
+  try {
+    await apply();
+    return null;
+  } catch (error) {
+    console.error("[admin/tenants/plan] as funções do plano não mudaram:", error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: "Não deu para mudar as funções do plano. Tente de novo." }, { status: 500 });
+  }
 }

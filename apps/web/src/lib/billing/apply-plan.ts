@@ -11,7 +11,7 @@ import { apagarAvisosDeFonte } from "@/lib/stores/jornada-alertas";
 import { esquecerJornada } from "@/lib/stores/jornada-sites";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
-import type { CatalogPlan } from "./plan-catalog";
+import { planByCode, type CatalogPlan } from "./plan-catalog";
 import { planFeaturesChange, type PlanFeaturesChange, type Switch } from "./plan-features";
 import { getStripe } from "./stripe";
 import { assinaturaVivaDoAddon } from "./stripe-webhook";
@@ -131,6 +131,20 @@ export async function applyPlan(tenantId: string, plan: CatalogPlan | null, deps
     await waitAtMost(Promise.all([meta(), deps.disconnectWhatsapp(tenantId)]), deps);
   }
   return change;
+}
+
+/**
+ * O mesmo, a partir da linha de `plans`. Plano que o catálogo do código não tem (o antigo FREE) não aplica nada, e nunca vira
+ * `null`, que tiraria o que a loja tem. Devolve o código não aplicado, para o aviso no log.
+ */
+export async function applyPlanById(tenantId: string, planId: string, deps: ApplyPlanDeps = DEPS): Promise<{ unknownCode: string | null }> {
+  const { data, error } = await getSupabaseAdmin().from("plans").select("code").eq("id", planId).maybeSingle();
+  if (error) throw new Error(error.message);
+  const code = (data as { code?: string } | null)?.code ?? "";
+  const plan = planByCode(code);
+  if (!plan) return { unknownCode: code || "sem código" };
+  await applyPlan(tenantId, plan, deps);
+  return { unknownCode: null };
 }
 
 async function waitAtMost(task: Promise<unknown>, { later, zernioWaitMs }: ApplyPlanDeps): Promise<void> {

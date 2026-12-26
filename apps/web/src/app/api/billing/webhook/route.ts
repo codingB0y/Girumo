@@ -5,6 +5,7 @@ import { trackFunnelEvent } from "@/lib/analytics/funnel-events";
 import { sendEmail } from "@/lib/email/send";
 import { trialEndingEmail } from "@/lib/email/templates";
 import { claimCardFingerprint, claimTrial } from "@/lib/billing/trial-claims";
+import { applyPlan, applyPlanById } from "@/lib/billing/apply-plan";
 import { pauseLiveFlows } from "@/lib/stores/ig-flows";
 import { stopActiveRuns } from "@/lib/stores/ig-runs";
 import { markInviteUsed } from "@/lib/stores/instagram-invites";
@@ -19,6 +20,8 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+/** O que a Zernio não terminou em 4 s (`apply-plan.ts`) continua depois da resposta. */
+export const maxDuration = 60;
 
 const MARKER_EVENT = "stripe.webhook.received";
 const SYSTEM_TENANT_ID = "00000000-0000-0000-0000-000000000001";
@@ -68,13 +71,37 @@ function createStore(): WebhookStore {
       return { error: error?.message ?? null };
     },
 
-    async subscriptionMetadata(tenantId) {
+    async currentSubscription(tenantId) {
       const { data, error } = await supabase
         .from("subscriptions")
-        .select("metadata")
+        .select("metadata, plan_id, stripe_subscription_id, status, stripe_event_created_at")
         .eq("tenant_id", tenantId)
         .maybeSingle();
-      return { metadata: data?.metadata ?? null, error: error?.message ?? null };
+      return {
+        metadata: data?.metadata ?? null,
+        saved: data && {
+          planId: data.plan_id,
+          stripeSubscriptionId: data.stripe_subscription_id,
+          status: data.status,
+          stripeEventCreatedAt: data.stripe_event_created_at,
+        },
+        error: error?.message ?? null,
+      };
+    },
+
+    async applyPlan({ tenantId, planId }) {
+      try {
+        if (planId) return { ...(await applyPlanById(tenantId, planId)), error: null };
+        await applyPlan(tenantId, null);
+        return { unknownCode: null, error: null };
+      } catch (err) {
+        return { unknownCode: null, error: err instanceof Error ? err.message : String(err) };
+      }
+    },
+
+    async planGivesInstagram(tenantId) {
+      const { data, error } = await supabase.from("tenant_settings").select("plan_features").eq("tenant_id", tenantId).maybeSingle();
+      return { gives: (data?.plan_features as string[] | null | undefined)?.includes("instagram") ?? false, error: error?.message ?? null };
     },
 
     async upsertSubscription(row) {

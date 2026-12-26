@@ -68,7 +68,7 @@ test("getJourneyEnabled: sem linha ou com false, desligado", async () => {
 test("setJourneyEnabled faz upsert por tenant_id (a linha pode não existir)", async () => {
   status = 201;
   await store.setJourneyEnabled("loja-a", true);
-  const [p] = pedidos;
+  const p = pedidos[1];
   assert.equal(p.metodo, "POST");
   assert.equal(p.url.pathname, "/rest/v1/tenant_settings");
   assert.equal(p.url.searchParams.get("on_conflict"), "tenant_id");
@@ -76,6 +76,23 @@ test("setJourneyEnabled faz upsert por tenant_id (a linha pode não existir)", a
   const corpo = p.corpo as Record<string, unknown>;
   assert.deepEqual(Object.keys(corpo).sort(), ["journey_enabled", "tenant_id", "updated_at"]);
   assert.equal(corpo.journey_enabled, true);
+});
+
+test("setJourneyEnabled tira o nome da lista do plano no mesmo upsert, e só ele", async () => {
+  for (const enabled of [true, false]) {
+    pedidos.length = 0;
+    linhas = [{ plan_features: ["journey", "ads", "chat"] }];
+    await store.setJourneyEnabled("loja-a", enabled);
+    assert.equal(pedidos[0].url.searchParams.get("tenant_id"), "eq.loja-a");
+    const corpo = pedidos[1].corpo as Record<string, unknown>;
+    assert.deepEqual([corpo.journey_enabled, corpo.plan_features], [enabled, ["journey", "ads", "chat"].filter((f) => f !== "journey")]);
+  }
+  for (const lista of [null, [], ["ads"]]) {
+    pedidos.length = 0;
+    linhas = [{ plan_features: lista }];
+    await store.setJourneyEnabled("loja-a", true);
+    assert.ok(!("plan_features" in (pedidos[1].corpo as object)), "lista sem o nome não é regravada");
+  }
 });
 
 test("erro do banco rejeita com a mensagem", async () => {
