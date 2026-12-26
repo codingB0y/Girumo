@@ -6,6 +6,17 @@
 
 > **Série Jornada:** o contrato das rotas novas está em [`jornada/`](jornada/README.md), um arquivo por PR.
 
+> **Trava de plano (contrato 4 dos planos P, M e G):** recurso que o plano não dá leva
+> `403 { code: "fora_do_plano", size: "m" | "g", error }`, sem cache, depois da permissão. Loja com `plan_features`
+> nulo nunca leva. Erro ao ler a lista é o `500` da própria rota. Rotas que devolvem:
+> - Anúncios (`size: "m"`): `GET /api/resultados/anuncios` e `/pessoas`, `GET|POST /api/anuncios/gasto`,
+>   `PATCH /api/anuncios/gasto/[id]` (o `DELETE` nunca trava).
+> - Meta (`size: "m"`): `POST /api/anuncios/meta/conectar` e `GET /api/anuncios/meta` só sem conexão;
+>   `PATCH /api/anuncios/meta` sempre; `DELETE` nunca. O `GET` com conexão responde `200` com `foraDoPlano: "m"`
+>   e listas vazias, e a volta (`/volta`) de conexão nova termina em `?meta=erro_liberacao`.
+> - Yampi (`size: "m"`): `POST /api/integracoes/yampi`, menos para quem já tem conexão, Recuperar ou Rastreio; o
+>   `GET` traz `fora_do_plano: "m"` nesse mesmo caso.
+
 ## Existente (devzap-groups, Next route handlers)
 
 ### GET /r/:slug

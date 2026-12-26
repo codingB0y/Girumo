@@ -4,6 +4,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 
 import { useConfirmacao } from "@/components/painel/confirmacao";
+import { ehForaDoPlano } from "@/lib/billing/fora-do-plano-texto";
 import type { ContaDaTela, EstadoDaMetaNaTela, RetornoDaMeta } from "@/lib/jornada/gasto/meta-contrato";
 import { avisoAoDesconectar } from "@/lib/jornada/publicos/tela";
 import { custo } from "@/lib/resultados/anuncios-tela";
@@ -102,15 +103,17 @@ export function VistaDaMeta({ estado, ocupado, erro, mensagem, acoes }: {
 }) {
   if (!("contas" in estado)) return null;
   const conectar = estado.liberada && (!estado.conectada || estado.reautorizar);
+  // Fora do plano: só a conexão (reconectar e desconectar). Nada que prometa gasto na tela.
+  const travada = estado.foraDoPlano !== undefined;
   return (
     <section aria-labelledby="meta-titulo" className={cn(CARTAO, "grid gap-3.5")}>
       <div>
         <h2 id="meta-titulo" className="font-brand text-20 font-bold text-volt-950">
           Gasto automático da Meta
         </h2>
-        <p className={AJUDA}>A Girumo só lê o gasto. Não cria, não muda e não pausa anúncio.</p>
+        {!travada && <p className={AJUDA}>A Girumo só lê o gasto. Não cria, não muda e não pausa anúncio.</p>}
       </div>
-      {mensagem && (
+      {mensagem && !(travada && mensagem === VOLTA.conectado) && (
         <p role="status" className="pn-aviso rounded-lg">
           {mensagem}
         </p>
@@ -120,6 +123,7 @@ export function VistaDaMeta({ estado, ocupado, erro, mensagem, acoes }: {
           {erro}
         </p>
       )}
+      {travada && !estado.reautorizar && <p className="text-15 text-volt-950">A Meta continua conectada.</p>}
       {estado.reautorizar && <p className="text-15 text-danger-700">A conexão caiu e o gasto parou de atualizar.</p>}
       {conectar && (
         <div>
@@ -128,7 +132,7 @@ export function VistaDaMeta({ estado, ocupado, erro, mensagem, acoes }: {
           </button>
         </div>
       )}
-      {estado.conectada && estado.contas.length === 0 && (
+      {estado.conectada && !travada && estado.contas.length === 0 && (
         <p className={AJUDA}>Conectado. As contas e o gasto aparecem depois da próxima leitura, em até 6 horas.</p>
       )}
       {estado.contas.length > 0 && (
@@ -210,6 +214,8 @@ export function CartaoDaMeta({ aoMudar }: { aoMudar: () => void }) {
       const r = await authenticatedFetch(ROTA, { cache: "no-store" });
       const corpo: unknown = await r.json();
       if (r.ok && temForma(corpo)) setEstado(corpo);
+      // Desconectou uma loja fora do plano: não há mais o que mostrar.
+      else if (r.status === 403 && ehForaDoPlano(corpo)) setEstado(null);
     } catch {
       // Sem resposta, o cartão fica como está; o resto da aba não depende dele.
     }

@@ -1,3 +1,4 @@
+import { recusaForaDoPlano } from "@/lib/billing/fora-do-plano";
 import { leadParaOPainel } from "@/lib/painel/inicio-carga";
 import { periodoDaBusca } from "@/lib/resultados/periodo-anuncios";
 import { anuncioDaBusca, paraAGaveta, type ContatosDoAnuncio } from "@/lib/resultados/pessoas-do-anuncio";
@@ -41,6 +42,8 @@ export async function GET(req: Request): Promise<Response> {
   if (!anuncio.ok) return resposta({ error: anuncio.erro }, 400);
 
   try {
+    const recusa = await recusaForaDoPlano(tenantId, "ads");
+    if (recusa) return recusa;
     const pessoas = await pessoasDoAnuncio(tenantId, periodo.periodo, anuncio.chave);
     if (anuncio.lista === null) return resposta(paraAGaveta(pessoas), 200);
 

@@ -1,3 +1,4 @@
+import { recusaForaDoPlano } from "@/lib/billing/fora-do-plano";
 import { dayBR } from "@/lib/date-br";
 import { contextoDoGasto, resposta } from "@/lib/resultados/contexto-do-gasto";
 import { campanhasDisponiveis, type RespostaDoGasto } from "@/lib/resultados/gasto-de-anuncio";
@@ -22,6 +23,13 @@ const ROTA = "api/anuncios/gasto";
 export async function GET(req: Request): Promise<Response> {
   const ctx = await contextoDoGasto(req, ROTA);
   if (ctx instanceof Response) return ctx;
+  try {
+    const recusa = await recusaForaDoPlano(ctx.tenantId, "ads");
+    if (recusa) return recusa;
+  } catch (e) {
+    console.error(`[${ROTA}] plano ${ctx.tenantId}: ${(e as Error).message}`);
+    return resposta({ error: "Não deu para carregar os lançamentos de gasto." }, 500);
+  }
 
   const hoje = dayBR(new Date());
   const [lista, relatorio] = await Promise.allSettled([
@@ -59,6 +67,8 @@ export async function POST(req: Request): Promise<Response> {
   if (!lido.success) return resposta({ error: ERRO_DO_CORPO }, 400);
 
   try {
+    const recusa = await recusaForaDoPlano(ctx.tenantId, "ads");
+    if (recusa) return recusa;
     return resposta(await criarGasto(ctx.tenantId, ctx.autor, lido.data), 201);
   } catch (e) {
     console.error(`[${ROTA}] ${ctx.tenantId}: ${(e as Error).message}`);

@@ -5,6 +5,7 @@ import { type JSX, type ReactNode, useCallback, useEffect, useRef, useState } fr
 import { useConfirmacao } from "@/components/painel/confirmacao";
 import { useRole } from "@/components/painel/role-provider";
 import { useToast } from "@/components/toast";
+import { hasPermission } from "@/lib/permissions";
 import type { CartaoYampi } from "@/lib/yampi/cartao";
 import type { ResultadoDaConferencia } from "@/lib/yampi/conferir";
 import { authenticatedFetch } from "@/lib/supabase/client";
@@ -28,7 +29,7 @@ async function erroDaResposta(res: Response, padrao: string): Promise<string> {
  * nem é chamada. `children` são os blocos de cada módulo (o Recuperar monta o mesmo componente nos Ajustes dele).
  */
 export function Yampi({ children }: { children?: ReactNode }): JSX.Element | null {
-  const { can, carregado } = useRole();
+  const { can, carregado, role } = useRole();
   const toast = useToast();
   const { pedirConfirmacao, folhaDeConfirmacao } = useConfirmacao();
   // `can()` devolve true enquanto o papel não chegou: sem `carregado`, o operador dispararia a leitura.
@@ -196,6 +197,7 @@ export function Yampi({ children }: { children?: ReactNode }): JSX.Element | nul
         onDesconectar={() => void desconectar()}
         erroDoFrete={erroDoFrete}
         onSalvarPedido={(n) => void salvarPedido(n)}
+        podePedir={role !== null && hasPermission(role, "billing:view")}
       >
         {children}
       </PainelDaYampi>

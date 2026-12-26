@@ -4,11 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { FaixaDoFiltro, textoDoFiltroVazio, tituloDoFiltro } from "@/components/painel/contatos/faixa-do-filtro";
 import { ContatosVitrine, type Contagens, type Filtro } from "@/components/painel/contatos/vitrine/contatos-vitrine";
+import { ForaDoPlano } from "@/components/painel/fora-do-plano";
+import { useRole } from "@/components/painel/role-provider";
+import type { TamanhoQueFalta } from "@/lib/billing/fora-do-plano-texto";
 import { casaComBusca, lerBuscaDeContato } from "@/lib/painel/busca-de-contato";
 import { buscar } from "@/lib/painel/carregar";
 import type { carregarContagemDeLeads } from "@/lib/painel/inicio-carga";
 import type { Carga, Lead } from "@/lib/painel/types";
 import type { MonthlyOrder } from "@/lib/painel-metrics";
+import { hasPermission } from "@/lib/permissions";
 import { ehContatosDoAnuncio, filtroDaUrl, type FiltroDoAnuncio } from "@/lib/resultados/pessoas-do-anuncio";
 
 /** Contatos por página da loja; "Carregar mais" pede a próxima. */
@@ -40,6 +44,9 @@ export default function PainelContatos() {
   const [caixaCarregando, setCaixaCarregando] = useState(true);
   // Vindo da gaveta "Ver quem" (Resultados › Anúncios): só quem veio por um anúncio.
   const [filtro, setFiltro] = useState<FiltroDoAnuncio | null>(null);
+  // Plano sem Anúncios: o recorte por anúncio vem travado da rota.
+  const [falta, setFalta] = useState<TamanhoQueFalta | null>(null);
+  const { role } = useRole();
   // Da lista que está na tela: a da loja ou a do filtro. Erro nunca vira "ninguém entrou".
   const [cargaDaLista, setCargaDaLista] = useState<Carga>("carregando");
   // Contada no banco: a lista para em 1000 linhas e loja grande passa disso.
@@ -143,6 +150,9 @@ export default function PainelContatos() {
       (c) => {
         if (esta === ultima.current) setCargaDaLista(c);
       },
+      (r) => {
+        if (esta === ultima.current) setFalta(r.size);
+      },
     );
   }, []);
 
@@ -157,6 +167,7 @@ export default function PainelContatos() {
   const verTodos = () => {
     window.history.replaceState(null, "", "/painel/contatos");
     setFiltro(null);
+    setFalta(null);
     carregarTodos(status, busca);
   };
 
@@ -199,6 +210,9 @@ export default function PainelContatos() {
           vazio={filtroVazio ? textoDoFiltroVazio(filtro.lista) : null}
           aoTentarDeNovo={() => carregarFiltro(filtro)}
           aoVerTodos={verTodos}
+          travada={
+            falta ? <ForaDoPlano recurso="ads" podePedir={role !== null && hasPermission(role, "billing:view")} /> : undefined
+          }
         />
       )}
       {/* Com filtro, erro e vazio ficam só na faixa: o vazio da Vitrine fala da loja inteira. */}

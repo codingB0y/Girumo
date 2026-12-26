@@ -1,3 +1,4 @@
+import { ehForaDoPlano, type ForaDoPlano } from "@/lib/billing/fora-do-plano-texto";
 import type { Carga } from "@/lib/painel/types";
 
 /**
@@ -26,17 +27,25 @@ export function buscarLista<T>(
   return buscar(url, (corpo): corpo is T[] => Array.isArray(corpo), guardar, marcar);
 }
 
-/** Idem para qualquer forma: corpo que `valido` recusa é erro, nunca dado. */
+/**
+ * Idem para qualquer forma: corpo que `valido` recusa é erro, nunca dado.
+ * `foraDoPlano`: a tela que tem trava de plano recebe o corpo do 403 (antes de `marcar("erro")`, para o erro não piscar).
+ */
 export async function buscar<T>(
   url: string,
   valido: (corpo: unknown) => corpo is T,
   guardar: (valor: T) => void,
   marcar: (carga: Carga) => void,
+  foraDoPlano?: (corpo: ForaDoPlano) => void,
 ): Promise<T | null> {
   marcar("carregando");
   try {
     const resposta = await fetch(url, { cache: "no-store" });
     if (!resposta.ok) {
+      if (foraDoPlano && resposta.status === 403) {
+        const recusa: unknown = await resposta.json().catch(() => null);
+        if (ehForaDoPlano(recusa)) foraDoPlano(recusa);
+      }
       marcar("erro");
       return null;
     }

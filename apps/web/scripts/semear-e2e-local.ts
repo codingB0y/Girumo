@@ -76,6 +76,27 @@ async function semearLojaDasConversas(
   })));
 }
 
+/** Dona da loja de `painel-fora-do-plano.spec.ts`, no P: a lista do plano está preenchida, e vazia. */
+const EMAIL_DOS_PLANOS = "qa-planos@girumo.test";
+
+/** Uma loja à parte: a de QA segue com a lista nula, como toda loja de antes dos planos P, M e G. */
+async function semearLojaDosPlanos(
+  inserir: (tabela: string, linhas: Record<string, unknown>[]) => Promise<unknown>,
+  donaId: string,
+): Promise<void> {
+  const loja = crypto.randomUUID();
+  await inserir("organizations", [
+    { id: loja, tenant_id: loja, name: "Loja Exemplo Planos", slug: "loja-exemplo-planos", status: "active" },
+  ]);
+  await inserir("memberships", [
+    { tenant_id: loja, user_id: donaId, role: "owner", invited_email: EMAIL_DOS_PLANOS, accepted_at: new Date().toISOString() },
+  ]);
+  await inserir("users", [
+    { tenant_id: loja, auth_user_id: donaId, email: EMAIL_DOS_PLANOS, name: "Loja Exemplo", metadata: { fixture: true } },
+  ]);
+  await inserir("tenant_settings", [{ tenant_id: loja, site_enabled: true, plan_features: [] }]);
+}
+
 async function semear(): Promise<void> {
   const env = {
     ...process.env,
@@ -220,6 +241,7 @@ async function semear(): Promise<void> {
   await inserir("logs", [{ tenant_id: outra, event: "e2e.semente", message: "Registro de exemplo" }]);
 
   await semearLojaDasConversas(banco, inserir, await criarUsuario(EMAIL_DAS_CONVERSAS, exigir("E2E_PASSWORD")));
+  await semearLojaDosPlanos(inserir, await criarUsuario(EMAIL_DOS_PLANOS, exigir("E2E_PASSWORD")));
 
   // Prova que a semente cobre os quatro estados: a regra é do banco e pode mudar sem avisar.
   const { data: estados, error } = await banco.rpc("campaign_group_states", { p_tenant: tenantId, p_campaign: comGrupos.id });
