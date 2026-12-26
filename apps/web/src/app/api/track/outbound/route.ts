@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * POST /api/track/outbound — beacon do clique que SAI do nosso domínio.
+ * POST /api/track/outbound — beacon das paginas publicas (visita, secao vista e toques).
  *
  * O clique em `wa.me` é o desfecho que o plano de SEO mede, e é justamente o
  * único que o servidor nunca enxerga: o browser navega para outro host e nada
@@ -27,9 +27,9 @@ export async function POST(req: Request) {
   if (isBotUserAgent(ua)) return new Response(null, { status: 204 });
 
   const ip = hashIp(req);
-  // Teto por IP no próprio handler, além do teto do middleware: 20 cliques de
-  // saída por minuto já é muito para uma pessoa lendo uma página.
-  if (await isRateLimited("outbound", req, 20)) {
+  // Teto por IP no próprio handler, além do teto do middleware. Uma visita inteira
+  // manda a página, até 14 seções, as dúvidas abertas e os toques.
+  if (await isRateLimited("outbound", req, 60)) {
     return new Response(null, { status: 204 });
   }
 
@@ -50,12 +50,15 @@ export async function POST(req: Request) {
     return new Response(null, { status: 204 });
   }
 
-  const { event, sourcePath, attribution } = parsed.value;
+  const { event, sourcePath, placement, plan, visitId, attribution } = parsed.value;
 
   try {
     const { error } = await getSupabaseAdmin().from("acquisition_events").insert({
       event_name: event,
       source_path: sourcePath,
+      placement,
+      plan,
+      visit_id: visitId,
       referrer: attribution.referrer,
       utm_source: attribution.utm_source,
       utm_medium: attribution.utm_medium,

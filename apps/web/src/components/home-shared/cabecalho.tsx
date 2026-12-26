@@ -66,6 +66,8 @@ export function HomeCabecalho() {
         </a>
         <a
           href={SIGNUP_URL}
+          data-outbound="signup_click"
+          data-onde="topo"
           className={cn(
             "inline-flex h-10 items-center whitespace-nowrap rounded-full bg-acid-500 px-[15px] text-sm font-bold hover:bg-[#B8FF5C] lg:h-[46px] lg:px-[22px] lg:text-[15px]",
             FOCO,

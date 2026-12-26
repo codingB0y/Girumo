@@ -1,5 +1,5 @@
 import { FirstTouchCookie } from "@/components/analytics/first-touch-cookie";
-import { OutboundTracker } from "@/components/lp3/outbound-tracker";
+import { OutboundTracker } from "@/components/analytics/outbound-tracker";
 import { PilotoDuvidas, PilotoFecho, PilotoRodape } from "@/components/lp-piloto/closing";
 import { PilotoConta, PilotoSeguranca } from "@/components/lp-piloto/cost-safety";
 import { PilotoRecursos } from "@/components/lp-piloto/features";

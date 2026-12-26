@@ -1,8 +1,27 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { RECUPERAR_MENSAL_CENTS, bloqueioDoRecuperar, checkoutRecuperarParams, precoRecuperar } from "./recuperar-addon";
+import {
+  RECUPERAR_MENSAL_CENTS,
+  VENDA_DO_RECUPERAR_ABERTA,
+  bloqueioDoRecuperar,
+  checkoutRecuperarParams,
+  precoRecuperar,
+} from "./recuperar-addon";
 
-test("preço mensal fixo e id vindo do ambiente, sem espaço", () => {
+test("venda fechada: sem preço mesmo com STRIPE_PRICE_RECUPERAR preenchido", () => {
+  assert.equal(VENDA_DO_RECUPERAR_ABERTA, false);
+  const antes = process.env.STRIPE_PRICE_RECUPERAR;
+  try {
+    process.env.STRIPE_PRICE_RECUPERAR = "price_rc";
+    assert.equal(precoRecuperar(), null);
+  } finally {
+    if (antes === undefined) delete process.env.STRIPE_PRICE_RECUPERAR;
+    else process.env.STRIPE_PRICE_RECUPERAR = antes;
+  }
+});
+
+// Volta a rodar sozinho quando a venda reabrir.
+test("preço mensal fixo e id vindo do ambiente, sem espaço", { skip: !VENDA_DO_RECUPERAR_ABERTA }, () => {
   assert.equal(RECUPERAR_MENSAL_CENTS, 12_700);
   const antes = process.env.STRIPE_PRICE_RECUPERAR;
   try {
