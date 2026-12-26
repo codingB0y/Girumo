@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { IMPLANTACAO_CENTS, MENSAL_CENTS } from "@/lib/billing/instagram-preco";
-import { SEED_PLAN_CATALOG } from "@/lib/billing/plan-codes";
+import { PLAN_CATALOG, type PlanFeature } from "@/lib/billing/plan-catalog";
 import { TRIAL_DAYS } from "@/lib/billing/trial";
 import { MODELOS_PRONTOS } from "@/lib/modelos/registro";
 import {
@@ -25,7 +25,6 @@ import { IMAGENS, POST_PASSOS } from "./imagens";
 
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../public");
 const [P, M, G] = TAMANHOS;
-const limites = (codigo: string) => SEED_PLAN_CATALOG.find((plano) => plano.code === codigo)?.limits;
 
 /** Tudo o que a página escreve a partir daqui, para procurar palavra e número. */
 const TEXTO = [
@@ -37,18 +36,40 @@ const TEXTO = [
   ...COSTURA.flatMap(({ titulo, texto }) => [titulo, texto]),
 ].join("\n");
 
-test("são três tamanhos, na ordem P, M e G, e cada um custa mais que o anterior", () => {
-  assert.deepEqual(TAMANHOS.map(({ letra }) => letra), ["p", "m", "g"]);
-  assert.ok(P.preco < M.preco && M.preco < G.preco);
+test("a página vende os três tamanhos do catálogo, em reais redondos", () => {
+  assert.deepEqual(TAMANHOS.map(({ letra, nome, preco }) => [letra, nome, preco]), [
+    ["p", "Grupos", 197],
+    ["m", "Grupos e anúncio", 297],
+    ["g", "Tudo montado", 697],
+  ]);
 });
 
-test("a equipe que a página promete é a que o plano libera", () => {
-  const equipe = [limites("ESSENCIAL"), limites("GROWTH"), limites("PERFORMANCE_MAX")].map((l) => l?.team_members);
-  assert.deepEqual(TAMANHOS.map((t) => t.equipe), equipe);
+test("a equipe e o espaço da página são os que o plano libera", () => {
+  assert.deepEqual(TAMANHOS.map((t) => t.equipe), [3, 10, 50]);
   for (const { equipe: n, itens } of TAMANHOS) assert.ok(itens.includes(`${n} pessoas na equipe, contando você`));
-  const linha = COMPARACAO.find(({ item }) => item === "Pessoas na equipe, contando você");
-  assert.deepEqual([linha?.p, linha?.m, linha?.g], equipe.map(String));
-  assert.ok(TEXTO.includes(`${P.equipe} pessoas no P, ${M.equipe} no M, ${G.equipe} no G`));
+  assert.ok(TEXTO.includes("3 pessoas no P, 10 no M, 50 no G"));
+  assert.ok(TEXTO.includes("5 GB no P, 20 GB no M, 50 GB no G"));
+});
+
+test("a comparação diz que vem só o que o plano liga", () => {
+  const LIGA: Readonly<Record<string, readonly PlanFeature[]>> = {
+    "De onde veio cada pedido": ["journey"],
+    "Quanto cada anúncio voltou": ["ads"],
+    "Site em 11 modelos e chat": ["full_site", "chat"],
+    "Pedido da Yampi entra sozinho": ["yampi"],
+    "Instagram responde sozinho": ["instagram"],
+    "Pedido do Bling entra sozinho": ["bling"],
+    "Aviso da venda para a Meta": ["bling"],
+    "Lista de compradoras no Google": ["audiences"],
+  };
+  for (const [item, recursos] of Object.entries(LIGA)) {
+    const linha = COMPARACAO.find((l) => l.item === item);
+    assert.ok(linha, item);
+    for (const { size, features } of PLAN_CATALOG) {
+      assert.equal(linha[size] === true, recursos.every((r) => features.includes(r)), `${item} no ${size}`);
+    }
+  }
+  assert.deepEqual(new Set(Object.values(LIGA).flat()), new Set(PLAN_CATALOG[2].features));
 });
 
 test("as contas com o Instagram saem do preço que o checkout cobra", () => {

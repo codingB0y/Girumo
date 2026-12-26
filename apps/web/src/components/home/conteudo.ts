@@ -1,9 +1,10 @@
 import { WHATSAPP_URL } from "@/components/lp3/landing-data";
 import { IMPLANTACAO_CENTS, MENSAL_CENTS } from "@/lib/billing/instagram-preco";
+import { PLAN_CATALOG, type PlanSize } from "@/lib/billing/plan-catalog";
 
 /**
- * O que a página principal diz e quanto custa. Fica fora dos componentes para `conteudo.test.ts` conferir cada número
- * com o código que o cumpre: preço, equipe, ritmo de post, dias de teste, modelos.
+ * O que a página principal diz. Preço, equipe e espaço vêm do catálogo (`plan-catalog.ts`); o resto fica fora dos
+ * componentes para `conteudo.test.ts` conferir cada número com o código que o cumpre: ritmo de post, dias de teste, modelos.
  */
 
 /** "R$ 1.284", com o espaço que não deixa o R$ sozinho no fim da linha. */
@@ -17,7 +18,7 @@ export function zap(texto: string): string {
   return `${origin}${pathname}?text=${encodeURIComponent(texto)}`;
 }
 
-export type Letra = "p" | "m" | "g";
+export type Letra = PlanSize;
 
 interface Tamanho {
   letra: Letra;
@@ -32,14 +33,17 @@ interface Tamanho {
 
 const INSTAGRAM_MES = MENSAL_CENTS / 100;
 const INSTAGRAM_MONTAR = IMPLANTACAO_CENTS / 100;
-const PRECO: Readonly<Record<Letra, number>> = { p: 197, m: 297, g: 697 };
+const [P, M, G] = PLAN_CATALOG;
+const PRECO: Readonly<Record<Letra, number>> = { p: P.priceCents / 100, m: M.priceCents / 100, g: G.priceCents / 100 };
+const pessoas = ({ limits }: typeof P) => `${limits.team_members} pessoas na equipe, contando você`;
+const gigas = ({ limits }: typeof P) => `${limits.uploads_mb / 1024} GB`;
 
 export const TAMANHOS: readonly Tamanho[] = [
   {
-    letra: "p",
-    nome: "Grupos",
+    letra: P.size,
+    nome: P.name,
     preco: PRECO.p,
-    equipe: 3,
+    equipe: P.limits.team_members,
     resumo: "Um link, o post nos seus grupos e quanto cada um vendeu.",
     itens: [
       "Quantos grupos você tiver",
@@ -47,14 +51,14 @@ export const TAMANHOS: readonly Tamanho[] = [
       "Post nos grupos que você escolher, na hora ou na agenda",
       "Quanto cada grupo vendeu",
       "Página do grupo, link da bio e QR",
-      "3 pessoas na equipe, contando você",
+      pessoas(P),
     ],
   },
   {
-    letra: "m",
-    nome: "Grupos e anúncio",
+    letra: M.size,
+    nome: M.name,
     preco: PRECO.m,
-    equipe: 10,
+    equipe: M.limits.team_members,
     resumo: `Por ${reais(PRECO.m - PRECO.p)} a mais, mostra de onde veio cada pedido e quanto o anúncio trouxe de volta.`,
     soma: "Tudo do P, e também:",
     itens: [
@@ -63,14 +67,14 @@ export const TAMANHOS: readonly Tamanho[] = [
       "Ficha de cada cliente, do anúncio ao pedido",
       "Site em 11 modelos e chat que pergunta antes da vendedora",
       "Pedido da Yampi entra sozinho",
-      "10 pessoas na equipe, contando você",
+      pessoas(M),
     ],
   },
   {
-    letra: "g",
-    nome: "Tudo montado",
+    letra: G.size,
+    nome: G.name,
     preco: PRECO.g,
-    equipe: 50,
+    equipe: G.limits.team_members,
     resumo: `O M com Instagram sai ${reais(PRECO.m + INSTAGRAM_MES)}, mais ${reais(INSTAGRAM_MONTAR)} para montar. Aqui vem o Instagram, o Bling e a montagem.`,
     soma: "Tudo do M, e também:",
     itens: [
@@ -78,7 +82,7 @@ export const TAMANHOS: readonly Tamanho[] = [
       "Pedido do Bling entra sozinho e avisa a Meta da venda",
       "Lista de compradoras no seu Google Ads. Para a Meta, sai em arquivo",
       "A gente monta em uma semana",
-      "50 pessoas na equipe, contando você",
+      pessoas(G),
     ],
   },
 ];
@@ -104,7 +108,12 @@ export const COMPARACAO: readonly { item: string; p: boolean | string; m: boolea
   { item: "Aviso da venda para a Meta", p: false, m: false, g: true },
   { item: "Lista de compradoras no Google", p: false, m: false, g: true },
   { item: "A gente monta em uma semana", p: false, m: false, g: true },
-  { item: "Pessoas na equipe, contando você", p: "3", m: "10", g: "50" },
+  {
+    item: "Pessoas na equipe, contando você",
+    p: String(P.limits.team_members),
+    m: String(M.limits.team_members),
+    g: String(G.limits.team_members),
+  },
 ];
 
 /** Mensagem que a visitante manda para a sócia ou a vendedora. */
@@ -120,7 +129,7 @@ interface ItemDoRomaneio {
 }
 
 const MG = ["m", "g"] as const;
-const G = ["g"] as const;
+const SO_G = ["g"] as const;
 
 export const ROMANEIO_DE = "Janeiro de 2027";
 
@@ -181,7 +190,7 @@ export const ROMANEIO: readonly { nome: string; itens: readonly ItemDoRomaneio[]
       { texto: "Quanto cada grupo vendeu" },
       { texto: "De onde veio cada pedido, com o que ficou sem origem", em: MG, novo: true },
       { texto: "Pedido da Yampi entra sozinho", em: MG },
-      { texto: "Pedido do Bling entra sozinho", em: G },
+      { texto: "Pedido do Bling entra sozinho", em: SO_G },
       { texto: "Ficha da cliente, do anúncio ao pedido", em: MG, novo: true },
       { texto: "Funil: visitou, deixou o contato, pediu, pagou", em: MG, novo: true },
       { texto: "Venda e origem no e-mail de segunda", em: MG, novo: true },
@@ -204,17 +213,18 @@ export const ROMANEIO: readonly { nome: string; itens: readonly ItemDoRomaneio[]
       { texto: "Google Ads ligado na sua conta, com o gasto entrando sozinho", em: MG, novo: true },
       { texto: "A palavra do Google que trouxe contato e pedido", em: MG, novo: true },
       { texto: "Aviso quando o anúncio do Google gasta e não vende", em: MG, novo: true },
-      { texto: "Avisa a Meta das vendas do Bling", em: G },
-      { texto: "Lista de compradoras no seu Google Ads. Para a Meta, sai em arquivo", em: G },
+      { texto: "Avisa a Meta das vendas do Bling", em: SO_G },
+      { texto: "Lista de compradoras no seu Google Ads. Para a Meta, sai em arquivo", em: SO_G },
     ],
   },
   {
     nome: "Equipe",
     itens: [
       { texto: "Vendedora com acesso dela: anota e vê só as vendas dela. Se você liberar, posta também" },
-      { texto: "3 pessoas no P, 10 no M, 50 no G, contando você" },
+      { texto: `${P.limits.team_members} pessoas no P, ${M.limits.team_members} no M, ${G.limits.team_members} no G, contando você` },
+      { texto: `Espaço para fotos e vídeos: ${gigas(P)} no P, ${gigas(M)} no M, ${gigas(G)} no G` },
       { texto: "1 celular postando nos grupos" },
-      { texto: "A gente monta tudo em uma semana", em: G },
+      { texto: "A gente monta tudo em uma semana", em: SO_G },
     ],
   },
 ];
@@ -223,7 +233,7 @@ export const TOTAL_DO_ROMANEIO = ROMANEIO.reduce((soma, { itens }) => soma + ite
 
 /** A linha embaixo de cada grupo do romaneio: "2 itens no P, 7 no M, 8 no G". */
 export function quantosVem({ nome, itens }: (typeof ROMANEIO)[number]): string {
-  if (nome === "Equipe") return "3, 10 ou 50 pessoas";
+  if (nome === "Equipe") return `${P.limits.team_members}, ${M.limits.team_members} ou ${G.limits.team_members} pessoas`;
   const g = itens.length;
   if (nome === "Instagram") return `${g} itens, no G ou à parte`;
   const p = itens.filter(({ em }) => !em).length;
