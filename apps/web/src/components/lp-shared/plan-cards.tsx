@@ -1,21 +1,8 @@
-import { Fragment } from "react";
 import { Check } from "lucide-react";
 import { WhatsAppIcon } from "@/components/landing/icons";
-import { PLANS, WHATSAPP_URL, type Plan } from "@/components/lp3/landing-data";
-import { withWhatsAppText } from "@/components/lp-shared/lead-message";
 import type { LpVariant } from "@/components/lp-shared/lp-data";
+import { PLANOS_DE_ANUNCIO, linkDoPlano, type PlanoDeAnuncio } from "@/components/lp-shared/planos";
 import { cn } from "@/lib/utils";
-
-/**
- * No celular os cartões empilham com o recomendado primeiro; no desktop voltam
- * para a ordem de PLANS (Essencial, Growth, Operação) pelo `order` do grid.
- * O DOM segue a ordem do celular, que é onde chega o tráfego de anúncio.
- */
-const ORDEM_CELULAR = [...PLANS].sort((a, b) => Number(b.featured) - Number(a.featured));
-const ORDEM_DESKTOP = ["lg:order-1", "lg:order-2", "lg:order-3"] as const;
-
-/** "Quero a Operação", "Quero o Growth". */
-const ARTIGO: Record<string, "o" | "a"> = { Operação: "a" };
 
 const FOCO = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-volt-950";
 
@@ -40,22 +27,16 @@ interface EstiloPlanos {
   focoDestaque: string;
   /** Ícone do WhatsApp no botão do recomendado (cartaz e atacado, como nos mockups). */
   ctaComIcone: boolean;
-  /** Linha compacta de Essencial e Operação no celular. */
-  compacta: string;
-  compactaNome: string;
-  compactaResumo: string;
-  compactaPreco: string;
-  compactaMes: string;
 }
 
-/** Entre 1024 e 1279 px o cartão é estreito: fonte e margem menores pra "Quero o Essencial" caber numa linha. */
+/** Entre 1024 e 1279 px o cartão é estreito: fonte e margem menores pra o botão caber numa linha. */
 const PILULA =
   "mt-auto inline-flex min-h-[58px] w-full items-center justify-center gap-2.5 rounded-full border-2 px-5 text-center text-lg font-extrabold transition-colors lg:px-4 lg:text-base xl:px-7 xl:text-lg";
 const PILULA_CLARA = "border-volt-950 bg-paper-0 text-volt-950 hover:bg-[#C4FF74]";
 
 const ESTILO: Record<LpVariant, EstiloPlanos> = {
   cartaz: {
-    grade: "gap-3.5 lg:gap-5",
+    grade: "gap-5",
     cartao: "gap-3.5 rounded-[14px] border-[1.5px] border-volt-950 bg-white p-[22px] text-volt-950 lg:gap-4 lg:p-[30px]",
     cartaoDestaque: "bg-acid-500",
     // Etiqueta kraft recortada em seta (.etq-volt do mockup); o furo é o ::before.
@@ -74,14 +55,9 @@ const ESTILO: Record<LpVariant, EstiloPlanos> = {
     ctaDestaque: "bg-volt-950 text-paper-0 hover:bg-volt-800",
     focoDestaque: "",
     ctaComIcone: true,
-    compacta: "rounded-[14px] border-[1.5px] border-volt-950 bg-white px-[18px] py-4 text-volt-950",
-    compactaNome: "font-[family-name:var(--font-cartaz)] text-[26px] font-black leading-[.9] [font-stretch:68%]",
-    compactaResumo: "mt-1 text-sm text-slate-600",
-    compactaPreco: "font-[family-name:var(--font-cartaz)] text-[30px] font-black leading-none [font-stretch:68%]",
-    compactaMes: "text-sm font-extrabold [font-stretch:80%]",
   },
   piloto: {
-    grade: "gap-3 lg:gap-5",
+    grade: "gap-5",
     cartao:
       "gap-3 rounded-[20px] border border-line-200 bg-white p-[22px] text-volt-950 shadow-[0_1px_2px_rgba(7,25,35,.06),0_12px_32px_rgba(7,25,35,.08)] lg:gap-4 lg:p-7",
     cartaoDestaque: "border-transparent bg-volt-950 text-paper-0",
@@ -101,15 +77,9 @@ const ESTILO: Record<LpVariant, EstiloPlanos> = {
     // O recomendado do piloto é volt-950: anel volt ali não aparece.
     focoDestaque: "focus-visible:outline-acid-500",
     ctaComIcone: false,
-    compacta:
-      "rounded-[20px] border border-line-200 bg-white px-[18px] py-4 text-volt-950 shadow-[0_1px_2px_rgba(7,25,35,.06),0_12px_32px_rgba(7,25,35,.08)]",
-    compactaNome: "text-lg font-extrabold",
-    compactaResumo: "text-[13px] text-slate-600",
-    compactaPreco: "text-2xl font-extrabold leading-[1.04] tracking-[-.03em]",
-    compactaMes: "text-[13px]",
   },
   atacado: {
-    grade: "gap-3 lg:gap-[22px]",
+    grade: "gap-5 lg:gap-[22px]",
     cartao: "gap-3 rounded-[22px] border-2 border-volt-950 bg-white p-5 text-volt-950 lg:gap-3.5 lg:rounded-3xl lg:p-[26px]",
     cartaoDestaque: "bg-acid-500 shadow-[0_6px_0_#071923] lg:shadow-[0_8px_0_#071923]",
     selo:
@@ -128,11 +98,6 @@ const ESTILO: Record<LpVariant, EstiloPlanos> = {
     ctaDestaque: "border-volt-950 bg-volt-950 text-paper-0 hover:bg-volt-800",
     focoDestaque: "",
     ctaComIcone: true,
-    compacta: "rounded-2xl border-2 border-volt-950 bg-white px-4 py-3.5 text-volt-950",
-    compactaNome: "text-[17px] font-bold",
-    compactaResumo: "text-xs font-semibold text-slate-600",
-    compactaPreco: "font-[family-name:var(--font-spartan)] text-2xl font-black leading-none tracking-[-.02em]",
-    compactaMes: "text-xs",
   },
 };
 
@@ -156,17 +121,13 @@ function Preco({ variant, valor, e }: { variant: LpVariant; valor: number; e: Es
 }
 
 interface CartaoProps {
-  plano: Plan;
+  plano: PlanoDeAnuncio;
   variant: LpVariant;
-}
-
-function linkDoPlano(plano: Plan): string {
-  return withWhatsAppText(WHATSAPP_URL, `Olá! Quero saber do plano ${plano.name}.`);
 }
 
 function Cartao({ plano, variant }: CartaoProps) {
   const e = ESTILO[variant];
-  const destaque = plano.featured;
+  const destaque = plano.recomendado;
 
   return (
     <article
@@ -174,19 +135,19 @@ function Cartao({ plano, variant }: CartaoProps) {
         "relative flex flex-col",
         e.cartao,
         destaque && e.cartaoDestaque,
-        // No celular, só o recomendado aparece inteiro; os outros viram LinhaCompacta.
-        !destaque && "hidden lg:flex",
-        ORDEM_DESKTOP[PLANS.indexOf(plano)],
       )}
     >
       {destaque && <span className={cn("absolute whitespace-nowrap", e.selo)}>O que a gente recomenda</span>}
-      <h3 className={e.nome}>{plano.name}</h3>
-      <p className={cn(e.quem, destaque && e.quemDestaque)}>{plano.who}</p>
+      <h3 className={e.nome}>
+        {plano.letra.toUpperCase()} · {plano.nome}
+      </h3>
+      <p className={cn(e.quem, destaque && e.quemDestaque)}>{plano.resumo}</p>
 
-      <Preco variant={variant} valor={plano.price} e={e} />
+      <Preco variant={variant} valor={plano.preco} e={e} />
 
       <ul className={cn("flex flex-col gap-2 lg:gap-2.5", e.lista, destaque && e.listaDestaque)}>
-        {plano.features.map((item) => (
+        {plano.soma && <li className="font-bold">{plano.soma}</li>}
+        {plano.itens.map((item) => (
           <li key={item} className="flex gap-2 lg:gap-2.5">
             <Check
               aria-hidden
@@ -200,40 +161,14 @@ function Cartao({ plano, variant }: CartaoProps) {
       <a
         href={linkDoPlano(plano)}
         data-outbound="whatsapp_click"
+        data-plano={plano.letra}
         className={cn(e.cta, destaque ? e.ctaDestaque : e.ctaLivre, FOCO, destaque && e.focoDestaque)}
       >
         {destaque && e.ctaComIcone && <WhatsAppIcon className="size-5 shrink-0 text-acid-500 lg:size-[22px]" />}
-        Quero {ARTIGO[plano.name] ?? "o"} {plano.name}
+        Quero o {plano.letra.toUpperCase()}
       </a>
+      {!plano.temTeste && <p className={cn(e.quem, destaque && e.quemDestaque)}>Sem teste grátis: a gente fecha com você no WhatsApp.</p>}
     </article>
-  );
-}
-
-/**
- * Essencial e Operação no celular: uma linha com nome, resumo e preço, como nos
- * três mockups mobile. O recomendado fica inteiro em cima, e a seção não vira
- * três telas de rolagem. No desktop some, e os três cartões ficam lado a lado.
- */
-function LinhaCompacta({ plano, variant }: CartaoProps) {
-  const e = ESTILO[variant];
-
-  return (
-    <a
-      href={linkDoPlano(plano)}
-      data-outbound="whatsapp_click"
-      className={cn("flex items-center justify-between gap-4 lg:hidden", e.compacta, FOCO)}
-    >
-      <span className="min-w-0">
-        <span className={cn("block", e.compactaNome)}>{plano.name}</span>
-        <span className={cn("block", e.compactaResumo)}>{plano.short}</span>
-      </span>
-      <span className="shrink-0 text-right">
-        <span className={cn("block whitespace-nowrap tabular-nums", e.compactaPreco)}>
-          R$ {plano.price}
-          <span className={e.compactaMes}>/mês</span>
-        </span>
-      </span>
-    </a>
   );
 }
 
@@ -242,7 +177,7 @@ interface PlanCardsProps {
   className?: string;
 }
 
-/** Os três cartões, no preço mensal. Todo número sai de PLANS. */
+/** Os três tamanhos inteiros, na ordem P, M, G, também no celular. Todo número sai do catálogo. */
 export function PlanCards({ variant, className }: PlanCardsProps) {
   const e = ESTILO[variant];
 
@@ -250,11 +185,8 @@ export function PlanCards({ variant, className }: PlanCardsProps) {
     <div className={cn("flex flex-col gap-3.5", className)}>
       {/* pt: o selo do recomendado sobra 16–18 px acima do cartão. */}
       <div className={cn("grid pt-5 lg:grid-cols-3 lg:items-stretch", e.grade)}>
-        {ORDEM_CELULAR.map((plano) => (
-          <Fragment key={plano.name}>
-            <Cartao plano={plano} variant={variant} />
-            {!plano.featured && <LinhaCompacta plano={plano} variant={variant} />}
-          </Fragment>
+        {PLANOS_DE_ANUNCIO.map((plano) => (
+          <Cartao key={plano.letra} plano={plano} variant={variant} />
         ))}
       </div>
     </div>

@@ -82,7 +82,7 @@ export function PilotoPlanos() {
             </span>
           </span>
           <p className="text-sm leading-[1.45] lg:text-[17px] lg:leading-normal">
-            <b className="font-bold">Testa 7 dias grátis. Cancelou antes, não paga nada.</b> A cobrança só começa no
+            <b className="font-bold">Testa o P ou o M 7 dias grátis. Cancelou antes, não paga nada.</b> A cobrança só começa no
             8º dia, e a gente avisa antes por e-mail. Depois, cancela na própria tela, sem multa.
           </p>
         </div>
