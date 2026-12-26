@@ -2,7 +2,6 @@ import "server-only";
 
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
-import { concedePlano } from "./entitlements";
 import { planByCode, type PlanFeature } from "./plan-catalog";
 
 /**
@@ -21,7 +20,10 @@ export async function tenantHasFeature(tenantId: string, feature: PlanFeature): 
 
 /**
  * O plano da loja dá o Instagram, sem contar o add-on? Quem pergunta é o fim do add-on, para não desligar de quem segue
- * pagando por ele no G. Loja de antes não tem lista: aí responde o plano que está dando acesso a ela, cortesia incluída.
+ * pagando por ele no G. Loja de antes não tem lista: aí responde o plano da assinatura viva, cortesia incluída.
+ *
+ * Viva como em `assinaturaVivaDoAddon`: em `past_due` o Stripe ainda tenta cobrar, e o Instagram desligado não voltaria sozinho
+ * quando ela pagasse.
  */
 export async function planGivesInstagram(tenantId: string): Promise<boolean> {
   const supabase = getSupabaseAdmin();
@@ -30,9 +32,9 @@ export async function planGivesInstagram(tenantId: string): Promise<boolean> {
   const features = (settings.data as { plan_features?: string[] | null } | null)?.plan_features ?? null;
   if (features) return features.includes("instagram");
 
-  const { data, error } = await supabase.from("subscriptions").select("status, metadata, current_period_end, plans(code)").eq("tenant_id", tenantId).maybeSingle();
+  const { data, error } = await supabase.from("subscriptions").select("status, plans(code)").eq("tenant_id", tenantId).maybeSingle();
   if (error) throw new Error(error.message);
-  if (!data || !concedePlano(data)) return false;
+  if (!data || !["active", "trialing", "past_due"].includes(String(data.status))) return false;
   const plan = data.plans as unknown as { code?: string } | null;
   return planByCode(plan?.code)?.features.includes("instagram") ?? false;
 }

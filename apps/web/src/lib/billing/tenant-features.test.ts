@@ -6,7 +6,6 @@ import { after, before, beforeEach, test } from "node:test";
 /** PostgREST falso: a query é a de produção, só a rede é trocada. `tenantHasFeature` é provada em apply-plan.test.ts. */
 
 const STORE = "loja-exemplo";
-const FUTURE = "2099-01-01T00:00:00Z";
 const tables: Record<string, Record<string, unknown> | null> = {};
 let down = "";
 const postgrest = createServer((req, res) => {
@@ -31,26 +30,30 @@ beforeEach(() => {
   tables.tenant_settings = { plan_features: null };
 });
 
-const subscribe = (code: string, status: string, metadata: Record<string, unknown> = {}, current_period_end = FUTURE) =>
-  void (tables.subscriptions = { status, metadata, current_period_end, plans: { code } });
+const subscribe = (code: string, status: string, metadata: Record<string, unknown> = {}) =>
+  void (tables.subscriptions = { status, metadata, plans: { code } });
 
-test("loja de antes: responde o plano que está dando acesso", async () => {
+test("loja de antes: responde o plano da assinatura viva", async () => {
   subscribe("PERFORMANCE_MAX", "active");
   assert.equal(await planGivesInstagram(STORE), true);
   tables.tenant_settings = null;
   assert.equal(await planGivesInstagram(STORE), true, "sem linha em tenant_settings também é loja de antes");
-  subscribe("PERFORMANCE_MAX", "trialing", { courtesy_until: FUTURE });
+  subscribe("PERFORMANCE_MAX", "trialing", { courtesy_until: "2099-01-01T00:00:00Z" });
   assert.equal(await planGivesInstagram(STORE), true, "meses grátis pelo Stripe");
   subscribe("PERFORMANCE_MAX", "active", { manual_grant: { granted_at: "2026-12-01T00:00:00Z" } });
   assert.equal(await planGivesInstagram(STORE), true, "plano dado à mão");
+
+  subscribe("PERFORMANCE_MAX", "past_due", { stripe_status: "past_due" });
+  assert.equal(await planGivesInstagram(STORE), true, "o Stripe ainda tenta cobrar");
 
   for (const code of ["GROWTH", "ESSENCIAL", "FREE"]) {
     subscribe(code, "active");
     assert.equal(await planGivesInstagram(STORE), false, code);
   }
-  for (const status of ["canceled", "past_due", "unpaid"]) {
-    subscribe("PERFORMANCE_MAX", status);
-    assert.equal(await planGivesInstagram(STORE), false, status);
+  // `incomplete` do Stripe vira `unpaid` na linha.
+  for (const [status, stripe_status] of [["canceled", "canceled"], ["unpaid", "unpaid"], ["unpaid", "incomplete"]]) {
+    subscribe("PERFORMANCE_MAX", status, { stripe_status });
+    assert.equal(await planGivesInstagram(STORE), false, stripe_status);
   }
   tables.subscriptions = null;
   assert.equal(await planGivesInstagram(STORE), false, "sem assinatura");

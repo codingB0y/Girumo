@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type Stripe from "stripe";
 
 import { PLAN_CATALOG, type PlanFeature } from "./plan-catalog";
-import { planFeaturesChange, type Switch } from "./plan-features";
+import { planFeaturesChange, SWITCHES, type Switch } from "./plan-features";
 import type { SavedSubscription } from "./plan-transition";
 import { handleStripeEvent, type LogRow, type SubscriptionRow, type WebhookStore } from "./stripe-webhook";
 
@@ -72,7 +72,7 @@ function world(start: { switches?: Partial<Record<Switch, boolean>>; row?: Saved
       const between = state.between;
       state.between = null;
       await between?.();
-      return { unknownCode: null, error: null };
+      return { unknownCode: null, leftOn: c.features === null ? SWITCHES.filter((s) => state.switches[s]) : undefined, error: null };
     },
     planGivesInstagram: async () => ({ gives: state.features?.includes("instagram") ?? false, error: state.fail === "read" ? "banco fora" : null }),
     async upsertSubscription(row: SubscriptionRow) {
@@ -288,6 +288,9 @@ test("loja de antes: renovação, past_due e a volta dele não aplicam nada, e c
   assert.deepEqual(w.state.applied, []);
   await w.event("plan_m", "canceled");
   assert.deepEqual([w.state.switches, w.state.features], [ALL_ON, null]);
+  await w.event("plan_m", "canceled");
+  const warnings = w.state.logs.filter((l) => l.event === "billing.plano.loja_de_antes_cancelou");
+  assert.deepEqual(warnings.map((l) => [l.tenant_id, l.level, l.metadata.ligado]), [[TENANT, "warn", ["journey", "chat", "instagram"]]], "um aviso só, mesmo com dois eventos");
 });
 
 test("o preço do G sai do catálogo: a renovação de quem paga o G não desliga nada", async () => {
@@ -307,7 +310,7 @@ test("plano fora do catálogo: avisa e não mexe no que está ligado", async () 
   assert.ok(w.state.logs.some((l) => l.event === "stripe.plano.fora_do_catalogo"));
 });
 
-test("fim do add-on de Instagram: segue ligado no G, e desliga no M e em loja de antes", async () => {
+test("fim do add-on de Instagram: segue com o Instagram na lista, e desliga sem ele (loja de antes: tenant-features.test.ts)", async () => {
   for (const [plan, on] of [["plan_g", true], ["plan_m", false], [null, false]] as const) {
     const w = world({ switches: { instagram: true } });
     w.state.addonLive = true;

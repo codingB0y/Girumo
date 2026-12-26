@@ -41,7 +41,7 @@ export { CAPABILITY_LIMIT_KEY, CAPABILITY_TABLE } from "./capability-limits";
 type LinhaDeAssinatura = { status: string | null; metadata: unknown; current_period_end: string | null };
 
 /** A regra de `subscriptionAccess` sobre a linha crua de `subscriptions`. */
-export function concedePlano(linha: LinhaDeAssinatura): boolean {
+function concedePlano(linha: LinhaDeAssinatura): boolean {
   return subscriptionAccess(
     {
       status: linha.status,

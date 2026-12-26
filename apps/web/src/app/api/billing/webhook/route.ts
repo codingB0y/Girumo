@@ -105,8 +105,8 @@ function createStore(): WebhookStore {
     async applyPlan({ tenantId, planId, ...options }) {
       try {
         if (planId) return { ...(await applyPlanById(tenantId, planId, undefined, options)), error: null };
-        await applyPlan(tenantId, null, undefined, options);
-        return { unknownCode: null, error: null };
+        const { leftOn } = await applyPlan(tenantId, null, undefined, options);
+        return { unknownCode: null, leftOn, error: null };
       } catch (err) {
         return { unknownCode: null, error: err instanceof Error ? err.message : String(err) };
       }

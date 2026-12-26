@@ -106,7 +106,7 @@ test("cancelar loja de antes: nem grava nem chama ninguém", async () => {
   for (const before of [null, { ...NEW_STORE, journey_enabled: true, chat_enabled: true, instagram_enabled: true }]) {
     row = before;
     const { calls, deps } = fakeDeps();
-    assert.deepEqual(await applyPlan(STORE, null, deps), { features: null, turnOn: [], turnOff: [] });
+    assert.deepEqual(await applyPlan(STORE, null, deps), { features: null, turnOn: [], turnOff: [], leftOn: before ? ["journey", "chat", "instagram"] : [] });
     assert.deepEqual([writes, calls], [[], []]);
   }
 });

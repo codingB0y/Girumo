@@ -12,7 +12,7 @@ import { esquecerJornada } from "@/lib/stores/jornada-sites";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import { planByCode, type CatalogPlan } from "./plan-catalog";
-import { planFeaturesChange, type PlanFeaturesChange, type Switch } from "./plan-features";
+import { planFeaturesChange, SWITCHES, type PlanFeaturesChange, type Switch } from "./plan-features";
 import { getStripe } from "./stripe";
 import { assinaturaVivaDoAddon } from "./stripe-webhook";
 
@@ -93,7 +93,7 @@ export async function applyPlan(
   plan: CatalogPlan | null,
   deps: ApplyPlanDeps = DEPS,
   { keepOldStore = false, onlyIfChanged = false }: ApplyPlanOptions = {},
-): Promise<PlanFeaturesChange> {
+): Promise<PlanFeaturesChange & { leftOn?: Switch[] }> {
   const { data, error } = await getSupabaseAdmin()
     .from("tenant_settings")
     .select("journey_enabled, chat_enabled, instagram_enabled, instagram_disabled_at, plan_features")
@@ -117,7 +117,8 @@ export async function applyPlan(
     current,
     instagramAddonLive: losesInstagram && (await deps.instagramAddonLive(tenantId)),
   });
-  if (change.features === null) return change;
+  // Loja de antes que cancelou: nada desliga, e quem chamou diz o que ficou no ar.
+  if (change.features === null) return { ...change, leftOn: SWITCHES.filter((s) => switches[s]) };
   if (onlyIfChanged && !change.turnOn.length && !change.turnOff.length && String(change.features) === String(current)) return change;
 
   // Um upsert só: a chave ligada sem o nome na lista viraria "à mão" para sempre. E só as chaves que mudam, para não desfazer

@@ -44,27 +44,38 @@ async function snapshot(id: string) {
   return { ...(settings as { instagram_enabled: boolean; instagram_disabled_at: string | null; plan_features: string[] | null }), live: flows!.length, running: runs!.length };
 }
 
-async function addonEnds(id: string): Promise<void> {
+async function deliver(type: string, subscription: object): Promise<void> {
   // Em pedaços: o scan de segredos do verify casa o literal inteiro, mesmo falso.
   process.env.STRIPE_SECRET_KEY = "sk_" + "test_falsa";
   process.env.STRIPE_WEBHOOK_SECRET = "whsec_" + "segredo_inventado";
   const { getStripe } = await import("./stripe");
   mock.method(getStripe().subscriptions, "list", (() => []) as never);
   const { POST } = await import("@/app/api/billing/webhook/route");
-  const object = { id: `sub_addon_${id}`, object: "subscription", customer: `cus_${id}`, status: "canceled", metadata: { addon: "instagram", tenant_id: id }, items: { data: [] } };
-  const payload = JSON.stringify({ id: `evt_${randomUUID()}`, type: "customer.subscription.deleted", created: Math.floor(Date.now() / 1000), data: { object } });
+  const payload = JSON.stringify({ id: `evt_${randomUUID()}`, type, created: Math.floor(Date.now() / 1000), data: { object: { object: "subscription", ...subscription } } });
   const header = getStripe().webhooks.generateTestHeaderString({ payload, secret: process.env.STRIPE_WEBHOOK_SECRET! });
   const res = await POST(new Request("http://girumo.test/api/billing/webhook", { method: "POST", headers: { "stripe-signature": header }, body: payload }));
   assert.equal(res.status, 200, await res.clone().text());
 }
 
-test("no G, pago ou em cortesia, o Instagram, a automação e a conversa seguem", { skip: SKIP }, async () => {
-  for (const [status, metadata] of [["active", {}], ["trialing", { courtesy_until: "2099-01-01T00:00:00Z" }]] as const) {
+const addonEnds = (id: string): Promise<void> =>
+  deliver("customer.subscription.deleted", { id: `sub_addon_${id}`, customer: `cus_${id}`, status: "canceled", metadata: { addon: "instagram", tenant_id: id }, items: { data: [] } });
+
+test("no G, pago, em cortesia ou com a fatura atrasada, o Instagram, a automação e a conversa seguem", { skip: SKIP }, async () => {
+  for (const [status, metadata] of [["active", {}], ["trialing", { courtesy_until: "2099-01-01T00:00:00Z" }], ["past_due", { stripe_status: "past_due" }]] as const) {
     const id = await oldStore("PERFORMANCE_MAX", status, metadata);
     const before = await snapshot(id);
     assert.deepEqual(before, { instagram_enabled: true, instagram_disabled_at: null, plan_features: null, live: 1, running: 1 });
     await addonEnds(id);
     assert.deepEqual(await snapshot(id), before);
+    if (status !== "past_due") continue;
+    // A linha passa a ter a assinatura, para o pagamento ser só a volta do atraso.
+    await must(db().from("subscriptions").update({ stripe_subscription_id: `sub_plano_${id}`, stripe_price_id: `price_${id}` }).eq("tenant_id", id));
+    const { plan_id: planId } = (await must(db().from("subscriptions").select("plan_id").eq("tenant_id", id).single())) as { plan_id: string };
+    await deliver("customer.subscription.updated", {
+      id: `sub_plano_${id}`, customer: `cus_${id}`, status: "active", cancel_at_period_end: false, cancel_at: null, canceled_at: null,
+      metadata: { tenant_id: id, plan_id: planId, plan_code: "PERFORMANCE_MAX" }, items: { data: [{ price: { id: `price_${id}`, unit_amount: 100 } }] },
+    });
+    assert.deepEqual(await snapshot(id), before, "pagou: continua ligado");
   }
 });
 
