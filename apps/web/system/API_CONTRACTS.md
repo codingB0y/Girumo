@@ -219,14 +219,16 @@ da campanha), porque a lista de `/api/leads` para em 1000 linhas:
 Domínio em Postgres/Prisma (`prisma/schema.prisma`, `src/lib/db.ts`). Modelo: Account(tenant)/Plan/
 Subscription/Invoice (ver DB_SCHEMA.md). Auth real (e-mail+senha por conta) substitui a senha única.
 Escopo fase 1 = híbrido: cadastro/pagamento MANUAL; checkout/recorrência Asaas automáticos vêm depois.
-`accountId` da sessão lido por `src/lib/session.ts` (`getSessionAccountId()`).
+`accountId` da sessão lido por `src/lib/session.ts` (`getSessionClaims()`).
 
 ### POST /api/auth/signup  ✅ (público)
 Body `{ name, email, password(≥6) }` → cria `Account` (passwordHash bcrypt) + assina cookie de sessão (`sub=accountId`).
 → `201 { id, name, email }` | `409` e-mail já existe | `400` inválido.
+Grava o registro de acesso (abaixo, em "Registros de acesso").
 
 ### POST /api/auth/login  ✅ (público) — substituiu o login por senha única
 Body `{ email, password }` → valida hash, assina sessão. → `200 { id, name, email }` | `401` | `403` conta CANCELED.
+Grava o registro de acesso.
 
 ### GET /api/plans  ✅ (navegador, sessão)
 → `{ id, code, name, limits, price_cents, stripe_price_id, sort_order }[]`, os ativos, por `sort_order`. `stripe_price_id` nulo = não
@@ -789,22 +791,24 @@ Spec: `docs/superpowers/specs/2026-12-25-exclusao-de-loja-encerrada-design.md`. 
 nenhuma rota grava. Os 90 dias contam dela (`lib/encerramento/prazo.ts`).
 
 - `GET /api/cron/encerramentos` (uma vez por dia, `isCronAuthorized`) → `200 { ok: true, vencidas, aVencer, comPlano,
-  avisosNovos, email, semToque, paradas, acessosVencidos, montagens }` · `401` · `500 { error: "falhou" }`. Avisa no sino do admin
-  (`admin_alerts`, uma vez por loja e por semana) e por e-mail. A encerrada com um plano valendo só conta em `comPlano`: o aviso
-  diz para reativar ou tirar o plano. `semToque` é `null` com a chave desligada, e então nada é apagado; ligada, é
-  `{ lojas, ficaram, acessos }`, o que a rotina apagou sozinha. As que `ficaram`, por falha ou por falta de tempo, vão para o
-  sino com o motivo. `paradas` e `acessosVencidos` são o que ainda espera alguém depois dela, e vão para o sino uma vez por
-  semana: as exclusões que não terminaram, contando a de loja já apagada em que apareceu dado depois, e os registros de acesso
-  com mais de 6 meses. Dá `500` também quando não leu a chave (e então nada saiu) ou quando o sino não guardou um aviso da
-  rotina (e as lojas já saíram).
+  avisosNovos, email, semToque, acessosApagados, paradas, acessosVencidos, montagens }` · `401` · `500 { error: "falhou" }`. Avisa
+  no sino do admin (`admin_alerts`, uma vez por loja e por semana) e por e-mail. A encerrada com um plano valendo só conta em
+  `comPlano`: o aviso diz para reativar ou tirar o plano. `semToque` é `null` com a chave desligada, e então nenhuma loja é apagada;
+  ligada, é `{ lojas, ficaram }`, o que a rotina apagou sozinha. As que `ficaram`, por falha ou por falta de tempo, vão para o
+  sino com o motivo. `acessosApagados`: os registros de acesso com mais de 184 dias que saíram, de todas as lojas, com a chave
+  ligada ou não. `paradas` e `acessosVencidos` são o que ainda espera alguém depois dela, e vão para o sino uma vez por semana: as
+  exclusões que não terminaram, contando a de loja já apagada em que apareceu dado depois, e os registros de acesso que ela já
+  devia ter apagado (mais de 186 dias; o normal é zero). Dá `500` também quando não leu a chave (e então nenhuma loja saiu), quando
+  não apagou os registros vencidos ou quando o sino não guardou um aviso da rotina (e as lojas já saíram).
   Ao lado, sem um segurar o outro, passa pelas montagens do G: `montagens` é `{ avisadas, encerradas, erros }`, e com `erros` a
   resposta inteira vem com `500`.
 - `POST /api/admin/encerramentos/chave` `{ ligada: boolean }` → `200 { success: true, message }` · `400` · `401` · `500`. A chave
   "apagar sem o toque" (`store_deletion_settings`), com quem mudou e quando.
 - `POST /api/admin/encerramentos/acessos` → `200 { success: true, message }` · `401` · `500`. Apaga os registros de acesso com mais
-  de 6 meses (184 dias).
-- `DELETE /api/auth/account`: antes de tudo, copia os registros de acesso do login para `access_records` (6 meses), com o acesso
-  de agora. Se a cópia falhar, `500` e nada muda. Encerra toda loja em que só este login é dono. A que tem outro dono segue
+  de 6 meses (184 dias), para quando a rotina não conseguiu.
+- `DELETE /api/auth/account`: antes de tudo, completa os registros de acesso do login em `access_records` com o que só a sessão
+  aberta e o aceite dos termos têm, mais o acesso de agora (menos quando é um admin da Girumo no lugar da pessoa). Se falhar, `500`
+  e nada muda. Encerra toda loja em que só este login é dono. A que tem outro dono segue
   inteira, e a que já estava suspensa continua suspensa.
 - `POST /api/admin/tenants/[id]/actions` `{ action: "delete", nome, ativa }` → `200 { success: true, message, faltou }` (admin da
   Girumo). Apaga a loja inteira por `lib/encerramento/apagar-loja.ts`, o único caminho que apaga uma loja. `nome` é o nome da
@@ -820,3 +824,16 @@ nenhuma rota grava. Os 90 dias contam dela (`lib/encerramento/prazo.ts`).
 - Encerrar uma loja (suspender, uma ou várias, ou o dono apagar a conta) cancela também o plano que não tem assinatura no Stripe.
   Suspender avisa em `message` quando era um plano dado à mão: reativar não o traz de volta.
 - Tabela nova com `tenant_id` entra em `lib/encerramento/destinos.ts`, senão o botão recusa e o CI reprova.
+
+## Registros de acesso — 26/12/2026
+
+Spec: `docs/superpowers/specs/2026-12-26-registros-de-acesso-design.md`. IP, data e hora em `access_records`, por 6 meses. Nenhuma
+resposta mudou: sem registro, a rota responde igual e o motivo vai para o log.
+
+- `POST /api/auth/login`, `/api/auth/signup` e `/api/auth/oauth-complete` gravam a entrada antes de responder (até 3 s). Rota nova
+  que abrir sessão chama `registrarEntrada` (`lib/auth/registro-de-acesso.ts`).
+- `getTenantContext`, `getAdminContext` e `findMembershipTenantId` gravam o uso com a sessão aberta, um por pessoa, IP e dia, depois
+  da resposta. Rota nova que conferir a sessão passa por um deles.
+- O cookie `dz_session` leva em `imp` o código do admin da Girumo que usa no lugar da pessoa (`impersonatedBy`, em `SessionClaims` e
+  `TenantContext`): o registro é dele, e não dela. Quem assina a sessão de novo repassa a marca. Com ela, `getAdminContext`
+  recusa (`401`), mesmo que a pessoa também seja admin: é preciso encerrar a troca antes.
