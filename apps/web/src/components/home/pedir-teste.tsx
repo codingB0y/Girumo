@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type FormEvent } from "react";
+import { sendAcquisitionEvent } from "@/lib/analytics/send-event";
 import { cn } from "@/lib/utils";
 import { IconeZap } from "./botoes";
 import { zap } from "./conteudo";
@@ -30,6 +31,7 @@ export function PedirTeste() {
 
   function enviar(evento: FormEvent) {
     evento.preventDefault();
+    sendAcquisitionEvent("ad_test_sent", { placement: "teste-do-anuncio" });
     const link = campo.current?.value.trim();
     window.open(zap(`Oi, Igor. Testa para mim como se fosse cliente${link ? `: ${link}` : "."}`), "_blank", "noopener");
   }

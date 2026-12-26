@@ -1,5 +1,5 @@
 import { FirstTouchCookie } from "@/components/analytics/first-touch-cookie";
-import { OutboundTracker } from "@/components/lp3/outbound-tracker";
+import { OutboundTracker } from "@/components/analytics/outbound-tracker";
 import { BarraFixa } from "./barra-fixa";
 import { Cabecalho } from "./cabecalho";
 import { Caminho } from "./caminho";
