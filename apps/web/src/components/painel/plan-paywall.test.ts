@@ -9,7 +9,7 @@ import type { TrialView } from "@/lib/billing/trial";
 import { modoDoPaywall, PlanPaywall } from "./plan-paywall";
 
 const ELEGIVEL: TrialView = { elegivel: true, emTeste: null, cartaoRepetido: false };
-const TESTE = { fim: "2026-10-10T15:00:00.000Z", plano: "Essencial", precoCents: 9700, semCobranca: false };
+const TESTE = { fim: "2026-10-10T15:00:00.000Z", codigo: "ESSENCIAL", plano: "Essencial", precoCents: 9700, semCobranca: false };
 const EM_TESTE: TrialView = { elegivel: false, emTeste: TESTE, cartaoRepetido: false };
 
 const fonte = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "plan-paywall.tsx"), "utf8");
