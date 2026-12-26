@@ -6,6 +6,7 @@ import { sendEmail } from "@/lib/email/send";
 import { trialEndingEmail } from "@/lib/email/templates";
 import { claimCardFingerprint, claimTrial } from "@/lib/billing/trial-claims";
 import { applyPlan, applyPlanById } from "@/lib/billing/apply-plan";
+import { planGivesInstagram } from "@/lib/billing/tenant-features";
 import { pauseLiveFlows } from "@/lib/stores/ig-flows";
 import { stopActiveRuns } from "@/lib/stores/ig-runs";
 import { markInviteUsed } from "@/lib/stores/instagram-invites";
@@ -112,8 +113,11 @@ function createStore(): WebhookStore {
     },
 
     async planGivesInstagram(tenantId) {
-      const { data, error } = await supabase.from("tenant_settings").select("plan_features").eq("tenant_id", tenantId).maybeSingle();
-      return { gives: (data?.plan_features as string[] | null | undefined)?.includes("instagram") ?? false, error: error?.message ?? null };
+      try {
+        return { gives: await planGivesInstagram(tenantId), error: null };
+      } catch (err) {
+        return { gives: false, error: err instanceof Error ? err.message : String(err) };
+      }
     },
 
     async upsertSubscription(row) {

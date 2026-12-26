@@ -76,7 +76,7 @@ export interface WebhookStore {
    * `unknownCode` = plano que o catálogo do código não tem: nada foi aplicado.
    */
   applyPlan(input: { tenantId: string; planId: string | null } & ApplyPlanOptions): Promise<{ unknownCode: string | null } & StoreResult>;
-  /** O plano da loja dá o Instagram? Loja de antes (lista nula) não: lá ele é só do add-on. */
+  /** O plano da loja dá o Instagram, sem contar o add-on (`tenant-features.ts`)? */
   planGivesInstagram(tenantId: string): Promise<{ gives: boolean } & StoreResult>;
   /** Linhas de `plans` com o preço. É catálogo global: sem filtro de tenant. */
   planByPrice: PlanByPrice;
