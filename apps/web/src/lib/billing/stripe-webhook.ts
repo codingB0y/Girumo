@@ -1,6 +1,7 @@
 import type Stripe from "stripe";
 import type { FunnelEvent } from "@/lib/analytics/funnel-summary";
 import { metadataBase } from "./manual-grant";
+import { planoDaAssinatura, type PlanByPrice } from "./plano-da-assinatura";
 import type { TrialCancelReason } from "./trial";
 
 export const SYSTEM_TENANT_ID = "00000000-0000-0000-0000-000000000001";
@@ -67,6 +68,8 @@ export interface WebhookStore {
    * apagar chaves de outros escritores (`manual_grant` do admin).
    */
   subscriptionMetadata(tenantId: string): Promise<{ metadata: unknown } & StoreResult>;
+  /** Linhas de `plans` com o preço. É catálogo global: sem filtro de tenant. */
+  planByPrice: PlanByPrice;
   upsertSubscription(row: SubscriptionRow): Promise<StoreResult>;
   insertLog(row: LogRow): Promise<StoreResult>;
   retrieveSubscription(id: string): Promise<Stripe.Subscription>;
@@ -267,10 +270,13 @@ async function upsertSubscription(
   }
 
   const tenantId = subscription.metadata.tenant_id;
-  const planId = subscription.metadata.plan_id;
   const item = subscription.items.data[0];
 
-  if (!tenantId || !planId) {
+  // Sem tenant não há linha: nem vale ler o catálogo.
+  const plano = tenantId ? await planoDaAssinatura(subscription, store.planByPrice) : null;
+  if (plano?.error) return { error: plano.error };
+
+  if (!tenantId || !plano?.planId) {
     await store.insertLog({
       tenant_id: SYSTEM_TENANT_ID,
       level: "warn",
@@ -289,7 +295,7 @@ async function upsertSubscription(
 
   const upserted = await store.upsertSubscription({
     tenant_id: tenantId,
-    plan_id: planId,
+    plan_id: plano.planId,
     stripe_customer_id: String(subscription.customer),
     stripe_subscription_id: subscription.id,
     stripe_price_id: item?.price.id ?? null,
@@ -311,7 +317,9 @@ async function upsertSubscription(
     metadata: {
       ...metadataBase(current.metadata),
       stripe_status: subscription.status,
-      plan_code: subscription.metadata.plan_code ?? null,
+      plan_code: plano.planCode,
+      // O que ESTA loja paga; a chave vai sempre, para não sobrar o valor antigo.
+      price_cents: item?.price.unit_amount ?? null,
       // A tela precisa saber POR QUE foi cancelada (cartão repetido no teste).
       cancel_reason: subscription.metadata.cancel_reason ?? null,
       // Cortesia dada pelo admin (`courtesy.ts`): quando a cobrança volta.
