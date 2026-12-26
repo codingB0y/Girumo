@@ -11,3 +11,19 @@ export type VendasPorGrupo = {
   /** Os meses que têm venda, do mais novo para o mais antigo. */
   meses: string[];
 };
+
+export function ehVendasPorGrupo(corpo: unknown): corpo is VendasPorGrupo {
+  const c = corpo as Partial<VendasPorGrupo> | null;
+  return typeof c?.mes === "string" && typeof c.vendas === "number" && Array.isArray(c.grupos) && Array.isArray(c.meses)
+    && typeof c.fora?.total === "number";
+}
+
+/** O mês de agora e os anteriores que têm venda, do mais novo para o mais antigo. O escolhido nunca some da lista. */
+export function mesesDaEscolha(agora: string, escolhido: string, comVenda: readonly string[]): string[] {
+  return [...new Set([agora, escolhido, ...comVenda.filter((m) => m < agora)])].sort().reverse();
+}
+
+/** 0..1, contra o primeiro lugar. Piso de 2%: o grupo que vendeu pouco não some do desenho. */
+export function larguraDaBarra(total: number, maior: number): number {
+  return maior > 0 ? Math.min(1, Math.max(total / maior, 0.02)) : 0.02;
+}

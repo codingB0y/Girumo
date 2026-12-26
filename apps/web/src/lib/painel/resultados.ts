@@ -13,7 +13,6 @@ import type { Carga } from "@/lib/painel/types";
 
 const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
-export type PedidoLike = { value?: number | null; group_name?: string | null; campaign_id?: string | null };
 /** `GET /api/resultados/vendas`: tudo o que a loja vendeu, somado no banco. Uma linha por campanha; `null` = sem campanha. */
 export type VendasDaLoja = { total: number; vendas: number; campanhas: { id: string | null; total: number }[] };
 
@@ -131,20 +130,6 @@ function ranquear(linhas: { nome: string; total: number }[]): FatiaDoTotal[] {
   }));
 }
 
-function somar(pedidos: readonly PedidoLike[], chave: (p: PedidoLike) => string): FatiaDoTotal[] {
-  const soma = new Map<string, number>();
-  for (const pedido of pedidos) {
-    const nome = chave(pedido);
-    soma.set(nome, (soma.get(nome) ?? 0) + (pedido.value ?? 0));
-  }
-  return ranquear([...soma.entries()].map(([nome, total]) => ({ nome, total })));
-}
-
-/** Quanto cada grupo vendeu. Pedido sem grupo vira "Sem grupo", não some. */
-export function vendasPorGrupo(pedidos: readonly PedidoLike[]): FatiaDoTotal[] {
-  return somar(pedidos, (p) => p.group_name?.trim() || "Sem grupo");
-}
-
 /**
  * Quanto cada campanha vendeu. Casa por ID, nunca por nome — renomear a
  * campanha não pode zerar o histórico dela (mesma regra de
@@ -155,10 +140,12 @@ export function vendasPorCampanha(
   campanhas: readonly CampanhaLike[],
 ): FatiaDoTotal[] {
   const nomePorId = new Map(campanhas.map((c) => [c.id, c.name]));
-  return somar(
-    vendas.map((v) => ({ value: v.total, campaign_id: v.id })),
-    (p) => (p.campaign_id && nomePorId.get(p.campaign_id)) || "Sem origem",
-  );
+  const soma = new Map<string, number>();
+  for (const { id, total } of vendas) {
+    const nome = (id && nomePorId.get(id)) || "Sem origem";
+    soma.set(nome, (soma.get(nome) ?? 0) + total);
+  }
+  return ranquear([...soma.entries()].map(([nome, total]) => ({ nome, total })));
 }
 
 /**

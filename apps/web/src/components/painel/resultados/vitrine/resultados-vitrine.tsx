@@ -15,21 +15,22 @@ import {
   membrosPorCampanha,
   numeroOuNada,
   vendasPorCampanha,
-  vendasPorGrupo,
   type CampanhaLike,
   type FatiaDoTotal,
-  type PedidoLike,
   type VendasDaLoja,
 } from "@/lib/painel/resultados";
 import type { GrupoResumo } from "@/lib/painel/inicio";
 import type { Carga } from "@/lib/painel/types";
 
+import { QuantoCadaGrupoVendeu, type PropsDosGrupos } from "./quanto-cada-grupo-vendeu";
+
 export type PropsDaVitrine = {
   links: { cliques: number; carga: Carga };
   grupos: { lista: readonly GrupoResumo[]; carga: Carga };
   leads: { entradas: number; clientes: number; carga: Carga };
-  pedidos: { lista: readonly PedidoLike[]; carga: Carga };
   vendas: { dados: VendasDaLoja; carga: Carga };
+  /** Tem mês, espera e erro próprios: fica fora da conta das outras consultas. */
+  porGrupo: PropsDosGrupos;
   campanhas: { lista: readonly CampanhaLike[]; carga: Carga };
   aoTentarDeNovo: () => void;
   /** Só os blocos, sem cabeçalho, abas e margens: a "Visão geral" embaixo do funil da Jornada. */
@@ -42,15 +43,15 @@ const NADA = "—";
 /**
  * Resultados na Vitrine Aberta: o quadro de giz do balcão.
  *
- * Seis consultas alimentam a tela, e cada número sabe de qual veio. Quem não
+ * Cinco consultas alimentam a tela, e cada número sabe de qual veio. Quem não
  * respondeu mostra travessão — a casca antiga imprimia "R$ 0,00" em "Vendas
  * desde o início" quando a consulta falhava, com cara de caixa fechado.
  */
 export function ResultadosVitrine({
-  links, grupos, leads, pedidos, vendas, campanhas, aoTentarDeNovo, somenteBlocos = false,
+  links, grupos, leads, vendas, porGrupo, campanhas, aoTentarDeNovo, somenteBlocos = false,
 }: PropsDaVitrine) {
   const moldura = somenteBlocos ? "space-y-6" : "mx-auto max-w-[1100px] space-y-6 px-4 py-6 sm:px-8 lg:py-8";
-  const cargas = [links.carga, grupos.carga, leads.carga, pedidos.carga, vendas.carga, campanhas.carga];
+  const cargas = [links.carga, grupos.carga, leads.carga, vendas.carga, campanhas.carga];
   const cena = cenaDosResultados(cargas);
 
   const totalDeMembros = useMemo(
@@ -75,7 +76,6 @@ export function ResultadosVitrine({
     () => vendasPorCampanha(vendas.dados.campanhas, campanhas.lista),
     [vendas.dados.campanhas, campanhas.lista],
   );
-  const receitaPorGrupo = useMemo(() => vendasPorGrupo(pedidos.lista), [pedidos.lista]);
 
   if (cena === "carregando") {
     return (
@@ -152,6 +152,8 @@ export function ResultadosVitrine({
             />
           </div>
 
+          <QuantoCadaGrupoVendeu {...porGrupo} />
+
           <section className="pn-card rounded-[var(--radius-control)] p-6">
             <h2 className="font-brand text-20 font-bold text-volt-950">O caminho até a venda</h2>
             <div className="mt-5 space-y-4">
@@ -195,13 +197,6 @@ export function ResultadosVitrine({
           <Barras
             titulo="R$ por campanha"
             fatias={receitaPorCampanha}
-            vazio="Registre seus pedidos na tela Contatos pra ver o caminho completo até a venda."
-            dinheiro
-          />
-
-          <Barras
-            titulo="De onde veio cada venda"
-            fatias={receitaPorGrupo}
             vazio="Registre seus pedidos na tela Contatos pra ver o caminho completo até a venda."
             dinheiro
           />

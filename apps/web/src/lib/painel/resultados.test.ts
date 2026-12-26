@@ -10,7 +10,6 @@ import {
   membrosPorCampanha,
   numeroOuNada,
   vendasPorCampanha,
-  vendasPorGrupo,
 } from "./resultados";
 
 test("uma consulta lenta não segura as outras quatro reféns", () => {
@@ -115,24 +114,6 @@ test("sem os cliques nenhuma barra aparece, e a taxa entre dois passos medidos c
   );
 });
 
-test("venda sem grupo vira 'Sem grupo' em vez de sumir da soma", () => {
-  const fatias = vendasPorGrupo([
-    { value: 100, group_name: "VIP 1" },
-    { value: 50, group_name: "   " },
-    { value: 25, group_name: null },
-    { value: 300, group_name: "VIP 2" },
-  ]);
-  assert.deepEqual(
-    fatias.map((f) => [f.nome, f.total]),
-    [
-      ["VIP 2", 300],
-      ["VIP 1", 100],
-      ["Sem grupo", 75],
-    ],
-  );
-  assert.equal(fatias[0].largura, 1);
-});
-
 test("venda casa com a campanha por ID, nunca por nome", () => {
   // Mutante: casar por `campaign_id` contra o NOME ressuscitaria o bug que
   // links/click-attribution.ts já pagou pra corrigir — renomear a campanha
@@ -161,7 +142,6 @@ test("venda casa com a campanha por ID, nunca por nome", () => {
 });
 
 test("sem pedido nenhum a lista sai vazia, não com uma fatia de zero", () => {
-  assert.deepEqual(vendasPorGrupo([]), []);
   assert.deepEqual(vendasPorCampanha([], []), []);
 });
 
