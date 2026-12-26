@@ -9,6 +9,7 @@ import { AbaEquipe, type PropsDaEquipe } from "./aba-equipe";
 import { AbaPlano, type PropsDoPlano } from "./aba-plano";
 import { Bling } from "@/components/painel/configuracoes/bling";
 import { GoogleAdsRetorno } from "@/components/painel/configuracoes/google-ads-retorno";
+import { LinhaDaMontagem } from "@/components/painel/montagem/linha-da-montagem";
 import { MelhorEnvio } from "@/components/painel/configuracoes/melhor-envio";
 import { DominioDoSite } from "@/components/painel/configuracoes/dominio-do-site";
 import { DominioProprio } from "@/components/painel/configuracoes/dominio-proprio";
@@ -127,7 +128,12 @@ export function ConfiguracoesVitrine({
           {porta === "Rastreio de pedidos" && <RastreioConfiguracoes />}
           {porta === "Equipe" && <AbaEquipe {...equipe} />}
           {porta === "Notificações" && <AbaAvisos {...avisos} />}
-          {porta === "Plano" && <AbaPlano {...plano} />}
+          {porta === "Plano" && (
+            <div className="space-y-4">
+              <LinhaDaMontagem />
+              <AbaPlano {...plano} />
+            </div>
+          )}
           {porta === "Conta" && <section className="pn-card rounded-[var(--radius-control)] p-6 lg:p-8">{conta}</section>}
         </div>
       </div>

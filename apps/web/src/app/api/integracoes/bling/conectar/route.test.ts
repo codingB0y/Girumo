@@ -11,6 +11,9 @@ import { POST } from "./route";
 type Chamada = { metodo: string; url: URL; corpo: unknown };
 const chamadas: Chamada[] = [];
 let papel = "owner";
+/** `plan_features` da loja; `"erro"` = a leitura dela falha. */
+let plano: string[] | null | "erro" = null;
+let conexao: string | null = null;
 
 const supabase = createServer((req, res) => {
   let bruto = "";
@@ -22,6 +25,8 @@ const supabase = createServer((req, res) => {
     let corpo: unknown = { message: `inesperado: ${req.method} ${url.pathname}` };
     if (url.pathname === "/auth/v1/user") [status, corpo] = [200, { id: "usuario-1", email: "dono@loja.test" }];
     else if (url.pathname === "/rest/v1/memberships") [status, corpo] = [200, [{ tenant_id: "loja-b", role: papel, modules: [] }]];
+    else if (url.pathname === "/rest/v1/tenant_settings") [status, corpo] = plano === "erro" ? [500, { message: "segredo do banco" }] : [200, [{ plan_features: plano }]];
+    else if (url.pathname === "/rest/v1/bling_connections") [status, corpo] = [200, conexao ? [{ tenant_id: "loja-b", status: conexao }] : []];
     else if (url.pathname === "/rest/v1/bling_oauth_states") [status, corpo] = [req.method === "POST" ? 201 : 200, []];
     res.setHeader("Content-Type", "application/json");
     res.statusCode = status;
@@ -45,6 +50,8 @@ before(async () => {
 beforeEach(() => {
   chamadas.length = 0;
   papel = "owner";
+  plano = null;
+  conexao = null;
   Object.assign(process.env, ENV);
 });
 after(() => { supabase.close(); });
@@ -138,4 +145,42 @@ test("operador sem as variáveis continua recebendo 403, não 503", async () => 
   delete process.env.BLING_CLIENT_ID;
   papel = "operator";
   assert.equal((await POST(pedir())).status, 403);
+});
+
+// ── A trava do plano (só o G conecta) ────────────────────────────────────────
+
+test("plano: lista com o Bling conecta como a nula", async () => {
+  plano = ["bling"];
+  assert.equal((await POST(pedir())).status, 200);
+  assert.equal(estados().filter((c) => c.metodo === "POST").length, 1);
+});
+
+test("plano sem o Bling e sem conexão: 403 e nenhum state nem cookie", async () => {
+  for (const atual of [null, "desconectada"]) {
+    chamadas.length = 0;
+    plano = [];
+    conexao = atual;
+    const r = await POST(pedir());
+    assert.deepEqual([r.status, await r.json()], [403, { code: "fora_do_plano", size: "g", error: "Bling vem no plano G." }]);
+    assert.equal(r.headers.get("set-cookie"), null);
+    assert.equal(estados().length, 0);
+  }
+  const lida = chamadas.find((c) => c.url.pathname === "/rest/v1/tenant_settings");
+  assert.equal(lida?.url.searchParams.get("tenant_id"), "eq.loja-b");
+});
+
+test("plano sem o Bling: conexão que já existe reconecta", async () => {
+  plano = [];
+  for (const atual of ["ativa", "reconectar"]) {
+    conexao = atual;
+    assert.equal((await POST(pedir())).status, 200, atual);
+  }
+});
+
+test("plano ilegível: o 500 da rota, sem criar state", async (t) => {
+  t.mock.method(console, "error", () => {});
+  plano = "erro";
+  const r = await POST(pedir());
+  assert.deepEqual([r.status, await r.json()], [500, { error: "Não foi possível começar a conexão com o Bling." }]);
+  assert.equal(estados().length, 0);
 });

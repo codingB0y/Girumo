@@ -1,5 +1,6 @@
 import "server-only";
 
+import { tenantHasFeature } from "@/lib/billing/tenant-features";
 import type { Plataforma } from "@/lib/jornada/conversoes/decidir";
 import type { ContextoDaTarefa, Tarefa } from "@/lib/jornada/vendas/rodada";
 import { lerSite } from "@/lib/stores/jornada-sites";
@@ -31,8 +32,12 @@ const PAGINA = 5000;
 
 export const DEPS_DOS_PUBLICOS = {
   ligada: getJourneyEnabled,
-  /** Tirada a liberação, a conexão pode sobrar na Zernio: ninguém mais entra, e quem tem de sair ainda sai. */
-  liberada: async (tenantId: string, p: Plataforma): Promise<boolean> => p !== "meta" || (await getMetaAdsEnabled(tenantId)),
+  /**
+   * Tirada a liberação, a conexão pode sobrar na Zernio: ninguém mais entra, e quem tem de sair ainda sai. O mesmo vale,
+   * nas duas plataformas, para o plano sem a lista de compradoras.
+   */
+  liberada: async (tenantId: string, p: Plataforma): Promise<boolean> =>
+    (p !== "meta" || (await getMetaAdsEnabled(tenantId))) && (await tenantHasFeature(tenantId, "audiences")),
   loja: async (tenantId: string): Promise<{ permissao: PermissaoDaLoja; termos: Partial<Record<Plataforma, boolean>> }> => {
     const { aviso } = await lerSite(tenantId);
     return {

@@ -41,13 +41,14 @@ const postgrest = createServer((req, res) => {
 
 let applyPlan: typeof import("./apply-plan").applyPlan;
 let applyPlanById: typeof import("./apply-plan").applyPlanById;
+let planGivesInstagram: typeof import("./tenant-features").planGivesInstagram;
 let tenantHasFeature: typeof import("./tenant-features").tenantHasFeature;
 before(async () => {
   await new Promise<void>((ready) => postgrest.listen(0, "127.0.0.1", ready));
   process.env.SUPABASE_URL = `http://127.0.0.1:${(postgrest.address() as AddressInfo).port}`;
   process.env.SUPABASE_SERVICE_ROLE_KEY = "chave-do-postgrest-falso";
   ({ applyPlan, applyPlanById } = await import("./apply-plan"));
-  ({ tenantHasFeature } = await import("./tenant-features"));
+  ({ tenantHasFeature, planGivesInstagram } = await import("./tenant-features"));
 });
 after(() => void postgrest.close());
 beforeEach(() => {
@@ -66,6 +67,7 @@ function fakeDeps(over: Partial<ApplyPlanDeps> = {}): { calls: string[]; deps: A
   return {
     calls,
     deps: {
+      setupOpen: async () => false,
       instagramAddonLive: note("addon?", false),
       forgetJourney: () => void calls.push("esquece"),
       invalidateSite: () => void calls.push("invalida"),
@@ -106,8 +108,35 @@ test("cancelar loja de antes: nem grava nem chama ninguém", async () => {
   for (const before of [null, { ...NEW_STORE, journey_enabled: true, chat_enabled: true, instagram_enabled: true }]) {
     row = before;
     const { calls, deps } = fakeDeps();
-    assert.deepEqual(await applyPlan(STORE, null, deps), { features: null, turnOn: [], turnOff: [] });
+    assert.deepEqual(await applyPlan(STORE, null, deps), { features: null, turnOn: [], turnOff: [], leftOn: before ? ["journey", "chat", "instagram"] : [] });
     assert.deepEqual([writes, calls], [[], []]);
+  }
+});
+
+test("loja de antes que desce do G com o Instagram ligado: nada desliga, e diz que ele ficou, uma vez só", async () => {
+  row = { ...NEW_STORE, instagram_enabled: true };
+  assert.deepEqual((await applyPlan(STORE, M, fakeDeps().deps)).leftOn, ["instagram"]);
+  assert.equal(row?.instagram_enabled, true);
+  assert.equal((await applyPlan(STORE, M, fakeDeps().deps)).leftOn, undefined);
+
+  row = { ...NEW_STORE, instagram_enabled: true };
+  assert.equal((await applyPlan(STORE, M, fakeDeps({ instagramAddonLive: async () => true }).deps)).leftOn, undefined, "o add-on paga");
+  row = { ...NEW_STORE, instagram_enabled: true };
+  assert.equal((await applyPlan(STORE, G, fakeDeps().deps)).leftOn, undefined, "o G inclui");
+
+  row = { ...NEW_STORE, instagram_enabled: true };
+  const noStripe = fakeDeps({ instagramAddonLive: async () => { throw new Error("stripe fora"); } }).deps;
+  assert.deepEqual((await applyPlan(STORE, M, noStripe)).leftOn, ["instagram"], "o aviso não segura a compra");
+  assert.deepEqual(row?.plan_features, M_LIST);
+});
+
+test("montagem do G aberta em loja de antes: o Instagram fica pela lista quando o add-on acaba, e nenhum aviso sai", async () => {
+  row = { ...NEW_STORE, instagram_enabled: true };
+  const open = () => fakeDeps({ setupOpen: async () => true, instagramAddonLive: async () => assert.fail("com a montagem aberta o Stripe não decide nada") }).deps;
+  for (const plan of [P, M, null]) {
+    assert.equal((await applyPlan(STORE, plan, open())).leftOn, undefined);
+    assert.equal(row?.instagram_enabled, true);
+    assert.ok(await planGivesInstagram(STORE), "é o que o fim do add-on pergunta");
   }
 });
 
@@ -192,7 +221,7 @@ test("a Zernio demora: a resposta não espera, e a tarefa fica para depois", asy
 });
 
 test("applyPlanById: acha o plano pelo id, e o que o catálogo não tem nunca vira cancelamento", async () => {
-  assert.deepEqual(await applyPlanById(STORE, "plan_m", fakeDeps().deps), { unknownCode: null });
+  assert.equal((await applyPlanById(STORE, "plan_m", fakeDeps().deps)).unknownCode, null);
   assert.deepEqual(row?.plan_features, M_LIST);
   assert.deepEqual(await applyPlanById(STORE, "plan_free", fakeDeps().deps), { unknownCode: "FREE" });
   assert.deepEqual(await applyPlanById(STORE, "sumiu", fakeDeps().deps), { unknownCode: "sem código" });

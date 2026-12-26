@@ -1,6 +1,6 @@
 /**
  * Os filtros do PostgREST sobre listas em memória, para o teste que precisa ver a loja errada ficar de fora: `eq`, `neq`,
- * `gt(e)`, `lt(e)`, `in`, `is`, `not`, `or`, ordem, `offset`/`limit` e o teto de 1.000 linhas, que corta sem erro.
+ * `gt(e)`, `lt(e)`, `in`, `cs`, `is`, `not`, `or`, ordem, `offset`/`limit` e o teto de 1.000 linhas, que corta sem erro.
  */
 export type Linha = Record<string, unknown>;
 
@@ -34,6 +34,8 @@ function passa(linha: Linha, coluna: string, expressao: string): boolean {
   if (atual === null) return false;
   if (op === "eq") return texto(atual) === valor;
   if (op === "neq") return texto(atual) !== valor;
+  // Contém: só o primeiro nível do jsonb, que é o que as queries daqui usam.
+  if (op === "cs") return Object.entries(JSON.parse(valor) as Linha).every(([k, v]) => (atual as Linha)[k] === v);
   if (op === "in") return valor.slice(1, -1).split(",").map((v) => v.replace(/^"|"$/g, "")).includes(texto(atual));
   const diferenca = comparar(atual, valor);
   if (op === "gte") return diferenca >= 0;

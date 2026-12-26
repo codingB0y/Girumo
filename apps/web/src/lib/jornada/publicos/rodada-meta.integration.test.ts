@@ -479,3 +479,25 @@ test("um lote passou e outro parou nos termos: a instrução fica quando o prime
   await m.rodar();
   assert.equal((await envio()).erro, "meta termos");
 });
+
+test("plano sem a lista de compradoras: ninguém mais entra na Meta, e quem tem de sair sai", async () => {
+  if (pular()) return;
+  const m = mundo();
+  await noAr(m, 110);
+  await certo(db().from("tenant_settings").upsert({ tenant_id: a, meta_ads_enabled: true, plan_features: [] }, { onConflict: "tenant_id" }));
+  await m.esquecer(await pessoa(1));
+  await noGrupo([...ate(110, 2), 300]);
+  await m.outroDia({ liberada: DEPS_DOS_PUBLICOS.liberada });
+  assert.deepEqual([m.tem(1), m.tem(300), m.quantos()], [false, false, 109]);
+});
+
+test("plano sem a lista de compradoras: ligar uma lista que ainda não existe na Meta não cria nada", async () => {
+  if (pular()) return;
+  const m = mundo();
+  await noGrupo(ate(110));
+  await m.rodar();
+  await certo(db().from("tenant_settings").upsert({ tenant_id: a, meta_ads_enabled: true, plan_features: [] }, { onConflict: "tenant_id" }));
+  await ligar();
+  await m.assentar({ liberada: DEPS_DOS_PUBLICOS.liberada });
+  assert.deepEqual(m.z.escritas(), []);
+});

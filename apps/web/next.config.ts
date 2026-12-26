@@ -207,7 +207,7 @@ const nextConfig: NextConfig = {
       ...chatDomainRedirects(),
       // Páginas-modelo das lojas só no www (Jornada, M2). Lista e teste em domain-redirects.ts.
       ...siteDomainRedirects(),
-      // Homes antigas aposentadas: vão para `/` guardando a query. Lista e teste em domain-redirects.ts.
+      // Páginas de venda aposentadas: vão para `/` guardando a query. Lista e teste em domain-redirects.ts.
       ...retiredHomeRedirects(),
     ];
   },

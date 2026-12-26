@@ -131,7 +131,8 @@ export type ManualRevokeRow = {
  * a coluna é NOT NULL — zerar exigiria escolher outro plano arbitrário.
  */
 export function buildManualRevoke(input: {
-  adminUserId: string;
+  /** `null`: acabou sozinha (a montagem do G que venceu sem ok). */
+  adminUserId: string | null;
   currentMetadata?: unknown;
   now: Date;
 }): ManualRevokeRow {
@@ -142,7 +143,7 @@ export function buildManualRevoke(input: {
 
   metadata.manual_grant = {
     ...base,
-    revoked_by: input.adminUserId,
+    ...(input.adminUserId ? { revoked_by: input.adminUserId } : {}),
     revoked_at: input.now.toISOString(),
   };
 

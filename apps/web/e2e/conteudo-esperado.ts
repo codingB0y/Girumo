@@ -242,6 +242,12 @@ export const CONTEUDO_ESPERADO: Record<string, ConteudoEsperado> = {
     semLista: "Mostra agregados do tenant, nao lista; a ancora ja prova que saiu do skeleton.",
   },
 
+  "/painel/montagem": {
+    // A loja de QA nao tem montagem do G aberta: a tela leva a Configuracoes > Plano. A lista esta em painel-montagem.spec.ts.
+    ancora: /Configurações/,
+    semLista: "Sem montagem aberta a rota so redireciona; a lista com dado e provada em painel-montagem.spec.ts.",
+  },
+
   "/painel/contatos": {
     ancora: /Contatos/,
     lista: {

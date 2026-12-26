@@ -8,6 +8,7 @@ import { desligarMeta } from "@/lib/jornada/gasto/meta-desligar";
 
 import { applyPlan } from "./apply-plan";
 import { dadoAMao } from "./manual-grant";
+import { closeSetup } from "./setup-order";
 
 /**
  * Para de cobrar e de postar em nome de uma loja: fecha no Stripe a página de
@@ -91,6 +92,8 @@ export async function encerrarLoja(i: {
   desligarJornada?: (tenantId: string) => Promise<unknown>;
   /** Desliga o que o plano deu (`apply-plan.ts`). Melhor esforço. */
   tirarPlano?: (tenantId: string) => Promise<unknown>;
+  /** Encerra a montagem do G que estiver aberta (`setup-order.ts`). Melhor esforço: se falhar, o cron encerra. */
+  encerrarMontagem?: (tenantId: string) => Promise<unknown>;
 }): Promise<EncerramentoDaLoja> {
   const { supabase, tenantId } = i;
 
@@ -157,6 +160,13 @@ export async function encerrarLoja(i: {
     console.error(`[billing/encerrar-loja] ${tenantId}: a Jornada ficou ligada: ${e instanceof Error ? e.message : String(e)}`);
   }
   const [, whatsappSaiu] = await Promise.all([(i.desligarMeta ?? desligarMeta)(tenantId), (i.encerrarWhatsapp ?? encerrarWhatsapp)(tenantId)]);
+
+  // Antes do plano: com a montagem aberta, `applyPlan` mantém o G ligado.
+  try {
+    await (i.encerrarMontagem ?? ((id: string) => closeSetup(id, "cancelada")))(tenantId);
+  } catch (e) {
+    console.error(`[billing/encerrar-loja] ${tenantId}: a montagem do G ficou aberta: ${e instanceof Error ? e.message : String(e)}`);
+  }
 
   // O webhook não faz isto por nós: a linha acima já está `canceled` quando ele chega, e o plano dado à mão nem tem webhook.
   // Reativada, a loja voltaria com as funções sem plano.

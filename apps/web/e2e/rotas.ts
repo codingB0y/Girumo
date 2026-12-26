@@ -125,10 +125,9 @@ export const ROTAS_DO_ADMIN = coletarRotas("admin");
 
 /**
  * Publicas: tem que responder sem sessao nenhuma. `/automatico` e `/44eBras`
- * sao as landings de anuncio, `/page2` e a segunda direcao da home atual e
- * `/home-nova` e a pagina nova, a conferir antes de ir para `/`.
+ * sao as landings de anuncio e `/home-nova` e a pagina nova, a conferir antes de ir para `/`.
  */
-export const ROTAS_PUBLICAS = ["/", "/login", "/signup", "/home-nova", "/page2", "/automatico", "/44eBras"];
+export const ROTAS_PUBLICAS = ["/", "/login", "/signup", "/home-nova", "/automatico", "/44eBras"];
 
 /**
  * Padroes dinamicos sob /painel — cobertos com fixture e sessao real.

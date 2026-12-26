@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-/** As duas homes antigas saíram do ar: o endereço salvo num anúncio velho cai na home com os utm_*. */
-for (const rota of ["/lp3", "/lp4"]) {
+/** As páginas antigas saíram do ar: o endereço salvo num anúncio velho cai na home com os utm_*. */
+for (const rota of ["/lp", "/lp2", "/lp3", "/lp4", "/page2", "/home-v2"]) {
   test(`${rota} redireciona para a home guardando a query`, async ({ request }) => {
     const resposta = await request.get(`${rota}?utm_source=anuncio&utm_campaign=antiga`, { maxRedirects: 0 });
     expect(resposta.status()).toBe(308);

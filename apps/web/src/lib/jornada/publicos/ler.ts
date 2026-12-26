@@ -1,5 +1,6 @@
 import "server-only";
 
+import { tamanhoQueFalta } from "@/lib/billing/fora-do-plano";
 import { contasDeAnuncio } from "@/lib/stores/jornada-gasto";
 import { conexaoDaMeta } from "@/lib/stores/jornada-gasto-meta";
 import { listarPublicos } from "@/lib/stores/jornada-publicos";
@@ -20,8 +21,21 @@ export async function metaNosPublicos(tenantId: string): Promise<MetaNosPublicos
 }
 
 /** O corpo que as rotas de públicos devolvem. */
-export async function publicosDaLoja(tenantId: string, podeMudar: boolean): Promise<PublicosDaLoja> {
-  const [publicos, { aviso }, meta] = await Promise.all([listarPublicos(tenantId), lerSite(tenantId), metaNosPublicos(tenantId)]);
+export async function publicosDaLoja(
+  tenantId: string,
+  podeMudar: boolean,
+  /** Para a resposta de quem já gravou um desligar, parar ou apagar: o plano ilegível só tira `foraDoPlano`. */
+  { planoOpcional = false }: { planoOpcional?: boolean } = {},
+): Promise<PublicosDaLoja> {
+  const plano = () =>
+    tamanhoQueFalta(tenantId, "audiences").catch((e: unknown) => {
+      if (!planoOpcional) throw e;
+      console.error(`[publicos] ${tenantId}: plano: ${(e as Error).message}`);
+      return null;
+    });
+  const [publicos, { aviso }, meta, falta] = await Promise.all([
+    listarPublicos(tenantId), lerSite(tenantId), metaNosPublicos(tenantId), plano(),
+  ]);
   return {
     publicos: publicos.map((p) => publicoNaTela(p, podeMudar ? (meta.conta?.id ?? null) : null)),
     listaDeclaradaEm: aviso.declarado_em ?? null,
@@ -30,5 +44,6 @@ export async function publicosDaLoja(tenantId: string, podeMudar: boolean): Prom
     // A conta de anúncios é de quem mexe na conexão, como em `/api/anuncios/meta`.
     meta: podeMudar ? meta : { ...meta, conta: null, contas: [] },
     podeMudar,
+    ...(falta === "g" ? { foraDoPlano: falta } : {}),
   };
 }

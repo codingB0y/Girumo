@@ -531,6 +531,39 @@ export function trialEndingEmail(
   };
 }
 
+// --- Montagem do G ---
+export function setupEndingEmail(name: string, appUrl: string, deadline: string): { subject: string; html: string } {
+  return {
+    subject: `Confira a sua montagem até ${deadline}`,
+    html: layout(`
+      <h1 style="margin:0 0 12px;font-size:22px;color:${BRAND_COLORS.volt}">${escapeHtml(primeiroNome(name))}, sua montagem vai até ${escapeHtml(deadline)}</h1>
+      <p style="margin:0 0 8px;font-size:15px;color:${BRAND_COLORS.volt};line-height:1.6">
+        Veja na lista o que já está pronto na sua loja e dê o seu ok até ${escapeHtml(deadline)}.
+      </p>
+      <p style="margin:0;font-size:14px;color:${BRAND_COLORS.volt};line-height:1.6">
+        A primeira cobrança só vem depois do seu ok. Sem ok até lá, a montagem acaba e nada é cobrado por ela.
+      </p>
+      ${button("Ver a lista", `${appUrl}/painel/montagem`)}
+    `),
+  };
+}
+
+export function setupEndedEmail(name: string, appUrl: string): { subject: string; html: string } {
+  return {
+    subject: "Sua montagem acabou, sem cobrança",
+    html: layout(`
+      <h1 style="margin:0 0 12px;font-size:22px;color:${BRAND_COLORS.volt}">${escapeHtml(primeiroNome(name))}, a montagem acabou</h1>
+      <p style="margin:0 0 8px;font-size:15px;color:${BRAND_COLORS.volt};line-height:1.6">
+        Passaram os 30 dias sem o seu ok. A montagem não foi cobrada, e a sua loja voltou a ser como era antes dela.
+      </p>
+      <p style="margin:0;font-size:14px;color:${BRAND_COLORS.volt};line-height:1.6">
+        Quer retomar? Chame a gente no WhatsApp e abrimos de novo.
+      </p>
+      ${button("Ver o meu plano", `${appUrl}/painel/configuracoes?secao=plano`)}
+    `),
+  };
+}
+
 // --- Relatório semanal ---
 export type WeeklyReportStats = {
   weekLabel: string;
