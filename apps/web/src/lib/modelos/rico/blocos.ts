@@ -8,7 +8,7 @@ import { z } from "zod";
 import { lerVideo } from "@/lib/bio/video";
 
 import type { BlocoRico } from "../tipos";
-import { linkSeguro, linksDoTexto, textoPuro } from "./marcas";
+import { linkSeguro, linksDoTexto, textoComEspacoNasMarcas, textoPuro } from "./marcas";
 
 /** O id é o caminho no Storage em base64url: passa de 100 caracteres. */
 export const ID_DE_MIDIA_RE = /^[A-Za-z0-9_-]{1,200}$/;
@@ -93,10 +93,14 @@ export function blocoVazio(b: BlocoRico): boolean {
   return textosDoBloco(b).every((t) => !t.trim());
 }
 
-export function contarPalavras(blocos: readonly BlocoRico[]): number {
+/**
+ * Conta como o blog de onde as lojas vêm: tudo o que fica entre espaços, e cada marca vale um. A `|` sozinha separa as
+ * linhas da etiqueta e não aparece. `chamada` são os textos do convite, que moram fora do bloco.
+ */
+export function contarPalavras(blocos: readonly BlocoRico[], chamada: readonly string[] = []): number {
   return blocos
-    .flatMap(textosDoBloco)
-    .reduce((n, t) => n + textoPuro(t).split(/\s+/).filter((p) => /[\p{L}\p{N}]/u.test(p)).length, 0);
+    .flatMap((b) => (b.tipo === "chamada" ? chamada : textosDoBloco(b)))
+    .reduce((n, t) => n + textoComEspacoNasMarcas(t).split(/\s+/).filter((p) => p && p !== "|").length, 0);
 }
 
 export const minutosDeLeitura = (palavras: number): number => Math.max(1, Math.round(palavras / 200));

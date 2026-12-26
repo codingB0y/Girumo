@@ -7,7 +7,7 @@ Todos os campos são opcionais; a versão dos modelos não muda. Dados de exempl
 | Modelo | Campo do conteúdo | Formato | Vazio ou ausente |
 |---|---|---|---|
 | Loja | `destaque_bolha` | texto, até 24 | o bloco de categorias do Início usa `destaque_menu` e, sem ele, `destaque_titulo` |
-| Início | `artigos` | lista, até 3, de `{ "artigo": link }` | os 3 mais novos |
+| Início | `artigos` | lista, até 3, de `{ "artigo": link }` | o mais novo de cada assunto, até 3; faltando assunto, os mais novos |
 | Início | `botao_comprar_abre` | `"carrinho"` ou `"produto"` | `"carrinho"` |
 
 ```json
@@ -25,7 +25,8 @@ Todos os campos são opcionais; a versão dos modelos não muda. Dados de exempl
 ```
 
 - `artigos`: vale só artigo no ar (o endereço antigo leva ao novo), na ordem da lista e sem repetir; o que faltar para três é
-  o mais novo. Item vazio, página que não é artigo ou outro tipo de link não contam.
+  o mais novo de cada assunto que ainda não apareceu e, sem outro assunto, o mais novo que sobrou. Item vazio, página que não
+  é artigo ou outro tipo de link não contam.
 - `botao_comprar_abre: "produto"`: o botão é o mesmo link `<a href>` da foto, sem `data-girumo-evento` nem `data-sacola-*`, e
   o medidor conta um clique comum. Sem a página de produto no ar, vale o de sempre. Sem estoque, o aviso de esgotado.
   Com estoque e sem link de pagamento, o botão também abre o produto. Produto escondido não aparece no Início, como antes.

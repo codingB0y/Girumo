@@ -388,6 +388,17 @@ test("blog: o que falta para três é o mais novo, sem repetir", () => {
   assert.deepEqual(noBloco({ conteudo: escolhe("/blog/a", "/blog/a") }), ["a", "e", "d"]);
 });
 
+test("blog: o que falta é o mais novo de cada assunto, e só depois os mais novos", () => {
+  const de = (assuntos: string[], ...escolhidos: string[]) =>
+    noBloco({ artigos: CINCO.map((a, i) => ({ ...a, categoria: assuntos[i]! })), ...(escolhidos.length ? { conteudo: escolhe(...escolhidos) } : {}) });
+  assert.deepEqual(de(["Vendas", "Vendas", "Estoque", " vendas ", "Loja"]), ["e", "c", "a"]);
+  // Só dois assuntos: o terceiro é o mais novo que sobrou.
+  assert.deepEqual(de(["Vendas", "Vendas", "Estóque", "Vendas", "estoque"]), ["e", "c", "d"]);
+  // O assunto que a loja já escolheu não se repete enquanto houver outro.
+  assert.deepEqual(de(["Vendas", "Estoque", "Vendas", "Loja", "Loja"], "/blog/c"), ["c", "d", "b"]);
+  assert.deepEqual(de(["", "", "", "", ""]), ["e", "d", "c"]);
+});
+
 test("blog: artigo fora do ar, página que não é artigo, outro destino e item vazio não contam", () => {
   const conteudo: Conteudo = {
     ...TUDO,
