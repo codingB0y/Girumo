@@ -5,7 +5,7 @@ import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { BASE_URL } from "./caminhos";
-import { entrar, fechaBannerDev } from "./sessao-helpers";
+import { entrar } from "./sessao-helpers";
 
 /**
  * As travas de cada tamanho (planos P, M e G), com banco e sem rota simulada (menos os cartões da Yampi e do Bling,
@@ -152,6 +152,12 @@ test("no M, Públicos mostra que vem no G, os avisos de venda ficam, e desligar 
 });
 
 const RECUSA_DO_SITE = { code: "fora_do_plano", size: "m" };
+/** O banner de desenvolvimento cobre a barra de cima. */
+async function fechaBannerDev(page: Page) {
+  const fechar = page.getByRole("button", { name: "Fechar banner dev" });
+  if (await fechar.isVisible()) await fechar.click();
+}
+
 /** Produtos mora no "Mais" da barra: abre, conta e fecha. Campanhas está lá sempre, e prova que o menu abriu. */
 async function produtosNoMenu(quantos: 0 | 1): Promise<void> {
   await fechaBannerDev(page);
