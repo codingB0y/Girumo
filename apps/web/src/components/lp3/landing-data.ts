@@ -172,7 +172,7 @@ export const LP3_FAQ: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "E se eu não gostar?",
-    "Você testa o P ou o M por 7 dias grátis: cadastra o cartão e, se cancelar antes do 8º dia não paga nada — a gente avisa por e-mail antes da primeira cobrança. Depois disso você cancela quando quiser, sem multa e sem fidelidade, na própria tela de configurações: o acesso vale até o fim do período já pago. Os grupos e os contatos são seus de qualquer jeito.",
+    "Você testa o P ou o M por 7 dias grátis: cadastra o cartão e, se cancelar antes do 8º dia, não paga nada. A gente avisa por e-mail antes da primeira cobrança. Depois disso você cancela quando quiser, sem multa e sem fidelidade, na própria tela de configurações: o acesso vale até o fim do período já pago. Os grupos e os contatos são seus de qualquer jeito.",
   ],
   [
     "Meus contatos ficam comigo se eu cancelar?",

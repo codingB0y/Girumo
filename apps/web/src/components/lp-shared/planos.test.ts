@@ -8,6 +8,8 @@ import { PLAN_CATALOG, planShortLabel } from "@/lib/billing/plan-catalog";
 import { LP_FAQ } from "./lp-data";
 import { PLANOS_DE_ANUNCIO, linkDoPlano } from "./planos";
 
+const componentes = path.join(process.cwd(), process.cwd().endsWith("web") ? "" : "apps/web", "src", "components");
+
 test("os cartoes das paginas de anuncio sao os tres tamanhos do catalogo", () => {
   assert.deepEqual(
     PLANOS_DE_ANUNCIO.map((p) => [p.letra, p.nome, p.preco]),
@@ -39,11 +41,10 @@ test("o botao abre o WhatsApp com o tamanho na mensagem", () => {
 });
 
 test("nenhum nome de plano antigo sobra nas paginas de anuncio", () => {
-  const raiz = path.join(process.cwd(), process.cwd().endsWith("web") ? "" : "apps/web", "src", "components");
   const achados = ["lp-shared", "lp-piloto", "lp-atacado"].flatMap((pasta) =>
-    readdirSync(path.join(raiz, pasta))
+    readdirSync(path.join(componentes, pasta))
       .filter((nome) => /\.tsx?$/.test(nome) && !nome.endsWith(".test.ts"))
-      .filter((nome) => /Essencial|Growth|Opera[çc][ãa]o\b(?=['"`<.,])|\bPLANS\b/.test(readFileSync(path.join(raiz, pasta, nome), "utf8")))
+      .filter((nome) => /Essencial|Growth|Opera[çc][ãa]o\b(?=['"`<.,])|\bPLANS\b/.test(readFileSync(path.join(componentes, pasta, nome), "utf8")))
       .map((nome) => `${pasta}/${nome}`),
   );
   assert.deepEqual(achados, []);
@@ -52,4 +53,16 @@ test("nenhum nome de plano antigo sobra nas paginas de anuncio", () => {
 
 test("as paginas de anuncio nao prometem tudo liberado no teste", () => {
   assert.doesNotMatch(JSON.stringify(LP_FAQ), /tudo liberado/);
+});
+
+test("as paginas de anuncio nao prometem o que um tamanho nao tem", () => {
+  const ler = (caminho: string) => readFileSync(path.join(componentes, caminho), "utf8");
+  // O Instagram responde no direct: a promessa de nao chamar no privado vale para o numero dos grupos.
+  assert.match(JSON.stringify(LP_FAQ), /Do número dos grupos/);
+  assert.match(ler("lp-piloto/cost-safety.tsx"), /Do número dos grupos, nunca/);
+  // O teste de 7 dias e do P e do M, e o relatorio por anuncio tambem tem tamanho.
+  for (const selo of ["lp-atacado/atacado-closing.tsx", "lp-piloto/proof-plans.tsx"]) assert.match(ler(selo), /Testa o P ou o M/);
+  assert.match(ler("lp-piloto/features.tsx"), /por anúncio no M e no G/);
+  // Nenhum tamanho fica escondido no celular atras de uma linha sem o que vem nele.
+  assert.doesNotMatch(ler("lp-shared/plan-cards.tsx"), /hidden lg:flex|LinhaCompacta/);
 });
