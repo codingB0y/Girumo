@@ -2,14 +2,15 @@ import type Stripe from "stripe";
 
 /**
  * Add-on Recuperar: só mensalidade, em assinatura separada do plano, sem implantação nem
- * convite. Puro (sem `server-only`): o painel importa o valor e roda sob `tsx --test`.
+ * convite. Puro (sem `server-only`): roda sob `tsx --test`.
  * O servidor decide tudo; o cliente nunca manda preço. O id do preço vem do ambiente.
  */
 export const RECUPERAR_MENSAL_CENTS = 12_700;
 
 /**
  * Fechada porque o módulo ainda não envia a mensagem de WhatsApp. Só reabrir quando o
- * envio estiver no ar. Fechada, não há preço, mesmo com o STRIPE_PRICE_RECUPERAR preenchido.
+ * envio estiver no ar, e a tela de oferta (preço, aceite, botão de pagar) voltar junto: está no
+ * histórico do git. Fechada, não há preço, mesmo com o STRIPE_PRICE_RECUPERAR preenchido.
  */
 export const VENDA_DO_RECUPERAR_ABERTA = false;
 
