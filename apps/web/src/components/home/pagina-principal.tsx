@@ -16,7 +16,7 @@ import { Site } from "./site";
 import { Tamanhos } from "./tamanhos";
 import { Topo } from "./topo";
 
-/** A home: o caminho de um pedido, do anúncio ao pagamento, e os três tamanhos. Textos e preços em `conteudo.ts`. */
+/** A página de `/lp2`: o caminho de um pedido, do anúncio ao pagamento, e os três tamanhos. Textos e preços em `conteudo.ts`. */
 export function PaginaPrincipal() {
   return (
     <div className={s.pg}>

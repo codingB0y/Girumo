@@ -14,14 +14,14 @@ export function IconeZap() {
   );
 }
 
-/** Botão que abre a conversa com o Igor. `onde` é o lugar na página, e vai junto na medição do clique. */
+/** Botão que abre a conversa com a Girumo. `onde` é o lugar na página, e vai junto na medição do clique. */
 export function BotaoZap({
   mensagem,
   onde,
   className = s.escuro,
   icone = true,
   plano,
-  children = "Falar com o Igor no WhatsApp",
+  children = "Falar com a Girumo no WhatsApp",
 }: {
   mensagem: string;
   onde: string;

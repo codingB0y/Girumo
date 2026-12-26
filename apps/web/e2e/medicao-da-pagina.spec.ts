@@ -5,9 +5,15 @@ import { ehBancoDeTeste } from "./banco-de-teste";
 import { BASE_URL } from "./caminhos";
 
 /**
- * A home grava a visita, as seções vistas, as dúvidas abertas e os toques. Confere as linhas no banco
- * de teste (dev ou local). O `utm_source` único separa as linhas desta rodada.
+ * As páginas de venda gravam a visita, as seções vistas, as dúvidas abertas e os toques. Confere as linhas no
+ * banco de teste (dev ou local). O `utm_source` único separa as linhas desta rodada.
  */
+
+/** A home e a `/lp2`, com o nome que cada uma dá à primeira seção, ao botão do plano M e ao WhatsApp do fim. */
+const PAGINAS = [
+  { rota: "/", topo: "heroi", planoM: "planos-recomendado", zap: "rodape" },
+  { rota: "/lp2", topo: "topo", planoM: "tamanho-m", zap: "fecho" },
+] as const;
 
 const URL_SUPABASE = process.env.E2E_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "";
 const CHAVE_SERVICE_ROLE = process.env.E2E_SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
@@ -49,42 +55,44 @@ async function abrir(browser: Browser, gente: boolean): Promise<BrowserContext> 
   return contexto;
 }
 
-test("a home grava visita, seções, dúvida e toques, sem nada digitado", async ({ browser }) => {
-  test.skip(!PODE, "Precisa da service role do banco de teste, dev ou local.");
-  const origem = `e2e-medicao-${Date.now()}`;
-  const contexto = await abrir(browser, true);
-  const pagina = await contexto.newPage();
+for (const { rota, topo, planoM, zap } of PAGINAS) {
+  test(`${rota} grava visita, seções, dúvida e toques, sem nada digitado`, async ({ browser }) => {
+    test.skip(!PODE, "Precisa da service role do banco de teste, dev ou local.");
+    const origem = `e2e-medicao-${Date.now()}`;
+    const contexto = await abrir(browser, true);
+    const pagina = await contexto.newPage();
 
-  await pagina.goto(`/?utm_source=${origem}&email=alguem@exemplo.com.br`);
-  await expect.poll(async () => nomes(await linhasDe(origem))).toEqual(expect.arrayContaining(["page_view", "section_view:topo"]));
+    await pagina.goto(`${rota}?utm_source=${origem}&email=alguem@exemplo.com.br`);
+    await expect.poll(async () => nomes(await linhasDe(origem))).toEqual(expect.arrayContaining(["page_view", `section_view:${topo}`]));
 
-  await pagina.locator('[data-secao="planos"]').evaluate((el) => el.scrollIntoView({ block: "start" }));
-  await expect.poll(async () => nomes(await linhasDe(origem))).toContain("section_view:planos");
+    await pagina.locator('[data-secao="planos"]').evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await expect.poll(async () => nomes(await linhasDe(origem))).toContain("section_view:planos");
 
-  await pagina.locator('[data-onde="tamanho-m"]').click();
-  // Abrir, fechar e abrir de novo conta uma vez; as que nascem abertas não contam.
-  const duvida = pagina.locator("details[data-duvida]:not([open])").first();
-  const chave = await duvida.getAttribute("data-duvida");
-  const pergunta = pagina.locator(`details[data-duvida="${chave}"] summary`);
-  await pergunta.click();
-  await pergunta.click();
-  await pergunta.click();
-  await pagina.locator('[data-outbound="whatsapp_click"][data-onde="fecho"]').click();
+    await pagina.locator(`[data-onde="${planoM}"]`).click();
+    // Abrir, fechar e abrir de novo conta uma vez; as que nascem abertas não contam.
+    const duvida = pagina.locator("details[data-duvida]:not([open])").first();
+    const chave = await duvida.getAttribute("data-duvida");
+    const pergunta = pagina.locator(`details[data-duvida="${chave}"] summary`);
+    await pergunta.click();
+    await pergunta.click();
+    await pergunta.click();
+    await pagina.locator(`[data-outbound="whatsapp_click"][data-onde="${zap}"]`).click();
 
-  await expect.poll(async () => nomes(await linhasDe(origem))).toEqual(
-    expect.arrayContaining(["signup_click:tamanho-m", "whatsapp_click:fecho", `faq_open:${chave}`]),
-  );
-  const linhas = await linhasDe(origem);
-  expect(nomes(linhas).filter((n) => n === "page_view")).toHaveLength(1);
-  expect(linhas.find((l) => l.placement === "tamanho-m")?.plan).toBe("m");
-  expect(nomes(linhas).filter((n) => n.startsWith("faq_open:"))).toHaveLength(1);
-  expect(new Set(linhas.map((l) => l.visit_id)).size).toBe(1);
-  expect(linhas[0].visit_id).toBeTruthy();
-  expect(linhas.every((l) => l.source_path === "/")).toBe(true);
-  expect(JSON.stringify(linhas)).not.toContain("exemplo.com.br");
-  expect(await contexto.cookies()).toEqual(expect.not.arrayContaining([expect.objectContaining({ name: "girumo.visit" })]));
-  await contexto.close();
-});
+    await expect.poll(async () => nomes(await linhasDe(origem))).toEqual(
+      expect.arrayContaining([`signup_click:${planoM}`, `whatsapp_click:${zap}`, `faq_open:${chave}`]),
+    );
+    const linhas = await linhasDe(origem);
+    expect(nomes(linhas).filter((n) => n === "page_view")).toHaveLength(1);
+    expect(linhas.find((l) => l.placement === planoM)?.plan).toBe("m");
+    expect(nomes(linhas).filter((n) => n.startsWith("faq_open:"))).toHaveLength(1);
+    expect(new Set(linhas.map((l) => l.visit_id)).size).toBe(1);
+    expect(linhas[0].visit_id).toBeTruthy();
+    expect(linhas.every((l) => l.source_path === rota)).toBe(true);
+    expect(JSON.stringify(linhas)).not.toContain("exemplo.com.br");
+    expect(await contexto.cookies()).toEqual(expect.not.arrayContaining([expect.objectContaining({ name: "girumo.visit" })]));
+    await contexto.close();
+  });
+}
 
 test("navegador de robô não grava nada", async ({ browser }) => {
   test.skip(!PODE, "Precisa da service role do banco de teste, dev ou local.");
@@ -97,7 +105,7 @@ test("navegador de robô não grava nada", async ({ browser }) => {
   });
 
   await pagina.goto(`/?utm_source=${origem}`);
-  await pagina.locator('[data-outbound="whatsapp_click"][data-onde="fecho"]').click();
+  await pagina.locator('[data-outbound="whatsapp_click"][data-onde="rodape"]').click();
   // O tempo de uma seção virar "vista", para provar que nada sai.
   await pagina.waitForTimeout(1500);
 

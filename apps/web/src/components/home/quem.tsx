@@ -9,8 +9,8 @@ export function Quem() {
         <div className={s.cartao}>
           <h2>A gente já postou novidade em 50 grupos na mão.</h2>
           <p className={s.txt}>
-            A Girumo nasceu dentro de um atacado de roupa infantil na região da 44, em Goiânia. Quem responde o WhatsApp é o Igor,
-            um dos donos.
+            A Girumo nasceu dentro de um atacado de roupa infantil na região da 44, em Goiânia. Quem atende no WhatsApp conhece
+            essa rotina.
           </p>
         </div>
       </div>

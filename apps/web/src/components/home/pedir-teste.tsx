@@ -33,14 +33,14 @@ export function PedirTeste() {
     evento.preventDefault();
     sendAcquisitionEvent("ad_test_sent", { placement: "teste-do-anuncio" });
     const link = campo.current?.value.trim();
-    window.open(zap(`Oi, Igor. Testa para mim como se fosse cliente${link ? `: ${link}` : "."}`), "_blank", "noopener");
+    window.open(zap(`Oi! Podem testar o meu link como se fossem cliente?${link ? ` É este: ${link}` : ""}`), "_blank", "noopener");
   }
 
   return (
     <form className={s.prova} onSubmit={enviar}>
       <div>
         <h3>E quem clica no seu anúncio hoje, cai em grupo com vaga?</h3>
-        <p>O Igor clica como se fosse cliente e te conta o que viu. Não precisa mandar o link do grupo.</p>
+        <p>A gente clica como se fosse cliente e conta o que viu. Não precisa mandar o link do grupo.</p>
       </div>
       <div>
         <label htmlFor="link">Link do seu anúncio ou da sua bio</label>
@@ -56,7 +56,7 @@ export function PedirTeste() {
         />
         <button className={cn(s.botao, s.escuro)} type="submit">
           <IconeZap />
-          Pedir para o Igor testar
+          Pedir o teste do meu link
         </button>
         <small>De graça. Abre o seu WhatsApp com a mensagem pronta.</small>
       </div>

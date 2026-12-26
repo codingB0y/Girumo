@@ -18,11 +18,14 @@
  * quem chega por elas nunca teve conta — fora da lista, o clique pago morre num
  * 307 para o login.
  *
+ * `/lp2` é a página dos tamanhos P, M e G que ficou em "/" por algumas horas em 26/12/2026: `index: false`, pelo mesmo motivo.
+ *
  * `/integracoes/bling` é o manual do app da Girumo no Bling (19/10/2026): o revisor da homologação do Bling e quem
  * acha o app na Central de Extensões abrem sem conta.
  */
 export const PUBLIC_PAGES: readonly string[] = [
   "/",
+  "/lp2",
   "/termos",
   "/privacidade",
   "/automatico",

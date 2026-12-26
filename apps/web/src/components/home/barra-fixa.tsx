@@ -28,8 +28,8 @@ export function BarraFixa() {
         </b>
         Ver os três tamanhos
       </a>
-      <BotaoZap onde="barra-fixa" mensagem="Oi, Igor. Estou na página da Girumo e quero saber qual tamanho serve para a minha loja.">
-        Falar com o Igor
+      <BotaoZap onde="barra-fixa" mensagem="Oi! Estou na página da Girumo e quero saber qual tamanho serve para a minha loja.">
+        Falar com a Girumo
       </BotaoZap>
     </div>
   );

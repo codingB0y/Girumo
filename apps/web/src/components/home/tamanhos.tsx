@@ -40,8 +40,10 @@ export function Tamanhos() {
                       <BotaoZap
                         onde="tamanho-g"
                         plano="g"
-                        mensagem="Oi, Igor. Quero o tamanho G da Girumo, com a montagem. Como a gente começa?"
-                      />
+                        mensagem="Oi! Quero o tamanho G da Girumo, com a montagem. Como a gente começa?"
+                      >
+                        Falar com a Girumo
+                      </BotaoZap>
                       <p className={s.condicao}>Você confere tudo, dá o ok e só depois paga.</p>
                     </>
                   ) : (

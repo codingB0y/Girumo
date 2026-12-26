@@ -3,9 +3,13 @@ import { IMPLANTACAO_CENTS, MENSAL_CENTS } from "@/lib/billing/instagram-preco";
 import { PLAN_CATALOG, type PlanFeature, type PlanSize } from "@/lib/billing/plan-catalog";
 
 /**
- * O que a página principal diz. Preço, equipe e espaço vêm do catálogo (`plan-catalog.ts`); o resto fica fora dos
+ * O que a página de `/lp2` diz. Preço, equipe e espaço vêm do catálogo (`plan-catalog.ts`); o resto fica fora dos
  * componentes para `conteudo.test.ts` conferir cada número com o código que o cumpre: ritmo de post, dias de teste, modelos.
+ * A home, as páginas de anúncio e o painel leem daqui os três tamanhos.
  */
+
+/** Onde esta página mora. A de "/" é a Vitrine (`components/home-vitrine`). */
+export const ENDERECO = "/lp2";
 
 /** "R$ 1.284", com o espaço que não deixa o R$ sozinho no fim da linha. */
 export function reais(valor: number): string {
@@ -93,7 +97,7 @@ export const RECADOS = [
     titulo: "Instagram no P ou no M",
     texto: `Mais ${reais(INSTAGRAM_MES)} por mês e ${reais(INSTAGRAM_MONTAR)} para montar, uma vez só. O P com Instagram fica ${reais(PRECO.p + INSTAGRAM_MES)} por mês. Cobra na hora, fora do teste.`,
   },
-  { titulo: "Quer trocar de tamanho depois?", texto: "Entre o P e o M, você troca em Configurações, Plano, para mais ou para menos. Para o G, fala com o Igor." },
+  { titulo: "Quer trocar de tamanho depois?", texto: "Entre o P e o M, você troca em Configurações, Plano, para mais ou para menos. Para o G, fale com a gente no WhatsApp." },
 ] as const;
 
 /** O que muda de um tamanho para o outro. `true` = vem, `false` = não vem. */
@@ -118,7 +122,7 @@ export const COMPARACAO: readonly { item: string; p: boolean | string; m: boolea
 
 /** Mensagem que a visitante manda para a sócia ou a vendedora. */
 export const COMPARTILHAR = `https://wa.me/?text=${encodeURIComponent(
-  `Olha isso: a Girumo posta nos nossos grupos e mostra quanto cada um vendeu. A partir de R$ ${PRECO.p} por mês, e dá para cancelar pelo painel. https://www.girumo.com.br`,
+  `Olha isso: a Girumo posta nos nossos grupos e mostra quanto cada um vendeu. A partir de R$ ${PRECO.p} por mês, e dá para cancelar pelo painel. https://www.girumo.com.br${ENDERECO}`,
 )}`;
 
 interface ItemDoRomaneio {
@@ -349,7 +353,7 @@ export const DUVIDAS = [
   {
     chave: "pix",
     pergunta: "Posso pagar no Pix?",
-    resposta: "Ainda não. O teste é no cartão. Se você não usa cartão, fala com o Igor.",
+    resposta: "Ainda não. O teste é no cartão. Se você não usa cartão, fale com a gente no WhatsApp.",
   },
 ] as const;
 

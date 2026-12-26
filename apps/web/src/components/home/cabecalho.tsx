@@ -3,13 +3,14 @@ import Link from "next/link";
 import { BRAND } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 import { BotaoZap } from "./botoes";
+import { ENDERECO } from "./conteudo";
 import s from "./pagina.module.css";
 
 export function Cabecalho() {
   return (
     <div className={s.topoFixo}>
       <header className={cn(s.miolo, s.topo)}>
-        <Link href="/">
+        <Link href={ENDERECO}>
           <img className={s.logo} src="/brand/girumo/svg/girumo-lockup-horizontal-volt.svg" alt={BRAND.name} width={9031} height={1606} />
         </Link>
         <nav aria-label="Principal">
@@ -26,7 +27,7 @@ export function Cabecalho() {
             className={s.pequeno}
             icone={false}
             onde="menu"
-            mensagem="Oi, Igor. Vim pela página da Girumo e quero tirar uma dúvida."
+            mensagem="Oi! Vim pela página da Girumo e quero tirar uma dúvida."
           >
             WhatsApp
           </BotaoZap>

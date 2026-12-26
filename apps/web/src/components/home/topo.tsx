@@ -19,12 +19,12 @@ export function Topo() {
           <div className={s.acoes} data-acoes-do-topo>
             <BotaoZap
               onde="topo"
-              mensagem="Oi, Igor. Vi a página da Girumo. Tenho grupos de WhatsApp e quero saber como fica na minha loja."
+              mensagem="Oi! Vi a página da Girumo. Tenho grupos de WhatsApp e quero saber como fica na minha loja."
             />
           </div>
           <p className={s.preco}>
-            <b>A partir de {reais(TAMANHOS[0].preco)} por mês, com quantos grupos você tiver.</b> O Igor é um dos donos. Para
-            cancelar, é no painel, sem falar com ninguém.
+            <b>A partir de {reais(TAMANHOS[0].preco)} por mês, com quantos grupos você tiver.</b> Para cancelar, é no painel, sem
+            falar com ninguém.
           </p>
         </div>
       </div>
