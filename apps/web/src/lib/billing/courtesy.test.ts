@@ -10,7 +10,6 @@ import {
   courtesyUpdateParams,
   fraseDaCortesia,
   hasLiveSubscription,
-  mesmoPlanoQueElaPaga,
   parseCourtesyMonths,
 } from "./courtesy";
 
@@ -104,26 +103,6 @@ test("update: sem preço novo o item fica como está, e o teste é encerrado", (
 });
 
 const A_MAO = { manual_grant: { granted_at: "2026-10-01T00:00:00Z" } };
-
-test("mesmo plano: com o preço no catálogo, quem decide é o preço", () => {
-  const base = { planosDoPreco: ["growth"], planIdStripe: "essencial", linha: { plan_id: "essencial", metadata: {} } };
-  assert.equal(mesmoPlanoQueElaPaga({ ...base, planId: "growth" }), true);
-  assert.equal(mesmoPlanoQueElaPaga({ ...base, planId: "essencial" }), false);
-});
-
-test("mesmo plano: preço fora do catálogo cai no plano da compra ou no da linha", () => {
-  const base = { planosDoPreco: [], planIdStripe: "essencial", linha: { plan_id: "growth", metadata: {} } };
-  assert.equal(mesmoPlanoQueElaPaga({ ...base, planId: "essencial" }), true);
-  assert.equal(mesmoPlanoQueElaPaga({ ...base, planId: "growth" }), true);
-  assert.equal(mesmoPlanoQueElaPaga({ ...base, planId: "operacao" }), false);
-});
-
-test("mesmo plano: o dado à mão por cima da assinatura não é o que ela paga", () => {
-  const base = { planosDoPreco: [], planIdStripe: "essencial", linha: { plan_id: "operacao", metadata: A_MAO } };
-  assert.equal(mesmoPlanoQueElaPaga({ ...base, planId: "operacao" }), false);
-  assert.equal(mesmoPlanoQueElaPaga({ ...base, planId: "essencial" }), true);
-  assert.equal(mesmoPlanoQueElaPaga({ ...base, planIdStripe: undefined, linha: null, planId: "essencial" }), false);
-});
 
 const PLANOS = [
   { id: "essencial", code: "ESSENCIAL", price_cents: 19700 },

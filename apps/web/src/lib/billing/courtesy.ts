@@ -163,21 +163,6 @@ export function courtesyMetadata(i: {
   };
 }
 
-/**
- * O plano pedido é o que a loja já paga? Preço no catálogo decide sozinho. Fora dele, vale o plano da compra
- * (`metadata.plan_id` do Stripe) ou o da linha, desde que não tenha sido dado à mão por cima da assinatura.
- */
-export function mesmoPlanoQueElaPaga(i: {
-  planId: string;
-  /** Ids de `plans` com o `stripe_price_id` do item. */
-  planosDoPreco: readonly string[];
-  planIdStripe: string | null | undefined;
-  linha: { plan_id: string | null; metadata?: unknown } | null;
-}): boolean {
-  if (i.planosDoPreco.length > 0) return i.planosDoPreco.includes(i.planId);
-  return i.planId === i.planIdStripe || (i.planId === i.linha?.plan_id && !dadoAMao(i.linha.metadata));
-}
-
 export type AssinaturaViva = { planId: string; precoCents: number | null };
 
 /** O plano e o preço da assinatura que o Stripe está cobrando, pela linha do banco; sem ela, null. */

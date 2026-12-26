@@ -191,3 +191,20 @@ test("falha ao ler os planos do preço: 500 e nada é escrito no Stripe", async 
   assert.equal(status, 500, texto);
   assert.deepEqual(stripeEscritas, []);
 });
+
+test("subiu pelo portal e o preço saiu do catálogo: o plano dela é o da linha, e o da compra é troca", async () => {
+  const noMaior = {
+    ...linha({ plan_code: "PERFORMANCE_MAX" }, OPERACAO),
+    stripe_price_id: "price_antigo",
+    plans: { code: "PERFORMANCE_MAX" },
+  };
+  tabelas.subscriptions = [noMaior];
+  tabelas.plans = semOPlano(OPERACAO, { stripe_price_id: null });
+  assert.equal((await conceder(OPERACAO)).status, 200);
+  assert.equal("items" in update(), false);
+  assert.equal((update().metadata as { plan_id: string }).plan_id, OPERACAO);
+
+  stripeEscritas = [];
+  assert.match((await conceder(ESSENCIAL)).texto, /mudou de vez para Essencial/);
+  assert.deepEqual(update().items, [{ id: "si_falso", price: "price_essencial" }]);
+});

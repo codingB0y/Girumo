@@ -11,10 +11,10 @@ import {
   courtesyMetadata,
   courtesyResumesAt,
   courtesyUpdateParams,
-  mesmoPlanoQueElaPaga,
   parseCourtesyMonths,
 } from "@/lib/billing/courtesy";
 import { getStripePriceId, normalizePlanCode } from "@/lib/billing/plans";
+import { linhaAtualDaLoja, planoDaAssinatura, planosPeloPreco } from "@/lib/billing/plano-da-assinatura";
 import { getStripe } from "@/lib/billing/stripe";
 import { resolveTenantCustomerId } from "@/lib/billing/tenant-customer";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
@@ -86,7 +86,7 @@ export async function POST(req: NextRequest, { params }: Params) {
 
   const { data: row, error: rowError } = await supabase
     .from("subscriptions")
-    .select("plan_id, stripe_subscription_id, metadata")
+    .select("stripe_subscription_id")
     .eq("tenant_id", id)
     .maybeSingle();
   if (rowError) return NextResponse.json({ error: rowError.message }, { status: 500 });
@@ -114,17 +114,10 @@ export async function POST(req: NextRequest, { params }: Params) {
       // Nunca cair no ramo de criação com uma assinatura viva: seriam duas
       // cobrando o mesmo cartão no fim da cortesia.
       if (!atual || !item) throw new Error("Assinatura ativa sem item no Stripe.");
-      const { data: doPreco, error: doPrecoError } = await supabase
-        .from("plans")
-        .select("id")
-        .eq("stripe_price_id", item.price.id);
-      if (doPrecoError) return NextResponse.json({ error: doPrecoError.message }, { status: 500 });
-      mesmoPlano = mesmoPlanoQueElaPaga({
-        planId: String(plan.id),
-        planosDoPreco: (doPreco ?? []).map((p) => String(p.id)),
-        planIdStripe: atual.metadata?.plan_id,
-        linha: row,
-      });
+      // A mesma regra do webhook: é ele que grava o plano depois desta chamada.
+      const pago = await planoDaAssinatura(atual, planosPeloPreco(supabase), linhaAtualDaLoja(supabase, id));
+      if (pago.error) return NextResponse.json({ error: pago.error }, { status: 500 });
+      mesmoPlano = pago.planId === String(plan.id);
     }
 
     // Só quem muda de plano (ou não tem assinatura) passa a pagar o preço do catálogo.
