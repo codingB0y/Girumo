@@ -1,12 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { moca, OFERTA_NORMAL } from "./recuperar-mocks";
+import { moca } from "./recuperar-mocks";
 import { exigeCredenciais } from "./sessao-helpers";
 
 /**
  * O Recuperar na barra de cima e no Mais: a partir de 1280 px o item entra na barra com o contador;
- * abaixo disso (1024 a 1279) mora no Mais, que ganha um ponto. Status e oferta são simulados
- * (page.route): nada toca o banco nem o Stripe.
+ * abaixo disso (1024 a 1279) mora no Mais, que ganha um ponto. O status é simulado
+ * (page.route): nada toca o banco.
  */
 test.beforeEach(() => exigeCredenciais());
 
@@ -25,7 +25,7 @@ async function fechaBannerDev(page: Page) {
 for (const largura of [1024, 1280]) {
   test(`${largura} px: com o Recuperar ligado a barra não rola de lado`, async ({ page }) => {
     await page.setViewportSize({ width: largura, height: 800 });
-    await moca(page, { status: LIGADO, oferta: OFERTA_NORMAL });
+    await moca(page, { status: LIGADO });
     await page.goto("/painel/grupos", { waitUntil: "load" });
     // O <header> vem do servidor antes dos itens: mede só depois do estado final da barra
     // (NavDaBarra monta depois do /api/auth/me; o item do Recuperar, depois do status).
@@ -38,7 +38,7 @@ for (const largura of [1024, 1280]) {
 
 test("1024 px: o item vai pro Mais, que ganha o ponto e a linha com a contagem", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 800 });
-  await moca(page, { status: LIGADO, oferta: OFERTA_NORMAL });
+  await moca(page, { status: LIGADO });
   await page.goto("/painel/grupos", { waitUntil: "load" });
   await fechaBannerDev(page);
   const barra = page.getByTestId("painel-barra");
@@ -53,7 +53,7 @@ test("1024 px: o item vai pro Mais, que ganha o ponto e a linha com a contagem",
 
 test("1280 px: o item entra na barra com o contador e o Mais perde o ponto; na página dele só ele acende", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await moca(page, { status: LIGADO, oferta: OFERTA_NORMAL });
+  await moca(page, { status: LIGADO });
   await page.goto("/painel/recuperar", { waitUntil: "load" });
   await fechaBannerDev(page);
   const barra = page.getByTestId("painel-barra");
@@ -66,7 +66,7 @@ test("1280 px: o item entra na barra com o contador e o Mais perde o ponto; na p
 
 test("desligado: fora da barra, no Mais, e abre a oferta", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await moca(page, { status: { enabled: false, precisaDeVoce: 0 }, oferta: OFERTA_NORMAL });
+  await moca(page, { status: { enabled: false, precisaDeVoce: 0 } });
   await page.goto("/painel/grupos", { waitUntil: "load" });
   await fechaBannerDev(page);
   const barra = page.getByTestId("painel-barra");
@@ -74,5 +74,5 @@ test("desligado: fora da barra, no Mais, e abre a oferta", async ({ page }) => {
   await barra.getByRole("button", { name: "Mais" }).click();
   await page.getByTestId("painel-menu-mais").getByRole("link", { name: "Recuperar" }).click();
   await expect(page).toHaveURL(/\/painel\/recuperar$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Recupere o carrinho e o Pix que ficaram pra trás" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "O Recuperar ainda está sendo construído" })).toBeVisible();
 });
