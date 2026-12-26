@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminContext } from "@/lib/admin-guard";
 import { applyPlan, applyPlanById } from "@/lib/billing/apply-plan";
 import { buildManualGrant, buildManualRevoke, revokeBlockedByStripe } from "@/lib/billing/manual-grant";
+import { openSetupOrder } from "@/lib/stores/setup-orders";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /** Tirar a Jornada solta as conexões na Zernio, e isso pode terminar depois da resposta. */
@@ -63,6 +64,16 @@ export async function POST(req: NextRequest, { params }: Params) {
     .maybeSingle();
 
   if (subError) return NextResponse.json({ error: subError.message }, { status: 500 });
+
+  // Com a montagem do G aberta, o plano à mão é dela: mexer aqui estragaria a volta ao que a loja era.
+  try {
+    if (await openSetupOrder(id)) {
+      return NextResponse.json({ error: 'Esta loja está com a montagem do G aberta. Encerre no cartão "Montagem do G", nesta mesma página, antes de mudar o plano.' }, { status: 409 });
+    }
+  } catch (error) {
+    console.error("[admin/tenants/plan] não deu para ler a montagem:", error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: "Não deu para conferir a montagem do G. Tente de novo." }, { status: 500 });
+  }
 
   const now = new Date();
 

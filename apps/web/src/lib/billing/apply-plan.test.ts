@@ -66,6 +66,7 @@ function fakeDeps(over: Partial<ApplyPlanDeps> = {}): { calls: string[]; deps: A
   return {
     calls,
     deps: {
+      setupOpen: async () => false,
       instagramAddonLive: note("addon?", false),
       forgetJourney: () => void calls.push("esquece"),
       invalidateSite: () => void calls.push("invalida"),

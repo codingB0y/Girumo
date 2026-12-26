@@ -8,6 +8,7 @@ import { after, before, beforeEach, test } from "node:test";
 const LOJA = "11111111-1111-4111-8111-111111111111";
 const ADMIN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const DIA = 86_400_000;
+const SEM_MONTAGEM = { avisadas: 0, encerradas: 0, erros: 0 };
 const CRON_SECRET = "segredo-do-cron-com-mais-de-24-caracteres";
 
 type Chamada = { metodo: string; tabela: string; url: URL; corpo: unknown; prefere: string };
@@ -95,7 +96,7 @@ test("sem o secret certo: 401 e o banco nem é tocado", async () => {
 test("loja vencida: grava o aviso, manda o e-mail ao login do admin, e não apaga nem altera nada", async () => {
   const r = await chamar();
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { ok: true, vencidas: 1, aVencer: 0, comPlano: 0, avisosNovos: 1, email: true });
+  assert.deepEqual(await r.json(), { ok: true, vencidas: 1, aVencer: 0, comPlano: 0, avisosNovos: 1, email: true, montagens: SEM_MONTAGEM });
 
   const [aviso] = chamadas.filter((c) => c.tabela === "admin_alerts");
   assert.equal((aviso.corpo as { tenant_id: string }[])[0].tenant_id, LOJA);
@@ -110,14 +111,14 @@ test("loja vencida: grava o aviso, manda o e-mail ao login do admin, e não apag
 test("de novo no mesmo dia: o aviso não é novo, e o e-mail não sai", async () => {
   await chamar();
   chamadas.length = 0;
-  assert.deepEqual(await (await chamar()).json(), { ok: true, vencidas: 1, aVencer: 0, comPlano: 0, avisosNovos: 0, email: false });
+  assert.deepEqual(await (await chamar()).json(), { ok: true, vencidas: 1, aVencer: 0, comPlano: 0, avisosNovos: 0, email: false, montagens: SEM_MONTAGEM });
   assert.deepEqual(escritas(), ["POST admin_alerts"]);
 });
 
 test("sem administrador para receber: o sino guarda o aviso, e o log diz por que o e-mail não saiu", async (t) => {
   const erros = t.mock.method(console, "error", () => {});
   admins = [];
-  assert.deepEqual(await (await chamar()).json(), { ok: true, vencidas: 1, aVencer: 0, comPlano: 0, avisosNovos: 1, email: false });
+  assert.deepEqual(await (await chamar()).json(), { ok: true, vencidas: 1, aVencer: 0, comPlano: 0, avisosNovos: 1, email: false, montagens: SEM_MONTAGEM });
   assert.match(String(erros.mock.calls[0].arguments[0]), /e-mail ao admin não saiu: nenhum administrador/);
 });
 
@@ -130,15 +131,22 @@ test("o Resend recusou: o sino guarda o aviso, e o log diz", async (t) => {
 
 test("ninguém na janela: só lê", async () => {
   encerradaEm = haDias(20);
-  assert.deepEqual(await (await chamar()).json(), { ok: true, vencidas: 0, aVencer: 0, comPlano: 0, avisosNovos: 0, email: false });
-  assert.deepEqual(chamadas.map((c) => `${c.metodo} ${c.tabela}`), ["GET organizations"]);
+  assert.deepEqual(await (await chamar()).json(), { ok: true, vencidas: 0, aVencer: 0, comPlano: 0, avisosNovos: 0, email: false, montagens: SEM_MONTAGEM });
+  assert.deepEqual(chamadas.map((c) => `${c.metodo} ${c.tabela}`).sort(), ["GET organizations", "GET setup_orders", "GET setup_orders", "GET setup_orders"]);
 });
 
 test("banco fora: 500 sem vazar a mensagem", async (t) => {
   t.mock.method(console, "error", () => {});
-  for (falhaEm of ["organizations", "subscriptions", "admin_alerts"]) {
+  for (falhaEm of ["organizations", "subscriptions", "admin_alerts", "setup_orders"]) {
     const r = await chamar();
     assert.equal(r.status, 500, falhaEm);
     assert.deepEqual(await r.json(), { error: "falhou" });
   }
+});
+
+test("a leitura das montagens caiu: os avisos das lojas encerradas saem assim mesmo", async (t) => {
+  t.mock.method(console, "error", () => {});
+  falhaEm = "setup_orders";
+  assert.equal((await chamar()).status, 500);
+  assert.deepEqual(escritas(), ["POST admin_alerts", "POST /emails"]);
 });
