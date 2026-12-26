@@ -27,7 +27,7 @@ function Garantia() {
         <span className="lg:hidden"> Cancelou antes, não paga nada.</span>
         <span className="hidden lg:inline">
           {" "}
-          Cadastra o cartão, usa tudo liberado, e a cobrança só começa no 8º dia. Depois, cancela na própria tela, sem multa.
+          Vale no P e no M. Cadastra o cartão e a cobrança só começa no 8º dia. Depois, cancela na própria tela, sem multa.
           Os grupos e os contatos continuam seus.
         </span>
       </p>
