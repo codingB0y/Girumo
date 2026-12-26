@@ -71,11 +71,13 @@ begin
      group by date_trunc('hour', g.last_seen_at)
   ), grupos as materialized (
     -- A última leitura de cada grupo. Loja com dois números lê os grupos em horas diferentes: a leitura do outro número
-    -- não diz que alguém saiu deste.
-    select g.whatsapp_group_id as gid, max(g.last_seen_at) as ultima
+    -- não diz que alguém saiu deste. Sem os admins: às vezes o WhatsApp devolve o grupo só com o número da própria loja, e
+    -- essa leitura não diz que as outras saíram. O grupo que já não está em `groups` conta: só entra na lista de membros
+    -- grupo que a loja administrava na hora, e o mês fechado não pode mudar porque ela saiu dele depois.
+    select g.whatsapp_group_id as gid, max(g.last_seen_at) filter (where not g.is_admin) as ultima
       from public.group_participants g
-      join public.groups r on r.tenant_id = p_tenant and r.whatsapp_group_id = g.whatsapp_group_id and r.is_admin
-     where g.tenant_id = p_tenant
+      left join public.groups r on r.tenant_id = p_tenant and r.whatsapp_group_id = g.whatsapp_group_id
+     where g.tenant_id = p_tenant and r.is_admin is not false
      group by g.whatsapp_group_id
   ), lista as materialized (
     -- O mesmo de phone_key, só para número do Brasil (55, DDD e 8 ou 9 dígitos). Sem expressão regular, e com a conferência

@@ -12,6 +12,8 @@ Mora só em `sales_first_group`. "Estava" é uma das duas:
 2. está na lista do grupo: `first_seen_at` antes da compra e, na última leitura feita antes dela, ainda estava lá. Quem está na
    última leitura do próprio grupo continua nele: loja com dois números lê os grupos em horas diferentes.
 
+A leitura que só trouxe o número da loja (o WhatsApp às vezes devolve o grupo assim) não conta como leitura do grupo.
+
 Ganha a data mais antiga; empate, o menor `whatsapp_group_id`. Não contam: grupo que a loja não administra, equipe, número da
 loja, telefone de mais de uma pessoa, número de fora do Brasil e pessoa esquecida. A venda fica "fora dos grupos", nunca some.
 
@@ -31,6 +33,11 @@ loja, telefone de mais de uma pessoa, número de fora do Brasil e pessoa esqueci
 ## Passagem
 
 - `journey_sales_in_group` usa a mesma regra. `REGRA` do crédito foi a 3: o cron refaz todas as vendas uma vez.
-- O nome é o de agora em `groups`. Grupo que saiu da lista da loja fica com o último nome que os contatos dele guardaram.
+- O nome é o de agora em `groups`. Grupo que saiu da lista da loja continua com as vendas dele e com o último
+  nome que os contatos guardaram; sem contato, o nome vem nulo.
+- **Limites conhecidos.** O banco guarda só a última vez em que cada pessoa apareceu, não cada leitura de cada grupo:
+  em loja com dois números que leem em horas diferentes, quem comprou e saiu do grupo antes da leitura seguinte dele pode
+  ficar "fora dos grupos". E o pedido do Bling visto em outro dia é gravado às 12h: quem entrou no grupo à tarde e comprou
+  no mesmo dia fica fora.
 - Entre a compra na Yampi e a venda que a vendedora anota do mesmo pedido, a Jornada junta as duas na rodada seguinte (5 min).
   Até lá, em loja sem Bling, as duas aparecem.
