@@ -204,8 +204,13 @@ Body `{ name, email, password(≥6) }` → cria `Account` (passwordHash bcrypt) 
 ### POST /api/auth/login  ✅ (público) — substituiu o login por senha única
 Body `{ email, password }` → valida hash, assina sessão. → `200 { id, name, email }` | `401` | `403` conta CANCELED.
 
-### GET /api/plans  ✅ (navegador, sessão)
-→ `Plan[] = { id, code, name, priceCents, interval }` (catálogo do seed, ativos, ordem preço asc).
+### GET /api/plans  ✅ (navegador)
+→ `{ id, code, name, limits, price_cents, stripe_price_id, sort_order }[]`, os ativos, por `sort_order`. `stripe_price_id` nulo = não
+se assina sozinho: é sempre o caso do G (`PERFORMANCE_MAX`), mesmo que a linha do banco ainda tenha um preço.
+
+### POST /api/billing/checkout  ✅ (dono ou admin)
+Body `{ planCode, semTeste? }` → `200 { url }` do Checkout do Stripe. `409` para o G ("O G a gente fecha com você no WhatsApp."), para
+quem está no teste e para quem já tem assinatura. `404` plano fora do catálogo · `400` plano sem preço no Stripe.
 
 ### GET /api/subscription  ✅ (navegador, sessão)
 → `{ status, current_period_end, cancel_at_period_end, metadata: { stripe_status, cancel_reason }, plans: { code, name, price_cents } }`,
@@ -626,7 +631,7 @@ encontrado." }`. Erro: `{ error, code?, campo? }` (`ErroDoChat`). Respostas `cac
   - `409 { code: "rev" }`: outra pessoa salvou; `409 { code: "nunca_publicado" }`: `pausado` em chat sem versão.
   - `413` acima de 256 KB; `429` acima de 60/min por loja.
 - `DELETE /api/chat-do-site/[id]` → `200 { ok: true }`. Só rascunho nunca publicado; senão `409 { code: "publicado" }`.
-- `POST /api/admin/tenants/[id]/chat` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.chat.liberacao`).
+- `POST /api/admin/tenants/[id]/chat` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.chat.liberacao`). Sai de `plan_features`: o plano não desfaz.
 
 ## Chat do site: documento e widget (PR 4) — 07/12/2026
 
@@ -744,7 +749,7 @@ domínio próprio ativo, ou o host público da Girumo; `null`, `http`, porta e s
   null | { versao, texto, link }, forms, checkout }`. Chave torta, desconhecida ou de loja desligada: `{ "ligado": false }`.
   Falha nossa ou mais de 120/min por IP fora da CDN: o mesmo corpo, com `no-store`.
 
-`POST /api/admin/tenants/[id]/jornada` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.jornada.liberacao`).
+`POST /api/admin/tenants/[id]/jornada` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.jornada.liberacao`). Sai de `plan_features`: o plano não desfaz.
 Leva até 10 minutos para valer nos sites.
 
 ## Páginas prontas: liberação por loja (Jornada, M1) — 24/12/2026

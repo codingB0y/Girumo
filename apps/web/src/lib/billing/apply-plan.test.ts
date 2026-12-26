@@ -21,6 +21,10 @@ const postgrest = createServer((req, res) => {
   req.on("end", () => {
     res.setHeader("Content-Type", "application/json");
     const url = new URL(req.url ?? "/", "http://postgrest.falso");
+    if (url.pathname === "/rest/v1/plans") {
+      const code = { "eq.plan_m": "GROWTH", "eq.plan_free": "FREE" }[url.searchParams.get("id") ?? ""];
+      return void res.writeHead(failOn === "GET" ? 500 : 200).end(JSON.stringify(failOn === "GET" ? { message: "banco fora" } : code ? [{ code }] : []));
+    }
     assert.equal(url.pathname, "/rest/v1/tenant_settings");
     if (req.method === failOn) return void res.writeHead(500).end(JSON.stringify({ code: "XX000", message: "banco fora" }));
     if (req.method === "GET") {
@@ -36,12 +40,13 @@ const postgrest = createServer((req, res) => {
 });
 
 let applyPlan: typeof import("./apply-plan").applyPlan;
+let applyPlanById: typeof import("./apply-plan").applyPlanById;
 let tenantHasFeature: typeof import("./tenant-features").tenantHasFeature;
 before(async () => {
   await new Promise<void>((ready) => postgrest.listen(0, "127.0.0.1", ready));
   process.env.SUPABASE_URL = `http://127.0.0.1:${(postgrest.address() as AddressInfo).port}`;
   process.env.SUPABASE_SERVICE_ROLE_KEY = "chave-do-postgrest-falso";
-  ({ applyPlan } = await import("./apply-plan"));
+  ({ applyPlan, applyPlanById } = await import("./apply-plan"));
   ({ tenantHasFeature } = await import("./tenant-features"));
 });
 after(() => void postgrest.close());
@@ -184,6 +189,16 @@ test("a Zernio demora: a resposta não espera, e a tarefa fica para depois", asy
   finish(false);
   await new Promise((r) => setImmediate(r));
   assert.equal(calls.at(-1), "log", "a falha tardia também aparece");
+});
+
+test("applyPlanById: acha o plano pelo id, e o que o catálogo não tem nunca vira cancelamento", async () => {
+  assert.deepEqual(await applyPlanById(STORE, "plan_m", fakeDeps().deps), { unknownCode: null });
+  assert.deepEqual(row?.plan_features, M_LIST);
+  assert.deepEqual(await applyPlanById(STORE, "plan_free", fakeDeps().deps), { unknownCode: "FREE" });
+  assert.deepEqual(await applyPlanById(STORE, "sumiu", fakeDeps().deps), { unknownCode: "sem código" });
+  assert.equal(writes.length, 1);
+  failOn = "GET";
+  await assert.rejects(applyPlanById(STORE, "plan_m", fakeDeps().deps), /banco fora/);
 });
 
 test("tenantHasFeature: sem linha e lista nula liberam; lista preenchida só o que está nela", async () => {

@@ -76,7 +76,7 @@ test("mapeia plano, metadata e o id do teste já consumido", async () => {
         current_period_end: "2026-10-10T00:00:00Z",
         metadata: { cancel_reason: "trial_card_reused" },
         cancel_at_period_end: true,
-        plans: { name: "Growth", price_cents: 19700 },
+        plans: { code: "GROWTH", name: "Growth", price_cents: 19700 },
       },
       error: null,
     },
@@ -89,6 +89,7 @@ test("mapeia plano, metadata e o id do teste já consumido", async () => {
       stripeSubscriptionId: "sub_1",
       periodEnd: "2026-10-10T00:00:00Z",
       cancelReason: "trial_card_reused",
+      planCode: "GROWTH",
       planName: "Growth",
       priceCents: 19700,
       cancelAtPeriodEnd: true,
@@ -111,7 +112,7 @@ async function precoLido(metadata: unknown, stripeSubscriptionId: string | null)
   const { client } = fakeSupabase({
     org: ORG_OK,
     sub: {
-      data: { status: "active", stripe_subscription_id: stripeSubscriptionId, metadata, plans: { name: "Growth", price_cents: 19700 } },
+      data: { status: "active", stripe_subscription_id: stripeSubscriptionId, metadata, plans: { code: "GROWTH", name: "Growth", price_cents: 19700 } },
       error: null,
     },
   });
