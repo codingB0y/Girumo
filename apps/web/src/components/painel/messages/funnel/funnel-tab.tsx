@@ -539,7 +539,6 @@ export function FunnelTab(props: FunnelTabProps) {
                 onFieldChange={(campo: FunnelField, valor) =>
                   mudarDraft(dia, id, (d) => ({ ...d, fields: { ...d.fields, [campo]: valor } }))
                 }
-                onMentionToggle={() => mudarDraft(dia, id, (d) => ({ ...d, mentionAll: !plan.mentionAll }))}
                 onTextChange={(texto) =>
                   // `undefined` volta para a copy do roteiro (planFunnel: edited = customText !== undefined).
                   mudarDraft(dia, id, (d) => ({ ...d, customText: texto }))

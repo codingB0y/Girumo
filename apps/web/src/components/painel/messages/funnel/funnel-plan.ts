@@ -25,8 +25,6 @@ export type StepDraft = {
   fields?: Partial<Record<FunnelField, string>>;
   /** Texto editado à mão. `undefined` = copy do roteiro. */
   customText?: string;
-  /** `undefined` = o que o roteiro manda. */
-  mentionAll?: boolean;
   excluded?: boolean;
   media?: StepMedia;
   /** Hora digitada nesta etapa ("14:00"); vence a do roteiro e a da praça. */
@@ -187,7 +185,7 @@ export function planFunnel(
       timeEdited: step !== doRoteiro,
       pushed: false,
       included: !isPast && !draft.excluded,
-      mentionAll: draft.mentionAll ?? step.mentionAll,
+      mentionAll: step.mentionAll,
       edited,
       source,
       values,
