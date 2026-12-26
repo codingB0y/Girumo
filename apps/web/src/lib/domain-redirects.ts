@@ -108,11 +108,12 @@ export function siteDomainRedirects(): HostRedirect[] {
 }
 
 /**
- * Páginas de venda antigas, aposentadas: quem chega por um endereço antigo vai para a home. O Next repassa a query, então o
- * `utm_*` do anúncio não se perde. Só em host do Girumo: no domínio de uma loja o mesmo caminho pode ser um link dela.
+ * Páginas de venda antigas, aposentadas, e `/home-nova`, onde a home de hoje foi conferida antes de ir para "/": quem
+ * chega por um endereço destes vai para a home. O Next repassa a query, então o `utm_*` do anúncio não se perde. Só em host
+ * do Girumo: no domínio de uma loja o mesmo caminho pode ser um link dela.
  */
 export function retiredHomeRedirects(): HostRedirect[] {
-  return ["/lp", "/lp2", "/lp3", "/lp4", "/page2", "/home-v2"].map((source) => ({
+  return ["/lp", "/lp2", "/lp3", "/lp4", "/page2", "/home-v2", "/home-nova"].map((source) => ({
     source,
     has: [{ type: "host" as const, value: FIRST_PARTY_HOST_PATTERN }],
     destination: "/",

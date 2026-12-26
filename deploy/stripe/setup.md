@@ -5,12 +5,14 @@
 Criar no Stripe:
 
 ```txt
-Essencial
-Growth
-Performance Max
+P · Grupos            R$ 197/mes   (plans.code ESSENCIAL)
+M · Grupos e anúncio  R$ 297/mes   (plans.code GROWTH)
 ```
 
-Cada produto deve ter um Price recorrente mensal ou anual, conforme decisao comercial.
+Cada produto tem um Price recorrente mensal. O nome e o preco saem de
+`apps/web/src/lib/billing/plan-catalog.ts`. O G (`PERFORMANCE_MAX`, R$ 697/mes) e fechado
+pelo WhatsApp: nao tem preco em `plans.stripe_price_id` nem variavel, e o checkout dele
+responde 409. Quem ja assina num preco antigo continua nele: nao arquivar esse Price.
 
 ## Variaveis Vercel
 
@@ -19,7 +21,6 @@ Copiar os Price IDs para:
 ```txt
 STRIPE_PRICE_ESSENCIAL=price_...
 STRIPE_PRICE_GROWTH=price_...
-STRIPE_PRICE_PERFORMANCE_MAX=price_...
 ```
 
 Configurar tambem:
@@ -88,6 +89,8 @@ Limites conhecidos:
   oferece a troca. A diferenca dos dias entra na proxima fatura; nada e cobrado na hora. O webhook
   acha o plano pelo preco da assinatura (`plans.stripe_price_id`); preco que nao esta em `plans`
   mantem o plano do metadata. Para o G, ou saindo dele, e com a gente.
+- Se a troca estiver ligada na configuracao padrao do portal, ela so pode oferecer os precos do P e do
+  M: a copia do app a esconde, mas se a copia falhar abre a padrao. O preco do G fica fora.
 - Cancelar o plano cancela o add-on Instagram no Stripe, e o Instagram desliga
   quando o add-on cai. Instagram ligado a mao (sem add-on) NAO desliga com o
   plano: desligar a mao.
@@ -127,7 +130,7 @@ o `STRIPE_WEBHOOK_SECRET` do endpoint existente.
 1. Rodar `npm run verify:online -- -AppUrl "https://app.seudominio.com"`.
 2. Entrar no app com usuario Owner/Admin.
 3. Abrir Configuracoes -> Plano e assinatura.
-4. Iniciar checkout de cada plano pago em modo teste.
+4. Iniciar checkout do P e do M em modo teste.
 5. Confirmar que `subscriptions` foi atualizada no Supabase.
 6. Confirmar evento `stripe.subscription.synced` em Auditoria.
 7. Trocar de P para M e voltar, em Configuracoes -> Plano: o valor mostrado e o da proxima fatura
