@@ -17,6 +17,7 @@ import {
   estadoDoPlano,
   type LinhaDaAssinatura,
 } from "@/components/painel/configuracoes/vitrine/plano-estado";
+import { TrocaDePlano } from "@/components/painel/configuracoes/vitrine/troca-de-plano";
 import { useConfirmacao } from "@/components/painel/confirmacao";
 import { useRole } from "@/components/painel/role-provider";
 import type { ModuloOpcional } from "@/lib/auth/modulos";
@@ -130,6 +131,8 @@ export default function PainelConfiguracoes() {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [sub, setSub] = useState<Subscription>(null);
   const [busyPlan, setBusyPlan] = useState<string | null>(null);
+  // O plano que ela pediu para trocar: com ele, a folha da prévia abre.
+  const [trocandoPara, setTrocandoPara] = useState<string | null>(null);
   const [portalBusy, setPortalBusy] = useState(false);
   // Erro de checkout/portal. Compartilhado pelos dois porque só um roda por vez
   // e ambos aparecem no mesmo painel.
@@ -484,6 +487,10 @@ export default function PainelConfiguracoes() {
         abrindoPortal: portalBusy,
         erro: billingError,
         onAssinar: (codigo) => void openCheckout(codigo),
+        onTrocar: (codigo) => {
+          setBillingError(null);
+          setTrocandoPara(codigo);
+        },
         onPortal: () => void openPortal(),
       }}
       conta={
@@ -529,6 +536,20 @@ export default function PainelConfiguracoes() {
       }
     />
     {folhaDeConfirmacao}
+    {trocandoPara && (
+      <TrocaDePlano
+        codigo={trocandoPara}
+        onFechar={() => setTrocandoPara(null)}
+        onAssinar={() => {
+          setTrocandoPara(null);
+          void openCheckout(trocandoPara);
+        }}
+        onPortal={() => {
+          setTrocandoPara(null);
+          void openPortal();
+        }}
+      />
+    )}
     </>
   );
 }

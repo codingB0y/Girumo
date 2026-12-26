@@ -1,6 +1,6 @@
 import { WHATSAPP_URL } from "@/components/lp3/landing-data";
 import { IMPLANTACAO_CENTS, MENSAL_CENTS } from "@/lib/billing/instagram-preco";
-import { PLAN_CATALOG, type PlanSize } from "@/lib/billing/plan-catalog";
+import { PLAN_CATALOG, type PlanFeature, type PlanSize } from "@/lib/billing/plan-catalog";
 
 /**
  * O que a página principal diz. Preço, equipe e espaço vêm do catálogo (`plan-catalog.ts`); o resto fica fora dos
@@ -93,7 +93,7 @@ export const RECADOS = [
     titulo: "Instagram no P ou no M",
     texto: `Mais ${reais(INSTAGRAM_MES)} por mês e ${reais(INSTAGRAM_MONTAR)} para montar, uma vez só. O P com Instagram fica ${reais(PRECO.p + INSTAGRAM_MES)} por mês. Cobra na hora, fora do teste.`,
   },
-  { titulo: "Quer trocar de tamanho depois?", texto: "Fala com o Igor. Ele troca para você, para mais ou para menos." },
+  { titulo: "Quer trocar de tamanho depois?", texto: "Entre o P e o M, você troca em Configurações, Plano, para mais ou para menos. Para o G, fala com o Igor." },
 ] as const;
 
 /** O que muda de um tamanho para o outro. `true` = vem, `false` = não vem. */
@@ -126,6 +126,8 @@ interface ItemDoRomaneio {
   /** Tamanhos em que vem. Sem isto, vem nos três; `instagram` = no G ou à parte. */
   em?: readonly Letra[] | "instagram";
   novo?: true;
+  /** O recurso do plano que esta linha explica: a troca de plano no painel usa a mesma frase. */
+  recurso?: PlanFeature;
 }
 
 const MG = ["m", "g"] as const;
@@ -188,19 +190,19 @@ export const ROMANEIO: readonly { nome: string; itens: readonly ItemDoRomaneio[]
     itens: [
       { texto: "A vendedora anota a venda no celular" },
       { texto: "Quanto cada grupo vendeu" },
-      { texto: "De onde veio cada pedido, com o que ficou sem origem", em: MG, novo: true },
-      { texto: "Pedido da Yampi entra sozinho", em: MG },
+      { texto: "De onde veio cada pedido, com o que ficou sem origem", em: MG, recurso: "journey", novo: true },
+      { texto: "Pedido da Yampi entra sozinho", em: MG, recurso: "yampi" },
       { texto: "Pedido do Bling entra sozinho", em: SO_G },
-      { texto: "Ficha da cliente, do anúncio ao pedido", em: MG, novo: true },
-      { texto: "Funil: visitou, deixou o contato, pediu, pagou", em: MG, novo: true },
+      { texto: "Ficha da cliente, do anúncio ao pedido", em: MG, recurso: "journey", novo: true },
+      { texto: "Funil: visitou, deixou o contato, pediu, pagou", em: MG, recurso: "journey", novo: true },
       { texto: "Venda e origem no e-mail de segunda", em: MG, novo: true },
     ],
   },
   {
     nome: "Site",
     itens: [
-      { texto: "11 modelos: loja, produto, catálogo, quiz, oferta, blog", em: MG, novo: true },
-      { texto: "Chat que pergunta antes da vendedora", em: MG },
+      { texto: "11 modelos: loja, produto, catálogo, quiz, oferta, blog", em: MG, recurso: "full_site", novo: true },
+      { texto: "Chat que pergunta antes da vendedora", em: MG, recurso: "chat" },
       { texto: "Com a Yampi: sacola, aviso de esgotado e, depois de um pedido de teste, o frete", em: MG, novo: true },
       { texto: "Teste de dois títulos ou botões", em: MG, novo: true },
       { texto: "Seu domínio, seu ícone e seu título no Google", em: MG, novo: true },
@@ -209,7 +211,7 @@ export const ROMANEIO: readonly { nome: string; itens: readonly ItemDoRomaneio[]
   {
     nome: "Anúncio",
     itens: [
-      { texto: "Quanto cada anúncio gastou, vendeu e voltou", em: MG },
+      { texto: "Quanto cada anúncio gastou, vendeu e voltou", em: MG, recurso: "ads" },
       { texto: "Google Ads ligado na sua conta, com o gasto entrando sozinho", em: MG, novo: true },
       { texto: "A palavra do Google que trouxe contato e pedido", em: MG, novo: true },
       { texto: "Aviso quando o anúncio do Google gasta e não vende", em: MG, novo: true },
@@ -228,6 +230,13 @@ export const ROMANEIO: readonly { nome: string; itens: readonly ItemDoRomaneio[]
     ],
   },
 ];
+
+/** As linhas do romaneio que falam destes recursos, com o grupo na frente: "Vendas" e "Pedido da Yampi entra sozinho". */
+export function linhasDosRecursos(recursos: readonly PlanFeature[]): { grupo: string; texto: string }[] {
+  return ROMANEIO.flatMap(({ nome, itens }) =>
+    itens.filter(({ recurso }) => recurso && recursos.includes(recurso)).map(({ texto }) => ({ grupo: nome, texto })),
+  );
+}
 
 export const TOTAL_DO_ROMANEIO = ROMANEIO.reduce((soma, { itens }) => soma + itens.length, 0);
 

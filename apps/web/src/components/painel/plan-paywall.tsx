@@ -246,13 +246,13 @@ export function PlanPaywall({ motivo, onClose }: PlanPaywallProps) {
         )}
 
         {modo === "carregando" ? null : modo === "em_teste" ? (
-          // Um caminho só: no teste, a troca de plano vai pelo portal. `<a>` e não
+          // Um caminho só: no teste, a troca de plano é em Configurações. `<a>` e não
           // `Link`: a navegação inteira desmonta o paywall de onde quer que ele tenha
           // aberto. Com `Link`, quem o abriu e sobrevive à navegação (a faixa do
           // layout, um 402 na própria Configurações) o deixaria aberto por cima.
           <div className="mt-5 space-y-3">
             <p className="text-sm text-volt-950/70">
-              Durante o teste grátis, a troca de plano é feita em Gerenciar cobrança.
+              Quer outro plano? Você troca entre o P e o M sem sair do teste, e hoje não paga nada.
             </p>
             {/* "aba Plano", não "› Plano": o leitor de tela lê o "›" como sinal. */}
             <a href="/painel/configuracoes?secao=plano" className={`inline-flex items-center ${BOTAO_COBALTO}`}>

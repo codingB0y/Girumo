@@ -11,9 +11,13 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
  */
 export async function yampiForaDoPlano(tenantId: string): Promise<TamanhoQueFalta | null> {
   const falta = await tamanhoQueFalta(tenantId, "yampi");
-  if (!falta) return null;
+  return falta && !(await yampiEmUso(tenantId)) ? falta : null;
+}
+
+/** A loja tem conexão, Recuperar ou Rastreio? */
+export async function yampiEmUso(tenantId: string): Promise<boolean> {
   const conexao = await lerConexaoYampi(tenantId);
-  if (conexao && conexao.status !== "desconectada") return null;
+  if (conexao && conexao.status !== "desconectada") return true;
   const { data, error } = await getSupabaseAdmin()
     .from("tenant_settings")
     .select("recuperar_enabled, rastreio_enabled")
@@ -21,5 +25,5 @@ export async function yampiForaDoPlano(tenantId: string): Promise<TamanhoQueFalt
     .maybeSingle();
   if (error) throw new Error(error.message);
   const modulos = data as { recuperar_enabled?: boolean | null; rastreio_enabled?: boolean | null } | null;
-  return modulos?.recuperar_enabled || modulos?.rastreio_enabled ? null : falta;
+  return !!(modulos?.recuperar_enabled || modulos?.rastreio_enabled);
 }
