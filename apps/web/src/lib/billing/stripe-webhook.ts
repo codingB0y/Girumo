@@ -83,6 +83,11 @@ export interface WebhookStore {
   planByPrice: PlanByPrice;
   /** O plano que a loja já tem, para preço que saiu do catálogo. */
   linhaAtual(tenantId: string): Promise<{ linha: LinhaAtual | null } & StoreResult>;
+  /**
+   * O G está pago: fecha a montagem aberta e cancela o add-on de Instagram, com o crédito do que sobrou. `closed: false` = não
+   * havia montagem, ou a linha da loja já é de outra assinatura.
+   */
+  closePaidSetup(input: { tenantId: string; subscriptionId: string; veioDaMontagem: boolean; okBy: string | null }): Promise<{ closed: boolean } & StoreResult>;
   upsertSubscription(row: SubscriptionRow): Promise<StoreResult>;
   insertLog(row: LogRow): Promise<StoreResult>;
   retrieveSubscription(id: string): Promise<Stripe.Subscription>;
@@ -406,6 +411,21 @@ async function upsertSubscription(
   if (transition || current.saved?.status === "canceled") {
     const followed = await followTheRow(tenantId, store, { onlyIfChanged: transition !== null });
     if (followed.error) return followed;
+  }
+
+  // Depois da linha e das funções: até aqui a montagem aberta segurava o G ligado, e agora quem o segura é o plano.
+  if (subscription.status === "active") {
+    const paid = await store.closePaidSetup({ tenantId, subscriptionId: subscription.id, veioDaMontagem: !!subscription.metadata.setup_order_id, okBy: subscription.metadata.ok_by ?? null });
+    if (paid.error) return { error: paid.error };
+    if (paid.closed) {
+      await store.insertLog({
+        tenant_id: tenantId,
+        level: "info",
+        event: "stripe.montagem.paga",
+        message: "Montagem do G paga: o ok valeu.",
+        metadata: { stripe_subscription_id: subscription.id },
+      });
+    }
   }
 
   // "Cancelou o plano, cai o add-on junto." O store só cancela se o customer não

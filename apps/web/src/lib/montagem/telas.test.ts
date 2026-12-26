@@ -3,6 +3,7 @@ import { test } from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { textoDoOk } from "@/components/painel/montagem/ok-da-montagem";
 import { TelaDaMontagem } from "@/components/painel/montagem/tela-da-montagem";
 import { setupEndedEmail, setupEndingEmail } from "@/lib/email/templates";
 
@@ -27,4 +28,13 @@ test("os dois e-mails: nome escapado, prazo e nenhuma cobrança", () => {
   assert.match(aviso.html, /https:\/\/app\.exemplo\/painel\/montagem/);
   assert.match(aviso.html, /até 25\/01/);
   assert.match(setupEndedEmail("Ana", "https://app.exemplo").html, /não foi cobrada/);
+});
+
+test("antes de confirmar, ela lê quanto sai hoje e quanto sai todo mês, e quem está no teste lê que ele acaba", () => {
+  const v = { hojeCents: 50_050, porMesCents: 69_700, vistoEm: 1 };
+  for (const jeito of ["checkout", "teste", "assinatura"] as const) {
+    const texto = textoDoOk({ jeito, ...v }).replace(/\u00a0/g, " ");
+    assert.ok(texto.includes("R$ 500,50") && texto.includes("R$ 697 por mês"), texto);
+    assert.equal(texto.includes("teste grátis acaba agora"), jeito === "teste");
+  }
 });

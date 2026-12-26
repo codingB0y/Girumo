@@ -11,7 +11,7 @@ const ESTADO = {
 } as const;
 
 /** A lista que a dona confere antes do ok. */
-export function TelaDaMontagem({ venceEm, itens }: { venceEm: string; itens: readonly ItemDaMontagem[] }) {
+export function TelaDaMontagem({ venceEm, itens, ok }: { venceEm: string; itens: readonly ItemDaMontagem[]; ok?: React.ReactNode }) {
   const prazo = setupDeadline(venceEm);
   const prontos = itens.filter((i) => i.estado === "pronto").length;
   return (
@@ -50,6 +50,7 @@ export function TelaDaMontagem({ venceEm, itens }: { venceEm: string; itens: rea
         <p className="mt-1 text-15 text-slate-600">
           A primeira cobrança só vem depois que você conferir a lista e der o seu ok. Sem ok até {prazo}, acabou, sem cobrança.
         </p>
+        {ok}
       </section>
     </div>
   );

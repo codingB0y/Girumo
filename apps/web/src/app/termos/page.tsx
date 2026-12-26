@@ -121,6 +121,13 @@ export default function TermosPage() {
           tiver sido usado num teste, o teste não é ativado e nada é cobrado.
         </p>
         <p>
+          <strong>Montagem do plano G:</strong> no G, a Girumo monta a sua conta com você em até uma
+          semana, contada de quando você conecta o número e libera os acessos. A primeira cobrança do
+          G só acontece depois que você confere a lista da montagem e dá o seu ok. A partir daí, o
+          valor se repete todo mês, até você cancelar. Se passarem 30 dias da abertura da montagem
+          sem o seu ok, ela termina, nada é cobrado por ela e a conta volta a ser como era antes.
+        </p>
+        <p>
           <strong>Arrependimento em 7 dias:</strong> por se tratar de contratação feita pela
           internet, você tem o direito do art. 49 do Código de Defesa do Consumidor — desistir em
           até 7 dias contados da contratação e receber de volta o que pagou, monetariamente

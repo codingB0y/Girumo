@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { ErroDeCarga } from "@/components/painel/erro-de-carga";
+import { OkDaMontagem } from "@/components/painel/montagem/ok-da-montagem";
 import { TelaDaMontagem } from "@/components/painel/montagem/tela-da-montagem";
 import type { ItemDaMontagem } from "@/lib/montagem/itens";
 import { authenticatedFetch } from "@/lib/supabase/client";
@@ -46,5 +47,5 @@ export default function PainelMontagem() {
       </div>
     );
   }
-  return <TelaDaMontagem {...montagem} />;
+  return <TelaDaMontagem {...montagem} ok={<OkDaMontagem />} />;
 }

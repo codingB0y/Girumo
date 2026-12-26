@@ -25,6 +25,8 @@ export type SetupOrder = {
 
 const TABLE = "setup_orders";
 const PAGE = 1000;
+/** Ela deu o ok e o aviso do Stripe ainda não chegou: a montagem espera um dia antes de vencer. */
+const OK_SEM_AVISO_MS = 86_400_000;
 const UNIQUE_VIOLATION = "23505";
 
 export async function openSetupOrder(tenantId: string): Promise<SetupOrder | null> {
@@ -68,7 +70,7 @@ export async function insertSetupOrder(tenantId: string, order: NewSetupOrder): 
 export async function closeSetupOrder(tenantId: string, id: string, reason: SetupClosedReason, { now, expiredBefore }: { now: Date; expiredBefore?: Date }): Promise<SetupOrder | null> {
   let query = getSupabaseAdmin().from(TABLE).update({ closed_at: now.toISOString(), closed_reason: reason })
     .eq("tenant_id", tenantId).eq("id", id).is("closed_at", null);
-  if (expiredBefore) query = query.lt("expires_at", expiredBefore.toISOString()).is("ok_at", null);
+  if (expiredBefore) query = query.lt("expires_at", expiredBefore.toISOString()).or(`ok_at.is.null,ok_at.lt.${new Date(now.getTime() - OK_SEM_AVISO_MS).toISOString()}`);
   const { data, error } = await query.select("*").maybeSingle();
   if (error) throw new Error(`setup_orders: ${error.message}`);
   return (data as SetupOrder | null) ?? null;

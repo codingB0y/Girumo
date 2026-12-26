@@ -14,6 +14,8 @@ import {
 import { applyPlan, DEPS as APPLY_DEPS, undoSetup, type ApplyPlanDeps } from "./apply-plan";
 import { buildManualGrant, buildManualRevoke, metadataBase } from "./manual-grant";
 import { planByCode, type CatalogPlan } from "./plan-catalog";
+import { fecharCheckoutDoOk } from "./setup-ok";
+import { getStripe } from "./stripe";
 import {
   G_PLAN,
   openDecision,
@@ -132,11 +134,12 @@ async function readFeatures(tenantId: string): Promise<{ instagram: boolean; lis
 export async function closeSetup(
   tenantId: string,
   reason: Exclude<SetupClosedReason, "paga">,
-  { adminUserId = null, onlyExpired = false, now = new Date(), deps = APPLY_DEPS }: { adminUserId?: string | null; onlyExpired?: boolean; now?: Date; deps?: ApplyPlanDeps } = {},
+  { adminUserId = null, onlyExpired = false, now = new Date(), deps = APPLY_DEPS, closeCheckout = (o) => fecharCheckoutDoOk(getStripe, o) }: { adminUserId?: string | null; onlyExpired?: boolean; now?: Date; deps?: ApplyPlanDeps; closeCheckout?: (order: SetupOrder) => Promise<void> } = {},
 ): Promise<SetupOrder | null> {
   const open = await openSetupOrder(tenantId);
   // Fecha antes de desfazer: com ela aberta, um evento do Stripe no meio ligaria o G de novo.
   const closed = open ? await closeSetupOrder(tenantId, open.id, reason, { now, expiredBefore: onlyExpired ? now : undefined }) : null;
+  if (closed) await closeCheckout(closed);
   const order = closed ?? (await unsettledSetupOrder(tenantId));
   if (order) await settleSetup(order, adminUserId, now, deps);
   return order;

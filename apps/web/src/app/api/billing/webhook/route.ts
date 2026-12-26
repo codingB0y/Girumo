@@ -9,6 +9,7 @@ import { applyPlan, applyPlanById } from "@/lib/billing/apply-plan";
 import { planGivesInstagram } from "@/lib/billing/tenant-features";
 import { pauseLiveFlows } from "@/lib/stores/ig-flows";
 import { stopActiveRuns } from "@/lib/stores/ig-runs";
+import { fecharMontagemPaga } from "@/lib/billing/setup-paga";
 import { markInviteUsed } from "@/lib/stores/instagram-invites";
 import { setInstagramEnabled, setRecuperarEnabled } from "@/lib/stores/tenant-settings";
 import {
@@ -117,6 +118,14 @@ function createStore(): WebhookStore {
         return { gives: await planGivesInstagram(tenantId), error: null };
       } catch (err) {
         return { gives: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    },
+
+    async closePaidSetup(input) {
+      try {
+        return { closed: await fecharMontagemPaga(getStripe, input), error: null };
+      } catch (err) {
+        return { closed: false, error: err instanceof Error ? err.message : String(err) };
       }
     },
 
