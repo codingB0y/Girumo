@@ -23,6 +23,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { lerComRepeticao } from "./ler-com-repeticao.ts";
 import { buscarObjetosDeOutrosPrs, semArgumentos } from "./migracoes-outros-prs.ts";
 
 /** "t|plans" ou "f|move_card(...)" -> md5 da forma do objeto. */
@@ -165,8 +166,13 @@ export function formatarRelatorio(r: Resultado): string {
  * um import sem dependencia declarada derrubou o deploy de producao por ~4h, e
  * `fetch` e global no Node 22.
  */
-export async function buscarAssinatura(url: string, serviceRoleKey: string): Promise<Assinatura> {
-  const resposta = await fetch(`${url.replace(/\/$/, "")}/rest/v1/rpc/schema_signature`, {
+export async function buscarAssinatura(
+  url: string,
+  serviceRoleKey: string,
+  esperas?: readonly number[],
+): Promise<Assinatura> {
+  // POST porque e RPC, mas a funcao e `stable`: so le, entao repetir e seguro.
+  const resposta = await lerComRepeticao(`${url.replace(/\/$/, "")}/rest/v1/rpc/schema_signature`, {
     method: "POST",
     headers: {
       apikey: serviceRoleKey,
@@ -174,7 +180,7 @@ export async function buscarAssinatura(url: string, serviceRoleKey: string): Pro
       "Content-Type": "application/json",
     },
     body: "{}",
-  });
+  }, esperas);
 
   if (!resposta.ok) {
     const corpo = await resposta.text();

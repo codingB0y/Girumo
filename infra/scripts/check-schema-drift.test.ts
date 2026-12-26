@@ -4,6 +4,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
+  buscarAssinatura,
   carregarAllowlist,
   diffAssinaturas,
   formatarRelatorio,
@@ -148,4 +149,18 @@ test("allowlist e lida do arquivo com motivo e prazo", async () => {
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
+});
+
+test("a leitura da assinatura tenta de novo no 502, e so nele", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const respostas = [502, 200, 502, 502, 502, 502, 404];
+  const chamadas = t.mock.method(globalThis, "fetch", async () =>
+    new Response(JSON.stringify([{ kind: "t", nome: "plans", sig: "aaa" }]), { status: respostas.shift() ?? 599 }));
+  const ler = () => buscarAssinatura("https://exemplo.supabase.co", "chave", [0, 0, 0]);
+
+  assert.deepEqual(await ler(), { "t|plans": "aaa" });
+  await assert.rejects(ler(), /^Error: schema_signature\(\) respondeu 502: /);
+  assert.equal(chamadas.mock.callCount(), 6);
+  await assert.rejects(ler(), /respondeu 404: .*\nA migracao 20260822180000/);
+  assert.equal(chamadas.mock.callCount(), 7);
 });

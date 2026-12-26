@@ -78,12 +78,17 @@ jobs:
   # Grupo GLOBAL e sem `cancel-in-progress`: dev e um banco so, compartilhado
   # por todos os PRs, e cancelar no meio de uma migracao deixa o banco pela
   # metade. Runs de PRs diferentes entram em fila.
+  #
+  # `queue: max` porque a fila padrao guarda UM so: o terceiro que chega cancela o
+  # segundo, e este check e obrigatorio, entao o merge automatico do PR ficava preso
+  # (26/12/2026, #887). Assim esperam ate 100. So existe com `cancel-in-progress: false`.
   migrate-dev:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
       group: migrate-dev
       cancel-in-progress: false
+      queue: max
     steps:
       # fetch-depth 2: o pai do commit e o estado de `main` antes deste run. So
       # importa no bootstrap (banco sem o registro): tudo que ja estava na ordem
@@ -123,6 +128,7 @@ jobs:
     concurrency:
       group: migrate-prod
       cancel-in-progress: false
+      queue: max
     steps:
       - uses: actions/checkout@v4
         with:
