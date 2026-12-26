@@ -57,9 +57,20 @@ test("medidor: só com a Jornada ligada e a chave criada", async () => {
   assert.equal(chamadas.some((c) => c.url.pathname.endsWith("journey_sites")), false);
   tabelas["GET /rest/v1/tenant_settings"] = [{ journey_enabled: true }];
   assert.deepEqual(await fonteDoSite.medidor(A), { chave: "gs_0123456789abcdef" });
-  tabelas["GET /rest/v1/journey_sites"] = [];
-  assert.equal(await fonteDoSite.medidor(A), null);
   daLoja();
+
+  // Loja que ainda não tem a linha: a primeira visita cria, já com o aviso ligado, e a página sai com a chave.
+  let criada: Record<string, unknown> | null = null;
+  tabelas["GET /rest/v1/journey_sites"] = () => ({ status: 200, corpo: criada ? [criada] : [] });
+  tabelas["POST /rest/v1/journey_sites"] = (c: Chamada) => {
+    criada = c.corpo as Record<string, unknown>;
+    return { status: 201, corpo: null };
+  };
+  tabelas["GET /rest/v1/site_settings"] = [];
+  const medidor = await fonteDoSite.medidor(A);
+  assert.equal(medidor?.chave, criada!.site_key);
+  assert.equal(criada!.tenant_id, A);
+  assert.equal((criada!.consent as { modo: string }).modo, "aviso");
 });
 
 const publicado = (conteudo: Record<string, unknown>) => ({ conteudo, escondidas: [], versao_do_modelo: 1 });
