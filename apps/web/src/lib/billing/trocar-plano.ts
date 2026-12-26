@@ -52,13 +52,13 @@ export type DecisaoDaTroca =
 
 const FRASE: Record<MotivoDaRecusa, { saida: Saida; error: string }> = {
   com_o_g: { saida: "whatsapp", error: "O G a gente fecha com você no WhatsApp." },
-  montagem: { saida: "whatsapp", error: "A montagem do G está em andamento. Para mudar de plano, fale com o Igor." },
-  plano_dado: { saida: "whatsapp", error: "Seu plano foi liberado pela gente. Para mudar, fale com o Igor." },
+  montagem: { saida: "whatsapp", error: "A montagem do G está em andamento. Para mudar de plano, fale com a gente no WhatsApp." },
+  plano_dado: { saida: "whatsapp", error: "Seu plano foi liberado pela gente. Para mudar, fale com a gente no WhatsApp." },
   cobranca_pendente: { saida: "portal", error: "Tem uma cobrança em aberto. Acerte em Gerenciar cobrança e troque depois." },
   cobranca_saindo: { saida: "previa", error: "A cobrança deste mês está saindo agora. Confira de novo daqui a duas horas." },
   cancelamento_marcado: { saida: "portal", error: "Você marcou o cancelamento. Desfaça em Gerenciar cobrança e troque depois." },
   sem_assinatura: { saida: "assinar", error: "Você ainda não tem uma assinatura. Assine o plano que quer." },
-  caso_especial: { saida: "whatsapp", error: "Sua assinatura tem um combinado à parte. Para mudar de plano, fale com o Igor." },
+  caso_especial: { saida: "whatsapp", error: "Sua assinatura tem um combinado à parte. Para mudar de plano, fale com a gente no WhatsApp." },
 };
 const recusa = (code: MotivoDaRecusa): Recusa => ({ tipo: "recusa", code, ...FRASE[code] });
 

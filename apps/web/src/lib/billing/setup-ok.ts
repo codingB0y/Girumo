@@ -25,7 +25,7 @@ export const OK_EM_ANDAMENTO_MS = 2 * 60_000;
 const VALOR_VALE_S = 15 * 60;
 /** O mínimo do Stripe é 30 min; o minuto a mais cobre a diferença de relógio. */
 const SESSAO_S = 31 * 60;
-const FALTA_NOSSA = "Falta um passo do nosso lado, o Igor já foi avisado.";
+const FALTA_NOSSA = "Falta um passo do nosso lado, a nossa equipe já foi avisada.";
 const DEAD: ReadonlySet<string> = new Set(["canceled", "incomplete_expired"]);
 
 export class OkRecusado extends Error {

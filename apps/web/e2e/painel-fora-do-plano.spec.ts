@@ -69,7 +69,7 @@ test("no P, Anúncios mostra o tamanho em que vem, e apagar o que já é dela pa
   await page.goto("/painel/resultados/anuncios");
   await expect(cartao()).toContainText("Vem no M, R$ 297 por mês.");
   const pedir = cartao().getByRole("link", { name: "Quero o M" });
-  expect(decodeURIComponent((await pedir.getAttribute("href")) ?? "")).toContain("quero passar para o M.");
+  await expect(pedir).toHaveAttribute("href", "/painel/configuracoes?secao=plano");
   await expect(page.getByRole("button", { name: "Lançar gasto" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Tentar de novo" })).toHaveCount(0);
   await conferirLarguras("anuncios-no-p");
@@ -122,7 +122,8 @@ test("no M, o Bling mostra que vem no G, no lugar do botão de conectar", async 
   await page.goto("/painel/configuracoes?secao=integracoes");
   const bling = page.getByRole("region", { name: /^Bling/ });
   await expect(bling).toContainText("Vem no G, R$ 697 por mês.");
-  await expect(bling.getByRole("link", { name: "Quero o G" })).toBeVisible();
+  const pedir = bling.getByRole("link", { name: "Quero o G" });
+  expect(decodeURIComponent((await pedir.getAttribute("href")) ?? "")).toContain("quero passar para o G.");
   await expect(bling.getByRole("button")).toHaveCount(0);
   await conferirLarguras("bling-no-m");
   await page.unrouteAll();
@@ -208,8 +209,11 @@ test("no P, a página de outro modelo abre com Publicar desligado e o motivo à 
   await noPlano([]);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`/painel/pages/site/${id}`);
-  await expect(page.getByTestId("modelo-fora-do-plano")).toContainText("Este modelo vem no M, R$ 297 por mês.", { timeout: 30_000 });
-  await expect(page.getByTestId("modelo-fora-do-plano").getByRole("link", { name: "Quero o M" })).toBeVisible();
+  const motivo = page.getByTestId("modelo-fora-do-plano");
+  await expect(motivo.first()).toContainText("Este modelo vem no M, R$ 297 por mês.", { timeout: 30_000 });
+  await expect(motivo.first().getByRole("link", { name: "Quero o M" })).toBeVisible();
+  // Começar teste também: o motivo está no cartão, no lugar do botão.
+  await expect(page.getByRole("region", { name: "Teste A/B" })).toContainText("Este modelo vem no M", { timeout: 30_000 });
   await expect(page.getByRole("button", { name: "Publicar", exact: true })).toBeDisabled();
   await conferirLarguras("editor-travado");
   const lida = (await (await page.request.get(`/api/site/paginas/${id}`)).json()) as { pagina: { rev: number } };

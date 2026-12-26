@@ -1547,3 +1547,25 @@ test("plano: parar um teste que já roda nunca trava, mesmo escolhendo a outra o
     assert.equal((await POSTParar(1)).status, 200);
     assert.equal((daPagina().published as { conteudo: Linha }).conteudo.titulo, "Outro título");
   }));
+
+test("plano: começar teste em página de modelo travado é 403, e nada é gravado; no grupo e na loja de antes começa", () =>
+  deModeloDoM(async () => {
+    comTeste();
+    noPlano([]);
+    chamadas.length = 0;
+    const r = await POSTComecar();
+    assert.equal(r.status, 403);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await r.json(), RECUSA);
+    planoFora = true;
+    assert.equal((await POSTComecar()).status, 500);
+    assert.deepEqual(escritas(), []);
+    assert.equal(banco.site_tests.length, 0);
+    planoFora = false;
+    noPlano(null);
+    assert.equal((await POSTComecar()).status, 200);
+    assert.equal((await POSTParar(0)).status, 200);
+    noPlano([]);
+    daPagina().model = "grupo-vip";
+    assert.equal((await POSTComecar()).status, 200);
+  }));

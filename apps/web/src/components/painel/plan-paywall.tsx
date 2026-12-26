@@ -20,7 +20,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 
 import { estadoDoPlano, estaNoFechado, type LinhaDaAssinatura } from "@/components/painel/configuracoes/vitrine/plano-estado";
-import { FalarComOIgor, PlanoComAGente } from "@/components/painel/plano-com-a-gente";
+import { FalarComAGirumo, PlanoComAGente } from "@/components/painel/plano-com-a-gente";
 import { useTrial } from "@/components/painel/trial/use-trial";
 import { useFocusTrap } from "@/components/painel/use-focus-trap";
 import { abrirCheckout } from "@/lib/billing/checkout-client";
@@ -264,7 +264,7 @@ export function PlanPaywall({ motivo, onClose }: PlanPaywallProps) {
         ) : noFechado ? (
           <div className="mt-5 space-y-3">
             <p className="text-sm text-volt-950/70">Você já está no maior plano. A gente resolve com você no WhatsApp.</p>
-            <FalarComOIgor sobre="o limite do plano G" mensagem="Olá! Estou no plano G e cheguei num limite." />
+            <FalarComAGirumo sobre="o limite do plano G" mensagem="Olá! Estou no plano G e cheguei num limite." />
           </div>
         ) : (
           <div className="mt-5 space-y-3">

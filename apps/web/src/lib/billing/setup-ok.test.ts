@@ -313,7 +313,7 @@ test("falta nossa: a dona lê uma frase, e o admin recebe o motivo exato", async
     [falha, precos, chaves] = [{}, [], {}];
     banco.tabelas.plans[2].stripe_price_id = null;
     preparar();
-    await assert.rejects(ok.verOk(stripe, QUEM), /^OkRecusado|Falta um passo do nosso lado, o Igor já foi avisado/);
+    await assert.rejects(ok.verOk(stripe, QUEM), /^OkRecusado|Falta um passo do nosso lado, a nossa equipe já foi avisada/);
     assert.match(String(banco.tabelas.admin_alerts.at(-1)!.message), motivo);
   }
   assert.equal(vezes("checkout"), 0);

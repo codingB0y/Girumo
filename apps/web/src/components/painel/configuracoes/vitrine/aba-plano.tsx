@@ -5,7 +5,7 @@ import React from "react";
 
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
-import { FalarComOIgor, PlanoComAGente } from "@/components/painel/plano-com-a-gente";
+import { FalarComAGirumo, PlanoComAGente } from "@/components/painel/plano-com-a-gente";
 import { cn } from "@/lib/utils";
 import { diaMesBR } from "@/lib/date-br";
 import { formatarPreco, planoComAGente, planoNaFrase, planosParaOferecer, type PlanoCatalogo } from "@/lib/billing/plan-display";
@@ -188,7 +188,7 @@ export function AbaPlano({
               >
                 <span className="font-data text-13 text-volt-950">{p.name}</span>
                 {noFechado ? (
-                  <FalarComOIgor sobre={`o ${planoNaFrase(p.code, p.name)}`} mensagem={`Olá! Quero mudar para o ${planoNaFrase(p.code, p.name)}.`} />
+                  <FalarComAGirumo sobre={`o ${planoNaFrase(p.code, p.name)}`} mensagem={`Olá! Quero mudar para o ${planoNaFrase(p.code, p.name)}.`} />
                 ) : (
                   <button
                     type="button"
@@ -221,7 +221,7 @@ export function AbaPlano({
       {cargaDosPlanos === "erro" && (
         <div className="space-y-3">
           <p className="text-[14px] text-slate-600">Não deu para carregar os outros planos. Atualize a página.</p>
-          {noFechado && <FalarComOIgor sobre="trocar de plano" mensagem="Olá! Estou no plano G e quero trocar de plano." />}
+          {noFechado && <FalarComAGirumo sobre="trocar de plano" mensagem="Olá! Estou no plano G e quero trocar de plano." />}
         </div>
       )}
 

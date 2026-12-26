@@ -121,6 +121,7 @@ export function EditorDaPagina({ id }: { id: string }) {
                 podeAgir={publicacao.podeAgir}
                 pedirConfirmacao={pedirConfirmacao}
                 aoTrocarAPagina={editor.carregar}
+                podePedir={podePedir}
               />
             </>
           ),

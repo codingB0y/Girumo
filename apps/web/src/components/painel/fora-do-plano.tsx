@@ -15,12 +15,20 @@ export function tamanhoEPreco(recurso: RecursoComTrava): string {
   return `${plano.size.toUpperCase()}, R$ ${(plano.priceCents / 100).toLocaleString("pt-BR")} por mês.`;
 }
 
-/** O pedido de troca de tamanho, por WhatsApp. Quem chama já conferiu que a pessoa pode pedir. */
+/** Onde a loja assina e troca entre P e M sozinha. */
+const ABA_PLANO = "/painel/configuracoes?secao=plano";
+
+/**
+ * O caminho para o tamanho maior: o M ela assina sozinha, na aba Plano; o G é fechado com a gente, no WhatsApp. Quem chama
+ * já conferiu que a pessoa pode pedir.
+ */
 export function PedirOTamanho({ recurso, className }: { recurso: RecursoComTrava; className?: string }) {
-  const letra = planoQueTem(recurso).size.toUpperCase();
+  const { size, sale } = planoQueTem(recurso);
+  const letra = size.toUpperCase();
+  if (sale === "trial") return <a href={ABA_PLANO} className={cn(PEDIR, className)}>{`Quero o ${letra}`}</a>;
   return (
     <a
-      href={withWhatsAppText(WHATSAPP_URL, `Oi, Igor. Uso a Girumo e quero passar para o ${letra}.`)}
+      href={withWhatsAppText(WHATSAPP_URL, `Oi! Uso a Girumo e quero passar para o ${letra}.`)}
       target="_blank"
       rel="noopener noreferrer"
       className={cn(PEDIR, className)}

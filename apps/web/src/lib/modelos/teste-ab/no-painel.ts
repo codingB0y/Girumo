@@ -12,6 +12,7 @@ import { getJourneyEnabled } from "@/lib/stores/tenant-settings";
 
 import { camposDoModelo } from "../campos";
 import { conflito, naoAchou, recusa, type RespostaDaParada, type RespostaDoInicio, type RespostaDoTeste, type TesteNoPainel } from "../painel-api";
+import { recusaDoModelo } from "../plano";
 import { dominiosAtivos, invalidar, publicarAPagina } from "../publicacao";
 import { mesmaFoto, paginasDoFunil } from "../publicar";
 import { conteudoNaVersao, modeloPronto, type ModeloPronto } from "../registro";
@@ -131,6 +132,9 @@ export async function comecar(o: {
   const pagina = await paginaDaLoja(tenantId, id);
   if (!pagina) return naoAchou();
   if (!(await getJourneyEnabled(tenantId))) return recusa(SEM_JORNADA, 409);
+  // Texto novo na frente das visitas é publicar. Parar e escolher continuam livres.
+  const fora = await recusaDoModelo(tenantId, pagina.modelo);
+  if (fora) return fora;
   const { motivo, campos } = await testaveis(tenantId, pagina);
   if (motivo) return recusa(motivo, 409);
   const campo = campos.find((c) => c.campo === o.campo);

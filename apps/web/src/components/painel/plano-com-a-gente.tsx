@@ -7,16 +7,16 @@ import { formatarPreco, type PlanoFechado } from "@/lib/billing/plan-display";
 import { cn } from "@/lib/utils";
 
 /** Leva ao WhatsApp de vendas com a mensagem escrita. */
-export function FalarComOIgor({ mensagem, sobre }: { mensagem: string; /** "o plano M": sem isso, dois links iguais na mesma lista não se distinguem no leitor de tela. */ sobre: string }) {
+export function FalarComAGirumo({ mensagem, sobre }: { mensagem: string; /** "o plano M": sem isso, dois links iguais na mesma lista não se distinguem no leitor de tela. */ sobre: string }) {
   return (
     <a
       href={withWhatsAppText(WHATSAPP_URL, mensagem)}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={`Falar com o Igor sobre ${sobre} (abre o WhatsApp)`}
+      aria-label={`Falar com a Girumo sobre ${sobre} (abre o WhatsApp)`}
       className="inline-flex min-h-11 shrink-0 items-center rounded-[var(--radius-control)] border border-line-200 bg-paper-0 px-4 text-sm font-semibold text-volt-950 transition-colors duration-[var(--duration-micro)] hover:border-cobalt-500 hover:text-cobalt-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500"
     >
-      Falar com o Igor
+      Falar com a Girumo
     </a>
   );
 }
@@ -34,7 +34,7 @@ export function PlanoComAGente({ plano, className }: { plano: PlanoFechado; clas
           {formatarPreco(plano.priceCents)} por mês. A gente monta em uma semana.
         </p>
       </div>
-      <FalarComOIgor sobre={`o plano ${plano.name}`} mensagem={`Olá! Quero o plano ${plano.name}.`} />
+      <FalarComAGirumo sobre={`o plano ${plano.name}`} mensagem={`Olá! Quero o plano ${plano.name}.`} />
     </div>
   );
 }

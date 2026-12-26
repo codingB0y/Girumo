@@ -10,6 +10,7 @@ import { authenticatedFetch } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 import { ENTRADA, PRIMARIO, SECUNDARIO, type ProdutoDoEditor } from "./formulario";
+import { MotivoDoModelo } from "./motivo-do-modelo";
 import { Previa } from "./previa";
 
 /**
@@ -29,6 +30,8 @@ type Props = {
   pedirConfirmacao: (c: Confirmacao) => Promise<boolean>;
   /** A escolha trocou o rascunho e a página no servidor: o editor relê. */
   aoTrocarAPagina: () => void;
+  /** Dono e administração: quem vê o caminho para o tamanho que dá este modelo. */
+  podePedir?: boolean;
 };
 
 const ROTULO = "text-13 font-semibold text-volt-950";
@@ -124,7 +127,8 @@ export function CartaoDoTesteAb(p: Props) {
           <Parar {...p} url={url} teste={teste} aoParar={ler} />
         </>
       )}
-      {dados && !rodando && (
+      {dados && !rodando && p.resposta.foraDoPlano && <MotivoDoModelo podePedir={p.podePedir} />}
+      {dados && !rodando && !p.resposta.foraDoPlano && (
         dados.motivo
           ? <p className="pn-aviso rounded-[var(--radius-control)]">{dados.motivo}</p>
           : <Comecar {...p} url={url} dados={dados} aoComecar={ler} />
