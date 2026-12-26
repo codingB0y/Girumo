@@ -105,7 +105,7 @@ export function GaleriaDeModelos({ modelos, marca, criando, erro, aoUsar, podePe
               {m.foraDoPlano ? (
                 <div className="mt-auto grid gap-2">
                   <p className="text-13 font-semibold text-volt-950">{`Vem no ${m.foraDoPlano.toUpperCase()}`}</p>
-                  {podePedir && <PedirOTamanho recurso="full_site" />}
+                  {podePedir && <PedirOTamanho recurso="full_site" className="border border-line-200 bg-paper-0 text-volt-950 hover:border-slate-600 hover:bg-paper-0" />}
                 </div>
               ) : (
                 <button

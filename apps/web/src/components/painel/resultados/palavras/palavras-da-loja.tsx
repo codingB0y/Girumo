@@ -3,9 +3,13 @@
 import React, { useState } from "react";
 import { useSearchParams } from "next/navigation";
 
+import { MotivoDoModelo } from "@/components/painel/modelos/motivo-do-modelo";
+import type { Prontas } from "@/components/painel/modelos/prontas";
 import { usePaginasProntas } from "@/components/painel/modelos/use-paginas-prontas";
+import { useRole } from "@/components/painel/role-provider";
 import { consultaDasPalavras, ehRespostaDasPalavras, type FiltroDeTipo } from "@/lib/jornada/palavras";
 import { enderecoDosFiltros, lerFiltros } from "@/lib/jornada/tela-funil";
+import { hasPermission } from "@/lib/permissions";
 
 import { BOTAO } from "../funil/alternar";
 import { SemVisita } from "../funil/avisos";
@@ -15,8 +19,14 @@ import { AbaPalavras } from "./aba";
 /** Só monta quando há o que criar: `GET /api/site` responde 404 para quem não tem as páginas, e o botão não aparece. */
 function BotaoDoBlog() {
   const prontas = usePaginasProntas();
-  if (prontas?.tipo !== "ok") return null;
+  const { role } = useRole();
+  return prontas?.tipo === "ok" ? <CriarComOBlog prontas={prontas} podePedir={role !== null && hasPermission(role, "billing:view")} /> : null;
+}
+
+/** Plano sem o modelo: diz em que tamanho vem, em vez de um botão que só falha. */
+export function CriarComOBlog({ prontas, podePedir }: { prontas: Extract<Prontas, { tipo: "ok" }>; podePedir: boolean }) {
   const modelo = prontas.paginas.some((p) => p.modelo === "blog") ? "artigo" : "blog";
+  if (prontas.modelos.some((m) => m.id === modelo && m.foraDoPlano)) return <MotivoDoModelo podePedir={podePedir} />;
   return (
     <>
       <button type="button" disabled={prontas.criando !== null} onClick={() => prontas.aoUsar(modelo)} className={BOTAO}>

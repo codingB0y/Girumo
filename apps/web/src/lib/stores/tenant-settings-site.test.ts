@@ -106,8 +106,19 @@ test("nas portas que criam loja, nenhum plano é aplicado antes da lista vazia (
     const fonte = readFileSync(`src/app/api/${porta}/route.ts`, "utf8");
     const onde = fonte.indexOf("await liberarPaginasDaLojaNova(");
     assert.ok(onde > 0, porta);
-    assert.doesNotMatch(fonte.slice(0, onde), /applyPlan/, porta);
+    assert.doesNotMatch(fonte.slice(0, onde), /applyPlan(ById)?\(/, porta);
   }
+  // A porta do admin aplica o plano escolhido: tem de ser depois.
+  const admin = readFileSync("src/app/api/admin/tenants/create/route.ts", "utf8");
+  assert.ok(admin.indexOf("await applyPlanById(") > admin.indexOf("await liberarPaginasDaLojaNova("));
+});
+
+test("loja nova: a primeira gravação falhou, tenta de novo (sem a lista ela nasceria com tudo aberto)", async (t) => {
+  const avisos = t.mock.method(console, "error", () => {});
+  status = 500;
+  await store.liberarPaginasDaLojaNova("loja-nova");
+  assert.equal(pedidos.length, 2);
+  assert.equal(avisos.mock.callCount(), 1);
 });
 
 test("toda rota que cria loja liga as páginas prontas", () => {

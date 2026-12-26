@@ -5,7 +5,7 @@ import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { BASE_URL } from "./caminhos";
-import { entrar } from "./sessao-helpers";
+import { entrar, fechaBannerDev } from "./sessao-helpers";
 
 /**
  * As travas de cada tamanho (planos P, M e G), com banco e sem rota simulada (menos os cartões da Yampi e do Bling,
@@ -152,7 +152,15 @@ test("no M, Públicos mostra que vem no G, os avisos de venda ficam, e desligar 
 });
 
 const RECUSA_DO_SITE = { code: "fora_do_plano", size: "m" };
-const itemProdutos = () => page.getByRole("link", { name: "Produtos", exact: true });
+/** Produtos mora no "Mais" da barra: abre, conta e fecha. Campanhas está lá sempre, e prova que o menu abriu. */
+async function produtosNoMenu(quantos: 0 | 1): Promise<void> {
+  await fechaBannerDev(page);
+  await page.getByRole("navigation", { name: "Módulos" }).getByRole("button", { name: "Mais" }).click();
+  const menu = page.getByTestId("painel-menu-mais");
+  await expect(menu.getByRole("link", { name: /^Campanhas/ })).toBeVisible({ timeout: 30_000 });
+  await expect(menu.getByRole("link", { name: /^Produtos/ })).toHaveCount(quantos);
+  await page.keyboard.press("Escape");
+}
 /** O menu só mostra Produtos depois de a casca perguntar o estado das páginas. */
 async function abrirPaginas(): Promise<void> {
   const estado = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/site/status");
@@ -171,7 +179,7 @@ test("no P, a galeria põe o grupo na frente, os outros modelos vêm no M e só 
   await expect(galeria.getByRole("listitem").nth(1)).toContainText("Vem no M");
   await expect(cartao()).toHaveCount(1);
   await expect(cartao()).toContainText("Vem no M, R$ 297 por mês.");
-  await expect(itemProdutos()).toHaveCount(0);
+  await produtosNoMenu(0);
   await conferirLarguras("galeria-no-p");
 
   const recusado = await page.request.post("/api/site/paginas", { data: { modelo: "loja" } });
@@ -209,7 +217,7 @@ test("no M e na loja de antes, o menu tem Produtos e a galeria não tem trava", 
     await noPlano(lista ? [...lista] : null);
     await page.setViewportSize({ width: 1280, height: 900 });
     await abrirPaginas();
-    await expect(itemProdutos().first()).toBeVisible({ timeout: 30_000 });
+    await produtosNoMenu(1);
     await expect(page.getByRole("region", { name: "Modelos" })).toBeVisible();
     await expect(cartao()).toHaveCount(0);
     await conferirLarguras(`galeria-${nome}`);

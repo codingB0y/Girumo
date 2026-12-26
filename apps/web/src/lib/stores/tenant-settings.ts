@@ -316,17 +316,17 @@ export async function setSiteEnabled(tenantId: string, enabled: boolean): Promis
 /**
  * Loja nova já nasce com as páginas prontas (decisão do Igor, 24/12/2026) e no tamanho P: `plan_features` vazia, num
  * upsert só com a chave. Quem aplica plano pago roda DEPOIS (antes, esta lista vazia o apagaria). Toda porta que cria
- * loja chama isto; a que esquecer reprova em `tenant-settings-site.test.ts`. Não impede a conta de nascer: se falhar,
- * o admin liga depois.
+ * loja chama isto; a que esquecer reprova em `tenant-settings-site.test.ts`. Não impede a conta de nascer, mas tenta duas
+ * vezes: sem a lista, a loja fica com tudo aberto até assinar.
  */
 export async function liberarPaginasDaLojaNova(tenantId: string): Promise<void> {
+  const nova = { tenant_id: tenantId, site_enabled: true, plan_features: [], updated_at: new Date().toISOString() };
+  const gravar = async () => (await getSupabaseAdmin().from("tenant_settings").upsert(nova, { onConflict: "tenant_id" })).error;
   try {
-    const { error } = await getSupabaseAdmin()
-      .from("tenant_settings")
-      .upsert({ tenant_id: tenantId, site_enabled: true, plan_features: [], updated_at: new Date().toISOString() }, { onConflict: "tenant_id" });
+    const error = (await gravar()) && (await gravar());
     if (error) throw new Error(error.message);
   } catch (e) {
-    console.error(`[loja nova] páginas prontas não ligaram: ${e instanceof Error ? e.message : "erro"}`);
+    console.error(`[loja nova] ${tenantId}: nasceu sem as páginas e sem a lista do plano: ${e instanceof Error ? e.message : "erro"}`);
   }
 }
 
