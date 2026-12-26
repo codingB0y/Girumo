@@ -20,7 +20,6 @@ const PUBLICO = [
   "app/automatico",
   "app/44eBras",
   "components/home",
-  "components/home-shared",
   "components/lp-shared",
   "components/lp-atacado",
   "components/lp-piloto",
