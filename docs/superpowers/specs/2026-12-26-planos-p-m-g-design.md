@@ -32,6 +32,7 @@ O Instagram no P e no M continua sendo o add-on de hoje, cobrado na hora e fora 
 
 - Paga o que já paga. O preço de quem assina vem do Stripe, nunca do catálogo.
 - O plano não desliga o que o admin ligou à mão, e não mexe em loja que não trocou de plano nem de assinatura.
+- Plano dado à mão não cobra: não conta como receita.
 - Loja de antes desta mudança (`plan_features` nulo) não ganha trava nenhuma.
 - Descer de plano não apaga dado. A exceção é a que já existe: Instagram desligado apaga as pessoas em 30 dias.
 
@@ -64,9 +65,14 @@ paga lê isso e só cai no catálogo quando falta. A cortesia do admin, no mesmo
 
 `site_enabled` fica sempre ligado: a página do grupo vem em todos os tamanhos.
 
-**Quando:** no webhook, antes de gravar a assinatura, só se mudou a assinatura ou o plano, ou se ela acabou de ser
-cancelada (`plano = null`). Evento mais velho que o último gravado não aplica. `past_due` não mexe em nada. A concessão de
-plano pelo admin também aplica.
+**Quando:** no webhook, **antes** de gravar a assinatura (senão a retomada de uma falha não vê a mudança).
+
+- Mudou o id da assinatura ou o plano, e ela não está cancelada: aplica o plano.
+- Acabou de ser cancelada: aplica `null`. Lista preenchida vira `[]`; lista nula continua nula.
+- Evento mais velho que o último gravado não aplica. `past_due`, e a volta dele, não mexem em nada.
+- Conceder ou revogar plano pelo admin também aplica.
+
+O add-on de Instagram que acaba não desliga o Instagram de quem tem ele no plano.
 
 O admin que liga ou desliga Jornada e chat tira o nome da lista: dali em diante é "à mão".
 
