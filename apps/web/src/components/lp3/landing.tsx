@@ -6,7 +6,7 @@ import { Lp2Nav } from "@/components/lp3/nav";
 import { Lp2Fx } from "@/components/lp3/fx";
 import { FirstTouchCookie } from "@/components/analytics/first-touch-cookie";
 import { MobileCta } from "@/components/lp3/mobile-cta";
-import { OutboundTracker } from "@/components/lp3/outbound-tracker";
+import { OutboundTracker } from "@/components/analytics/outbound-tracker";
 import { ProofMarquee } from "@/components/lp3/proof-marquee";
 import {
   DesktopBody,

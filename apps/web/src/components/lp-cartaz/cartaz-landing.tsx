@@ -1,7 +1,7 @@
 import localFont from "next/font/local";
 import { FirstTouchCookie } from "@/components/analytics/first-touch-cookie";
 import { Logo } from "@/components/brand/logo";
-import { OutboundTracker } from "@/components/lp3/outbound-tracker";
+import { OutboundTracker } from "@/components/analytics/outbound-tracker";
 import { LATERAL, TITULO, ViewportText } from "@/components/lp-cartaz/cartaz-ui";
 import { CartazHeader, CartazHero, CartazNumbers } from "@/components/lp-cartaz/hero";
 import { CartazAudience, CartazHowItWorks } from "@/components/lp-cartaz/how-it-works";

@@ -47,12 +47,12 @@ function GaleriaModelos() {
 /** "Sua página de captação": o que dá pra pôr na página e a galeria dos modelos (ref. Tray). */
 export function VitrinePaginas() {
   return (
-    <section aria-labelledby="paginas-titulo" className="py-[60px] lg:py-24">
+    <section data-secao="paginas" aria-labelledby="paginas-titulo" className="py-[60px] lg:py-24">
       <div className={cn(MIOLO, TOPO_CENTRO)}>
         <h2 id="paginas-titulo" className={H2}>
           Sua página de captação com a cara da sua loja
         </h2>
-        <BotaoTeste className="lg:justify-self-end" />
+        <BotaoTeste onde="paginas" className="lg:justify-self-end" />
       </div>
       <div className={MIOLO}>
         <ul className="mt-[22px] grid grid-cols-2 gap-2 lg:mt-9 lg:grid-cols-4 lg:gap-3">
@@ -81,7 +81,7 @@ const BALCAO: ReadonlyArray<{ icone: LucideIcon; texto: string }> = [
 /** Foto do balcão + cartão: a loja física também enche o grupo. */
 export function VitrineBalcao() {
   return (
-    <section aria-labelledby="balcao-titulo" className={cn(TINTA, "py-[60px] lg:py-24")}>
+    <section data-secao="balcao" aria-labelledby="balcao-titulo" className={cn(TINTA, "py-[60px] lg:py-24")}>
       <div className={cn(MIOLO, "grid gap-4 lg:grid-cols-[420px_minmax(0,1fr)]")}>
         <figure className="relative h-[400px] overflow-hidden rounded-3xl lg:h-[520px]">
           <Image
@@ -108,7 +108,7 @@ export function VitrineBalcao() {
               </li>
             ))}
           </ul>
-          <BotaoTeste className="lg:self-start" />
+          <BotaoTeste onde="balcao" className="lg:self-start" />
         </div>
       </div>
     </section>

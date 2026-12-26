@@ -54,7 +54,10 @@ export function HomeRodape() {
                   <li key={link.texto}>
                     <a
                       href={link.href}
-                      {...(link.whatsapp ? { "data-outbound": "whatsapp_rodape", target: "_blank", rel: "noopener noreferrer" } : {})}
+                      {...(link.whatsapp
+                        ? { "data-outbound": "whatsapp_click", "data-onde": "rodape", target: "_blank", rel: "noopener noreferrer" }
+                        : {})}
+                      {...(link.href === SIGNUP_URL ? { "data-outbound": "signup_click", "data-onde": "rodape" } : {})}
                       className="hover:text-volt-950 hover:underline"
                     >
                       {link.texto}

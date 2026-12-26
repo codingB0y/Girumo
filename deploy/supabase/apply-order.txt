@@ -829,3 +829,7 @@ apps/web/supabase/migrations/20261225310000_loja_encerrada.sql
 # [Encerramento 2]
 # 25/12: a loja reativada não é apagada, e a que começou a ser apagada não é reativada (dois gatilhos, em store_deletions e organizations). Muda a baseline só pelas duas funções (ACL e regra: infra/tests/loja-encerrada-check.sql).
 apps/web/supabase/migrations/20261225320000_loja_em_exclusao.sql
+
+# [M1-A]
+# 26/12: medicao da pagina principal: placement, plan e visit_id em acquisition_events, com check e indice. Muda a baseline so por essa tabela (checks: infra/tests/medicao-da-pagina-check.sql).
+apps/web/supabase/migrations/20261226110000_acquisition_detail.sql

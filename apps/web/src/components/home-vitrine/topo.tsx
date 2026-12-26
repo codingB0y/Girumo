@@ -90,7 +90,7 @@ function LequeDeCelulares() {
 /** Herói centralizado (ref. Tray): selo, título, os dois botões e o leque de celulares. */
 export function VitrineHeroi() {
   return (
-    <section aria-labelledby="vitrine-titulo" className="px-[18px] pt-7 text-center lg:px-6 lg:pt-[46px]">
+    <section data-secao="heroi" aria-labelledby="vitrine-titulo" className="px-[18px] pt-7 text-center lg:px-6 lg:pt-[46px]">
       <p className="inline-flex h-9 items-center gap-2.5 rounded-full bg-[#F1F4EE] pl-1.5 pr-4 text-[13px] font-semibold lg:h-10 lg:text-[14.5px]">
         <span aria-hidden className="grid size-7 place-items-center rounded-full bg-volt-950 text-acid-500">
           <LogoSymbol className="size-[13px]" />
@@ -110,6 +110,8 @@ export function VitrineHeroi() {
       <div className="mt-[22px] flex flex-col gap-2.5 lg:mt-7 lg:flex-row lg:justify-center lg:gap-3">
         <a
           href={SIGNUP_URL}
+          data-outbound="signup_click"
+          data-onde="heroi"
           className={cn(
             "inline-flex h-14 items-center justify-center gap-3 whitespace-nowrap rounded-full bg-acid-500 px-[30px] text-[16.5px] font-bold hover:bg-[#B8FF5C]",
             FOCO,
@@ -120,6 +122,8 @@ export function VitrineHeroi() {
         </a>
         <a
           href="#planos"
+          data-outbound="price_click"
+          data-onde="heroi"
           className={cn(
             "inline-flex h-14 items-center justify-center whitespace-nowrap rounded-full border-[1.5px] border-volt-950 px-[30px] text-[16.5px] font-bold hover:bg-[#F1F4EE]",
             FOCO,
