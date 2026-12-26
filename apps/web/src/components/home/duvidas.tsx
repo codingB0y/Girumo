@@ -11,7 +11,7 @@ export function Duvidas() {
       <div className={cn(s.miolo, s.largo)}>
         <div>
           <h2>Pergunte isto a qualquer ferramenta de grupo.</h2>
-          <p className={s.txt}>Aqui vai a nossa resposta. Se faltar a sua, o Igor responde no WhatsApp.</p>
+          <p className={s.txt}>Aqui vai a nossa resposta. Se faltar a sua, a gente responde no WhatsApp.</p>
         </div>
         <div>
           {DUVIDAS.map(({ chave, pergunta, resposta }, i) => (

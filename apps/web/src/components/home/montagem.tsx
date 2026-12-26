@@ -19,7 +19,7 @@ export function Montagem() {
             A primeira cobrança só vem depois que você conferir a lista e der o seu ok. Passou de 30 dias sem ok? Acabou, sem
             cobrança.
           </p>
-          <BotaoZap onde="montagem" plano="g" mensagem="Oi, Igor. Quero que vocês montem a Girumo na minha loja. Qual é a próxima data?" />
+          <BotaoZap onde="montagem" plano="g" mensagem="Oi! Quero que vocês montem a Girumo na minha loja. Qual é a próxima data?" />
         </div>
         <Tela className={s.folha}>
           <div className={s.barra} />

@@ -140,12 +140,13 @@ test("o chat do site sai de app. e do apex para o www com 308; /chat puro fica o
   assert.equal(rastreioDomainRedirects()[0].source, "/rastreio/:path*");
 });
 
-test("as páginas aposentadas vão para / só em host do Girumo", () => {
+test("as páginas aposentadas vão para / só em host do Girumo, e a prévia da nova vai para /lp2", () => {
   const regras = retiredHomeRedirects();
-  assert.deepEqual(regras.map((r) => r.source), ["/lp", "/lp2", "/lp3", "/lp4", "/page2", "/home-v2", "/home-nova"]);
+  assert.deepEqual(regras.map((r) => [r.source, r.destination]), [
+    ["/lp", "/"], ["/lp3", "/"], ["/lp4", "/"], ["/page2", "/"], ["/home-v2", "/"], ["/home-nova", "/lp2"],
+  ]);
   for (const r of regras) {
-    assert.equal(r.destination, "/");
-    // O redirect do Next repassa a query quando o destino não traz a própria: o utm_* do anúncio antigo chega na home.
+    // O redirect do Next repassa a query quando o destino não traz a própria: o utm_* do anúncio antigo chega na página.
     assert.equal(r.permanent, true);
     assert.equal(r.has.length, 1);
     assert.equal(r.has[0].type, "host");

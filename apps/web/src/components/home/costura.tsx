@@ -24,16 +24,16 @@ export function Costura() {
           <div className={s.pedido}>
             <h3>Qual destas você queria primeiro?</h3>
             <p>
-              Conta para o Igor. Não custa nada e não obriga a nada. Quando for a hora de testar com uma loja, ele chama quem
-              pediu.
+              Conte para a gente. Não custa nada e não obriga a nada. Quando for a hora de testar com uma loja, a gente chama
+              quem pediu.
             </p>
             <BotaoZap
               className={s.vazado}
               icone={false}
               onde="costura"
-              mensagem="Oi, Igor. Das que ainda estão na costura, a que eu queria primeiro é: "
+              mensagem="Oi! Das que ainda estão na costura, a que eu queria primeiro é: "
             >
-              Contar para o Igor no WhatsApp
+              Contar no WhatsApp
             </BotaoZap>
           </div>
         </div>

@@ -14,11 +14,11 @@ export function Fecho() {
         <h2>E os seus grupos, quanto venderam este mês?</h2>
         <div>
           <p>
-            Conta para o Igor quantos grupos você tem e como a venda fecha hoje. Ele te diz qual tamanho serve, ou se não serve.
+            Conte quantos grupos você tem e como a venda fecha hoje. A gente diz qual tamanho serve, ou se não serve.
           </p>
           <BotaoZap
             onde="fecho"
-            mensagem="Oi, Igor. Li a página da Girumo até o fim. Tenho ___ grupos, e hoje a venda fecha por ___."
+            mensagem="Oi! Li a página da Girumo até o fim. Tenho ___ grupos, e hoje a venda fecha por ___."
           />
         </div>
       </div>

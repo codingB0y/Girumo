@@ -48,11 +48,11 @@ export function ParadaPost() {
                 com 3 posts ou mais no dia saiu mais gente do grupo.{" "}
                 <a
                   className={s.elo}
-                  href={zap("Oi, Igor. Hoje eu posto umas ___ peças por dia em ___ grupos. Como fica na Girumo?")}
+                  href={zap("Oi! Hoje eu posto umas ___ peças por dia em ___ grupos. Como fica na Girumo?")}
                   data-outbound="whatsapp_click"
                   data-onde="rotina"
                 >
-                  Ver com o Igor como fica na sua rotina
+                  Perguntar como fica na sua rotina
                 </a>
               </dd>
             </div>

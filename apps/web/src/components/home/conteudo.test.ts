@@ -89,7 +89,7 @@ test("o que muda entre P e M tem frase no romaneio, e só nos tamanhos que o pla
 
 test("a página diz onde se troca de tamanho", () => {
   assert.match(RECADOS[2].texto, /Entre o P e o M, você troca em Configurações, Plano/);
-  assert.match(RECADOS[2].texto, /Para o G, fala com o Igor/);
+  assert.match(RECADOS[2].texto, /Para o G, fale com a gente no WhatsApp/);
 });
 
 test("as contas com o Instagram saem do preço que o checkout cobra", () => {
@@ -155,7 +155,7 @@ test("nada de promessa vazia, jargão nem reembolso, que mora só nos Termos", (
 });
 
 test("o WhatsApp de todos os botões é o mesmo, com a mensagem escapada", () => {
-  assert.equal(zap("Oi, Igor. É aqui?"), "https://wa.me/5562998191314?text=Oi%2C%20Igor.%20%C3%89%20aqui%3F");
+  assert.equal(zap("Oi! É aqui?"), "https://wa.me/5562998191314?text=Oi!%20%C3%89%20aqui%3F");
   assert.ok(decodeURIComponent(COMPARTILHAR).includes(`A partir de R$ ${P.preco} por mês`));
 });
 
