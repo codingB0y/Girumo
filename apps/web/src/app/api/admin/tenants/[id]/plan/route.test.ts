@@ -11,10 +11,11 @@ const LOJA = "11111111-1111-4111-8111-111111111111";
 const M = "22222222-2222-4222-8222-222222222222";
 const FREE = "33333333-3333-4333-8333-333333333333";
 const settings: Linha[] = [];
+const assinatura: Linha = { id: "sub-linha", tenant_id: LOJA, plan_id: FREE, status: "active", stripe_subscription_id: null, metadata: {} };
 const mundo = servirAdmin({
   organizations: [{ id: LOJA, tenant_id: LOJA, name: "Loja Exemplo", stripe_customer_id: null }],
   plans: [{ id: M, code: "GROWTH", name: "Growth" }, { id: FREE, code: "FREE", name: "Free" }],
-  subscriptions: [{ id: "sub-linha", tenant_id: LOJA, stripe_subscription_id: null, metadata: {} }],
+  subscriptions: [assinatura],
   tenant_settings: settings,
   ...Object.fromEntries(["ig_flows", "ig_runs", "notifications", "meta_ads_connections", "journey_whatsapp"].map((t) => [t, []])),
 });
@@ -28,7 +29,10 @@ async function agir(corpo: unknown) {
   return { status: res.status, message: ((await res.json()) as { message?: string }).message, escritas };
 }
 
-beforeEach(() => void (settings.length = 0));
+beforeEach(() => {
+  settings.length = 0;
+  Object.assign(assinatura, { plan_id: FREE, status: "active" });
+});
 
 test("conceder o M liga Jornada e chat, e só depois grava a assinatura", async () => {
   const { status, escritas } = await agir({ action: "grant", planId: M });
@@ -36,6 +40,13 @@ test("conceder o M liga Jornada e chat, e só depois grava a assinatura", async 
   assert.deepEqual(escritas.map((e) => e.tabela), ["tenant_settings", "subscriptions"]);
   const { journey_enabled, chat_enabled, plan_features } = escritas[0].corpo as Linha;
   assert.deepEqual({ journey_enabled, chat_enabled, plan_features }, { journey_enabled: true, chat_enabled: true, plan_features: [...PLAN_CATALOG[1].features] });
+});
+
+test("conceder de novo o plano que ela já tem não muda loja de antes; se estava cancelado, liga", async () => {
+  Object.assign(assinatura, { plan_id: M });
+  assert.deepEqual((await agir({ action: "grant", planId: M })).escritas.map((e) => e.tabela), ["subscriptions"]);
+  Object.assign(assinatura, { status: "canceled" });
+  assert.deepEqual((await agir({ action: "grant", planId: M })).escritas.map((e) => e.tabela), ["tenant_settings", "subscriptions"]);
 });
 
 test("revogar desliga o que o plano ligou, e não mexe em loja de antes", async () => {

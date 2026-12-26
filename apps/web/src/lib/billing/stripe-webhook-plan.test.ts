@@ -131,7 +131,7 @@ test("cancelar desliga, e assinar de novo liga", async () => {
   await w.event("plan_m", "canceled");
   assert.deepEqual([w.state.switches, w.state.features], [OFF, []]);
   await w.event("plan_m", "canceled");
-  assert.deepEqual(w.state.applied, ["plan_m", null], "o segundo aviso de cancelamento não aplica de novo");
+  assert.deepEqual(w.state.applied, ["plan_m", null, null], "o segundo aviso de cancelamento só confere");
   await w.event("plan_m", "active", { id: "sub_2" });
   assert.deepEqual(w.state.switches, M_ON);
 });

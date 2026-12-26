@@ -21,7 +21,7 @@ export type PlanTransition = { apply: "plan"; planId: string; rowFix: boolean } 
 type NextSubscription = { planId: string; stripeSubscriptionId: string; stripePriceId: string | null; status: string; stripeEventCreatedAt: string };
 
 /** O banco também descarta a escrita mais velha (`subscriptions_reject_stale_event`). Empate passa, aqui e lá. */
-export function isStale(saved: SavedSubscription | null, next: Pick<NextSubscription, "stripeEventCreatedAt">): boolean {
+function isStale(saved: SavedSubscription | null, next: Pick<NextSubscription, "stripeEventCreatedAt">): boolean {
   return !!saved?.stripeEventCreatedAt && Date.parse(next.stripeEventCreatedAt) < Date.parse(saved.stripeEventCreatedAt);
 }
 

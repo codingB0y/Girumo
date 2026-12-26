@@ -2,7 +2,7 @@ import type Stripe from "stripe";
 import type { FunnelEvent } from "@/lib/analytics/funnel-summary";
 import type { ApplyPlanOptions } from "./apply-plan";
 import { metadataBase } from "./manual-grant";
-import { isStale, planTransition, type SavedSubscription } from "./plan-transition";
+import { planTransition, type SavedSubscription } from "./plan-transition";
 import { planoDaAssinatura, type PlanByPrice } from "./plano-da-assinatura";
 import type { TrialCancelReason } from "./trial";
 
@@ -285,10 +285,10 @@ async function applyPlan(tenantId: string, planId: string | null, store: Webhook
  * Dois eventos ao mesmo tempo ("trocou" e "cancelou"): o que grava a linha por último nem sempre é o que aplicou por último.
  * Vale a linha que ficou.
  */
-async function followTheRow(tenantId: string, store: WebhookStore): Promise<StoreResult> {
+async function followTheRow(tenantId: string, store: WebhookStore, options: ApplyPlanOptions): Promise<StoreResult> {
   const { saved, error } = await store.currentSubscription(tenantId);
   if (error || !saved) return { error };
-  return applyPlan(tenantId, saved.status === "canceled" ? null : saved.planId, store, { keepOldStore: true, onlyIfChanged: true });
+  return applyPlan(tenantId, saved.status === "canceled" ? null : saved.planId, store, { keepOldStore: true, ...options });
 }
 
 async function upsertSubscription(
@@ -389,9 +389,10 @@ async function upsertSubscription(
   // assinatura nao foi gravada" num 200 alegre para o Stripe.
   if (upserted.error) return upserted;
 
-  // O atrasado também confere, se a loja já cancelou: ele pode ser o reenvio de quem ligou as funções e caiu antes desta linha.
-  if (transition || (current.saved?.status === "canceled" && isStale(current.saved, { stripeEventCreatedAt: eventCreatedAt }))) {
-    const followed = await followTheRow(tenantId, store);
+  // Loja que já estava cancelada também confere, e por inteiro: pode ser o reenvio de quem ligou as funções, ou começou a
+  // desligá-las, e caiu. Com a linha ativa não: sem saber o que mudou, religaria o que o admin desligou à mão.
+  if (transition || current.saved?.status === "canceled") {
+    const followed = await followTheRow(tenantId, store, { onlyIfChanged: transition !== null });
     if (followed.error) return followed;
   }
 

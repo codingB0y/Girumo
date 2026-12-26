@@ -58,7 +58,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   // `subscriptions` tem unique(tenant_id): no máximo uma linha por tenant.
   const { data: atual, error: subError } = await supabase
     .from("subscriptions")
-    .select("id, metadata, stripe_subscription_id")
+    .select("id, metadata, stripe_subscription_id, plan_id, status")
     .eq("tenant_id", id)
     .maybeSingle();
 
@@ -109,9 +109,11 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (!plan) return NextResponse.json({ error: "Plano não encontrado." }, { status: 404 });
 
   // Antes de gravar, como no webhook. Se algo falhar daqui para baixo, repetir é seguro e completa.
+  // Conceder de novo o plano que a loja já tem não é troca: a de antes, com lista nula, continua sem trava e sem nada novo.
+  const samePlan = atual?.plan_id === plan.id && atual?.status !== "canceled";
   let outOfCatalog = false;
   const failed = await planNotApplied(async () => {
-    outOfCatalog = (await applyPlanById(id, plan.id)).unknownCode !== null;
+    outOfCatalog = (await applyPlanById(id, plan.id, undefined, { keepOldStore: samePlan })).unknownCode !== null;
   });
   if (failed) return failed;
 
