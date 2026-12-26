@@ -36,7 +36,7 @@ const PILULA_CLARA = "border-volt-950 bg-paper-0 text-volt-950 hover:bg-[#C4FF74
 
 const ESTILO: Record<LpVariant, EstiloPlanos> = {
   cartaz: {
-    grade: "gap-3.5 lg:gap-5",
+    grade: "gap-5",
     cartao: "gap-3.5 rounded-[14px] border-[1.5px] border-volt-950 bg-white p-[22px] text-volt-950 lg:gap-4 lg:p-[30px]",
     cartaoDestaque: "bg-acid-500",
     // Etiqueta kraft recortada em seta (.etq-volt do mockup); o furo é o ::before.
@@ -57,7 +57,7 @@ const ESTILO: Record<LpVariant, EstiloPlanos> = {
     ctaComIcone: true,
   },
   piloto: {
-    grade: "gap-3 lg:gap-5",
+    grade: "gap-5",
     cartao:
       "gap-3 rounded-[20px] border border-line-200 bg-white p-[22px] text-volt-950 shadow-[0_1px_2px_rgba(7,25,35,.06),0_12px_32px_rgba(7,25,35,.08)] lg:gap-4 lg:p-7",
     cartaoDestaque: "border-transparent bg-volt-950 text-paper-0",
@@ -79,7 +79,7 @@ const ESTILO: Record<LpVariant, EstiloPlanos> = {
     ctaComIcone: false,
   },
   atacado: {
-    grade: "gap-3 lg:gap-[22px]",
+    grade: "gap-5 lg:gap-[22px]",
     cartao: "gap-3 rounded-[22px] border-2 border-volt-950 bg-white p-5 text-volt-950 lg:gap-3.5 lg:rounded-3xl lg:p-[26px]",
     cartaoDestaque: "bg-acid-500 shadow-[0_6px_0_#071923] lg:shadow-[0_8px_0_#071923]",
     selo:

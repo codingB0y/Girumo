@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import type Stripe from "stripe";
+import type { LinhaAtual } from "./plano-da-assinatura";
 import {
   addonDe,
   assinaturaVivaDoAddon,
@@ -74,6 +75,9 @@ type FakeOptions = {
   addonVivas?: number;
   /** `subscriptions.metadata` já gravado para o tenant (ex.: `manual_grant` do admin). */
   currentMetadata?: unknown;
+  /** O plano que a loja já tem, e falha ao lê-lo. */
+  linha?: LinhaAtual;
+  linhaError?: string;
   /** Falha do banco ao ler o metadata atual. */
   metadataError?: string | null;
   /** Linhas de `plans` por `stripe_price_id` (padrão: preço fora do catálogo). */
@@ -111,14 +115,25 @@ function makeStore(options: FakeOptions = {}) {
       processedEvents.add(stripeEventId);
       return { error: null };
     },
-    async subscriptionMetadata() {
-      if (options.metadataError) return { metadata: null, error: options.metadataError };
-      return { metadata: options.currentMetadata ?? null, error: null };
+    async currentSubscription() {
+      if (options.metadataError) return { metadata: null, saved: null, error: options.metadataError };
+      return { metadata: options.currentMetadata ?? null, saved: null, error: null };
+    },
+    // O que o plano liga tem os próprios testes, com linha que guarda estado: stripe-webhook-plan.test.ts.
+    async applyPlan() {
+      return { unknownCode: null, error: null };
+    },
+    async planGivesInstagram() {
+      return { gives: false, error: null };
     },
     async planByPrice(priceId) {
       priceReads.push(priceId);
       if (plansError) return { plans: [], error: plansError };
       return { plans: options.plansByPrice?.[priceId] ?? [], error: null };
+    },
+    async linhaAtual() {
+      if (options.linhaError) return { linha: null, error: options.linhaError };
+      return { linha: options.linha ?? null, error: null };
     },
     async upsertSubscription(row): Promise<StoreResult> {
       if (upsertError) return { error: upsertError };
@@ -1185,4 +1200,31 @@ test("reentrega do mesmo evento de troca grava uma vez só", async () => {
 
   assert.equal(res.body.duplicate, true);
   assert.equal(f.upserts.length, 1);
+});
+
+const NO_MAIOR: LinhaAtual = {
+  stripe_subscription_id: "sub_123",
+  stripe_price_id: "price_saiu",
+  plano: { id: "plano-maior", code: "MAIOR" },
+};
+
+test("subiu pelo portal e o preço saiu do catálogo: a renovação mantém o plano", async () => {
+  const f = makeStore({ linha: NO_MAIOR });
+  await handleStripeEvent(atualizada({ priceId: "price_saiu" }), f.store);
+  assert.equal(f.upserts[0].plan_id, "plano-maior");
+  assert.equal(f.upserts[0].metadata.plan_code, "MAIOR");
+});
+
+test("mesma assinatura num preço novo fora do catálogo: vale o metadata", async () => {
+  const f = makeStore({ linha: NO_MAIOR });
+  await handleStripeEvent(atualizada({ priceId: "price_avulso" }), f.store);
+  assert.equal(f.upserts[0].plan_id, PLAN);
+});
+
+test("erro ao ler o plano atual: 5xx e nada gravado", async () => {
+  const f = makeStore({ linhaError: "subscriptions fora do ar" });
+  const res = await handleStripeEvent(atualizada({ priceId: "price_saiu" }), f.store);
+  assert.equal(res.status, 500);
+  assert.equal(f.upserts.length, 0);
+  assert.equal(f.processedEvents.size, 0);
 });

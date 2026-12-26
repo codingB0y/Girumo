@@ -38,6 +38,9 @@ let rpc: { status: number; corpo: unknown } = { status: 200, corpo: RELATORIO };
 let capturasDoSite: unknown[] = [];
 let capturasDePagina: unknown[] = [];
 let jornadaLigada = false;
+/** A lista do plano; `null` é a loja de antes dos planos P, M e G. */
+let lista: string[] | null = null;
+let planoCai = false;
 
 const supabase = createServer((req, res) => {
   let bruto = "";
@@ -51,7 +54,9 @@ const supabase = createServer((req, res) => {
     if (url.pathname === "/auth/v1/user") [status, corpo] = [200, { id: "usuario-1", email: "dono@loja.test" }];
     else if (url.pathname === "/rest/v1/memberships") [status, corpo] = [200, [{ tenant_id: "loja-b", role: papel, modules: [] }]];
     else if (chave === "POST /rest/v1/rpc/attribution_report") [status, corpo] = [rpc.status, rpc.corpo];
-    else if (chave === "GET /rest/v1/tenant_settings") [status, corpo] = [200, [{ journey_enabled: jornadaLigada }]];
+    else if (chave === "GET /rest/v1/tenant_settings") {
+      [status, corpo] = planoCai ? [500, { message: "segredo do banco" }] : [200, [{ journey_enabled: jornadaLigada, plan_features: lista }]];
+    }
     else if (chave === "POST /rest/v1/rpc/journey_spend") [status, corpo] = [200, [{ campaign: "C1", cost: 70 }, { campaign: "Só automática", cost: 30 }]];
     else if (chave === "POST /rest/v1/rpc/journey_rel_match") [status, corpo] = [200, [{ texto: "C1", campanha: null }]];
     else if (chave === "GET /rest/v1/site_captures") [status, corpo] = [200, capturasDoSite];
@@ -80,6 +85,8 @@ beforeEach(() => {
   capturasDoSite = [];
   capturasDePagina = [];
   jornadaLigada = false;
+  lista = null;
+  planoCai = false;
 });
 
 function pedir(busca: string): Request {
@@ -191,7 +198,10 @@ test("vendido negativo (pedido de estorno) não derruba a aba", async () => {
 test("sem a Jornada a resposta e as consultas são as de antes, com ou sem ?jornada=1", async () => {
   const antes = await (await GET(pedir("?de=2026-09-11&ate=2026-10-10"))).text();
   const consultas = chamadas.map((c) => c.url.pathname);
-  assert.equal(consultas.some((c) => /tenant_settings|journey_/.test(c)), false);
+  // De `tenant_settings`, só a lista do plano: a chave da Jornada não é perguntada.
+  const colunas = chamadas.filter((c) => c.url.pathname === "/rest/v1/tenant_settings").map((c) => c.url.searchParams.get("select"));
+  assert.deepEqual(colunas, ["plan_features"]);
+  assert.equal(consultas.some((c) => /journey_/.test(c)), false);
 
   chamadas.length = 0;
   assert.equal(await (await GET(pedir("?de=2026-09-11&ate=2026-10-10&jornada=1"))).text(), antes);
@@ -215,4 +225,29 @@ test("com a Jornada o gasto é o do funil, da loja da sessão, e o operador cont
   const semGasto = await (await GET(pedir("?jornada=1"))).json();
   assert.equal(semGasto.relatorio.total.gasto, null);
   assert.equal(chamadas.some((c) => c.url.pathname.includes("journey_")), false);
+});
+
+const PEDIDO = "?de=2026-09-11&ate=2026-10-10";
+
+test("plano: lista nula e lista com Anúncios respondem igual", async () => {
+  const antes = await (await GET(pedir(PEDIDO))).text();
+  lista = ["ads"];
+  const depois = await GET(pedir(PEDIDO));
+  assert.deepEqual([depois.status, await depois.text()], [200, antes]);
+});
+
+test("plano P: 403 fora_do_plano, e o relatório nem é montado", async () => {
+  lista = [];
+  const r = await GET(pedir(PEDIDO));
+  assert.deepEqual([r.status, r.headers.get("cache-control")], [403, "no-store"]);
+  assert.deepEqual(await r.json(), { code: "fora_do_plano", size: "m", error: "Anúncios vem no plano M." });
+  assert.equal(doRpc().length, 0);
+});
+
+test("plano ilegível: o 500 da rota, sem montar o relatório", async (t) => {
+  t.mock.method(console, "error", () => {});
+  planoCai = true;
+  const r = await GET(pedir(PEDIDO));
+  assert.deepEqual([r.status, await r.json()], [500, { error: "Não deu para montar o funil dos anúncios." }]);
+  assert.equal(doRpc().length, 0);
 });

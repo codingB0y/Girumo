@@ -31,6 +31,9 @@ function html(over: Partial<PropsDoPlano> = {}): string {
   return renderToStaticMarkup(createElement(AbaPlano, props));
 }
 
+/** Só a etiqueta do plano dela, sem a lista de troca, que traz o preço do G. */
+const etiqueta = (h: string) => h.split("Trocar de plano")[0];
+
 test("assinatura paga continua como era: Ativa, Renova em, Cancelar assinatura", () => {
   const h = html();
   assert.match(h, />Ativa</);
@@ -50,13 +53,13 @@ test("teste mostra data e valor da 1ª cobrança e nunca Renova em", () => {
 test("teste sem preço conhecido não inventa valor", () => {
   const h = html({ estado: "trial", precoCents: null, recado: subscriptionNotice("trial", FIM) });
   assert.match(h, /Teste grátis · 1ª cobrança em 10\/10/);
-  assert.doesNotMatch(h, /R\$/);
+  assert.doesNotMatch(etiqueta(h), /R\$/);
 });
 
 test("teste cancelado no portal termina sem cobrança e nunca anuncia a cobrança", () => {
   const h = html({ estado: "trial_canceled", recado: subscriptionNotice("trial_canceled", FIM) });
   assert.match(h, /Teste cancelado — termina em 10\/10 sem cobrança\./);
-  assert.doesNotMatch(h, /Renova em|1ª cobrança|R\$/);
+  assert.doesNotMatch(etiqueta(h), /Renova em|1ª cobrança|R\$/);
   // Concede o plano até o fim, mas não é assinatura paga: "Ativa" diria que já cobra.
   assert.doesNotMatch(h, />Ativa</);
   // Já cancelado: oferecer "cancelar" de novo confunde. O portal desfaz, se quiser.
@@ -95,4 +98,68 @@ test("nenhum estado do teste fala em reembolso", () => {
     html({ estado: "trial_card_reused", vigente: false, recado: subscriptionNotice("trial_card_reused") }),
   ].join("\n");
   assert.doesNotMatch(todos, /reembols|devolu|garantia/i);
+});
+
+// ── A lista de troca ────────────────────────────────────────────────────────
+
+const PLANOS = [
+  { id: "1", code: "ESSENCIAL", name: "Essencial", price_cents: 19700, stripe_price_id: "price_p", sort_order: 1 },
+  { id: "2", code: "GROWTH", name: "Growth", price_cents: 29700, stripe_price_id: "price_m", sort_order: 2 },
+  { id: "3", code: "PERFORMANCE_MAX", name: "Operação", price_cents: 49700, stripe_price_id: "price_g", sort_order: 3 },
+];
+const botoes = (h: string) => h.match(/Ver o que libera/g)?.length ?? 0;
+const conversas = (h: string) => h.match(/>Falar com o Igor</g)?.length ?? 0;
+
+test("quem está no M assina o P sozinha e fala com o Igor para o G, no nome e no preço do banco", () => {
+  const h = html({ planos: PLANOS });
+  assert.match(h, /P · Grupos/);
+  assert.match(h, />Operação</);
+  assert.match(h, /R\$\s?497 por mês\. A gente monta em uma semana\./);
+  assert.doesNotMatch(h, /697|Essencial/);
+  assert.equal(botoes(h), 1);
+  assert.equal(conversas(h), 1);
+  assert.match(h, /href="https:\/\/wa\.me\/[^"]*text=Ol%C3%A1/);
+});
+
+test("quem está no G fala com o Igor para descer e não vê botão que o checkout recusaria", () => {
+  const h = html({ planos: PLANOS, codigo: "PERFORMANCE_MAX", nome: "Operação" });
+  assert.equal(botoes(h), 0);
+  assert.equal(conversas(h), 2);
+  assert.match(h, new RegExp(encodeURIComponent("mudar para o plano P")));
+  assert.doesNotMatch(h, /[46]97/);
+});
+
+test("quem teve o G e cancelou assina P ou M sozinha", () => {
+  const h = html({ planos: PLANOS, codigo: "PERFORMANCE_MAX", nome: "Operação", vigente: false, estado: "canceled" });
+  assert.equal(botoes(h), 2);
+  assert.equal(conversas(h), 1);
+});
+
+test("no G com pagamento atrasado a conversa continua; o checkout recusaria P e M", () => {
+  for (const estado of ["payment_failed", "pending_expired"] as const) {
+    const h = html({ planos: PLANOS, codigo: "PERFORMANCE_MAX", vigente: false, estado });
+    assert.equal(botoes(h), 0);
+    assert.equal(conversas(h), 2);
+    assert.doesNotMatch(h, /[46]97/);
+  }
+});
+
+test("catálogo que falhou avisa, e o G não aparece como se fosse o único", () => {
+  const h = html({ planos: [], cargaDosPlanos: "erro" });
+  assert.match(h, /Não deu para carregar os outros planos/);
+  assert.doesNotMatch(h, /[46]97/);
+  assert.equal(conversas(html({ planos: [], cargaDosPlanos: "erro", codigo: "PERFORMANCE_MAX" })), 1);
+  assert.doesNotMatch(html({ planos: [], cargaDosPlanos: "carregando" }), /[46]97/);
+});
+
+test("cada conversa diz de qual plano é", () => {
+  const h = html({ planos: PLANOS, codigo: "PERFORMANCE_MAX" });
+  assert.match(h, /aria-label="Falar com o Igor sobre o plano P \(abre o WhatsApp\)"/);
+  assert.match(h, /aria-label="Falar com o Igor sobre o plano M \(abre o WhatsApp\)"/);
+});
+
+test("sem plano que ela possa assinar, o G continua lá", () => {
+  const h = html({ planos: [] });
+  assert.equal(conversas(h), 1);
+  assert.doesNotMatch(h, /Nenhum outro plano/);
 });

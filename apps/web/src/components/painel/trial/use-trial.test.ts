@@ -10,7 +10,7 @@ const AGORA = new Date("2026-10-04T12:00:00.000Z");
 const NADA: TrialView = { elegivel: false, emTeste: null, cartaoRepetido: false };
 const TRIALING: TrialView = {
   ...NADA,
-  emTeste: { fim: "2026-10-11T12:00:00.000Z", plano: "Growth", precoCents: 29700, semCobranca: false },
+  emTeste: { fim: "2026-10-11T12:00:00.000Z", codigo: "GROWTH", plano: "Growth", precoCents: 29700, semCobranca: false },
 };
 const REPETIDO: TrialView = { ...NADA, cartaoRepetido: true };
 /** Leitura que falhou: resposta não-ok (um 500) ou exceção. */

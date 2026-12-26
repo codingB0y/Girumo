@@ -86,16 +86,16 @@ export function PlanGate({ resource, variant = "inline", className }: PlanGatePr
               {semPlano
                 ? `Escolha um plano pra criar sua primeira ${label.singular}.`
                 : atLimit
-                  ? `Faça upgrade pra criar mais ${label.plural}.`
+                  ? `Mude de plano pra criar mais ${label.plural}.`
                   : `Você está usando ${pct}% do seu plano.`}
             </p>
           </div>
           {atLimit && (
             <Link
-              href="/painel/configuracoes"
+              href="/painel/configuracoes?secao=plano"
               className="inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] bg-cobalt-500 px-4 py-2.5 text-xs font-semibold text-white transition-[filter] duration-[var(--duration-micro)] hover:brightness-110"
             >
-              <Zap className="h-3.5 w-3.5" aria-hidden /> {semPlano ? "Ver planos" : "Upgrade"}
+              <Zap className="h-3.5 w-3.5" aria-hidden /> Ver planos
             </Link>
           )}
         </div>
@@ -129,10 +129,10 @@ export function PlanGate({ resource, variant = "inline", className }: PlanGatePr
       <span className="text-aco/60">{label.plural}</span>
       {atLimit && (
         <Link
-          href="/painel/configuracoes"
+          href="/painel/configuracoes?secao=plano"
           className="ml-auto font-medium underline transition hover:text-volt-950"
         >
-          Upgrade
+          Ver planos
         </Link>
       )}
     </div>

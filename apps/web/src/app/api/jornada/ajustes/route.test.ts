@@ -228,7 +228,7 @@ const avisoDe = async (r: Response) => {
 
 test("GET: aviso desligado, com o texto padrão e sem contar respostas", async () => {
   assert.deepEqual(await avisoDe(await GET(pedir())), {
-    ligado: false, texto: TEXTO_PADRAO, link: null, vendaSemVisita: false, listaDeclaradaEm: null, termosDoGoogleEm: null, termosDaMetaEm: null, respostas: null,
+    ligado: false, texto: TEXTO_PADRAO, link: null, paginaDaPolitica: null, vendaSemVisita: false, listaDeclaradaEm: null, termosDoGoogleEm: null, termosDaMetaEm: null, respostas: null,
   });
 });
 
@@ -259,6 +259,19 @@ test("PATCH: ligar pede a declaração e o link, e conta as respostas só da loj
   await PATCH(pedir({ aviso: { link: `${LINK}-nova` } }));
   assert.equal(consentGravado().versao, 2);
   assert.equal((await PATCH(pedir({ aviso: { link: "" } }))).status, 400);
+});
+
+test("GET: com o aviso ligado e sem link, oferece a página de privacidade que a loja publicou", async () => {
+  const atual = { ...site(), consent: { modo: "aviso", versao: 1, texto: "t", link: null, sem_visita: true, declarado_em: null, declarado_por: null } };
+  tabelas["GET /rest/v1/journey_sites"] = [atual];
+  tabelas["HEAD /rest/v1/journey_visitors"] = () => ({ status: 200, contentRange: "*/0" });
+  tabelas["GET /rest/v1/tenant_settings"] = [{ journey_enabled: true, site_enabled: true }];
+  tabelas["GET /rest/v1/site_settings"] = [{ tenant_id: MINHA, slug: "loja-exemplo", brand: {}, menu: [], tracking: {} }];
+  const pagina = (path: string, model: string, status: string) => ({ id: path, path, name: path, model, status, rev: 1 });
+  tabelas["GET /rest/v1/site_pages"] = [pagina("/trocas", "texto", "no_ar"), pagina("/privacidade", "texto", "no_ar")];
+  assert.match((await avisoDe(await GET(pedir()))).paginaDaPolitica ?? "", /\/s\/loja-exemplo\/privacidade$/);
+  tabelas["GET /rest/v1/site_pages"] = [pagina("/trocas", "texto", "no_ar"), pagina("/privacidade", "texto", "rascunho")];
+  assert.equal((await avisoDe(await GET(pedir()))).paginaDaPolitica, null);
 });
 
 test("PATCH: link só https, e a recusa não repete o digitado", async () => {

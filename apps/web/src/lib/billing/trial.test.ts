@@ -17,6 +17,7 @@ function facts(
             stripeSubscriptionId: null,
             periodEnd: null,
             cancelReason: null,
+            planCode: null,
             planName: null,
             priceCents: null,
             cancelAtPeriodEnd: false,
@@ -63,13 +64,14 @@ test("em teste: devolve fim, plano e preço", () => {
       status: "trialing",
       stripeSubscriptionId: "sub_trial",
       periodEnd: "2026-10-10T12:00:00.000Z",
+      planCode: "GROWTH",
       planName: "Growth",
       priceCents: 29700,
     }),
   );
   assert.deepEqual(v, {
     elegivel: false,
-    emTeste: { fim: "2026-10-10T12:00:00.000Z", plano: "Growth", precoCents: 29700, semCobranca: false },
+    emTeste: { fim: "2026-10-10T12:00:00.000Z", codigo: "GROWTH", plano: "Growth", precoCents: 29700, semCobranca: false },
     cartaoRepetido: false,
   });
 });
@@ -92,6 +94,7 @@ test("assinatura ativa: nem oferta, nem teste, nem aviso", () => {
       status: "active",
       stripeSubscriptionId: "sub_trial",
       periodEnd: "2026-10-10T12:00:00.000Z",
+      planCode: "GROWTH",
       planName: "Growth",
       priceCents: 29700,
     }),
@@ -118,6 +121,7 @@ test("teste cancelado no portal: continua em teste até o fim, mas sem cobrança
       status: "trialing",
       stripeSubscriptionId: "sub_trial",
       periodEnd: "2026-10-10T12:00:00.000Z",
+      planCode: "GROWTH",
       planName: "Growth",
       priceCents: 29700,
       cancelAtPeriodEnd: true,
@@ -125,7 +129,7 @@ test("teste cancelado no portal: continua em teste até o fim, mas sem cobrança
   );
   assert.deepEqual(v.emTeste, {
     fim: "2026-10-10T12:00:00.000Z",
-    plano: "Growth",
+    codigo: "GROWTH", plano: "Growth",
     precoCents: 29700,
     semCobranca: true,
   });

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { recusaForaDoPlano } from "@/lib/billing/fora-do-plano";
 import { contextoDoGasto, resposta } from "@/lib/resultados/contexto-do-gasto";
 import { corpoDoGasto, editarGasto, ERRO_DO_CORPO, excluirGasto } from "@/lib/stores/ad-spend";
 
@@ -24,6 +25,8 @@ export async function PATCH(req: Request, { params }: Props): Promise<Response> 
   if (!lido.success) return resposta({ error: ERRO_DO_CORPO }, 400);
 
   try {
+    const recusa = await recusaForaDoPlano(ctx.tenantId, "ads");
+    if (recusa) return recusa;
     const editado = await editarGasto(ctx.tenantId, id, lido.data);
     return editado ? resposta(editado, 200) : resposta({ error: NAO_ACHEI }, 404);
   } catch (e) {

@@ -11,20 +11,19 @@ import { findOrphanComponents, type SourceFile } from "./component-reachability"
  * Nasceu do #114 — botao de revogar convite existia, tinha teste, passava no
  * CI, e nenhuma pagina o importava. A feature simplesmente nao estava na tela.
  *
- * Os 10 abaixo ja estavam orfaos quando o gate entrou. Estao aqui para o gate
+ * Os abaixo ja estavam orfaos quando o gate entrou. Estao aqui para o gate
  * poder vigiar o que vem depois; cada um precisa de decisao propria (apagar ou
  * ligar numa rota), fora deste PR.
  */
 const ORFAOS_CONHECIDOS: Record<string, string> = {
   "src/components/audit-log-panel.tsx": "Versao antiga: /admin/logs usa admin/logs-client.",
-  "src/components/billing-panel.tsx": "Versao antiga: /admin/billing usa admin/stat-card.",
   "src/components/copy-link-button.tsx": "Tem teste e nenhum importador — mesmo padrao do #114.",
   "src/components/landing/v2/flow-canvas.tsx": "Sobra do redesign da landing v2.",
   "src/components/landing/v2/group-wall.tsx": "Sobra do redesign da landing v2.",
   "src/components/lp/method-accordion.tsx": "Sobra da /lp antiga.",
   "src/components/lp2/video-facade.tsx": "Sobra da /lp2, sem importador.",
-  "src/components/ui/badge.tsx": "Cadeia orfa: so audit-log-panel e billing-panel usam.",
-  "src/components/ui/card.tsx": "Cadeia orfa: so audit-log-panel e billing-panel usam.",
+  "src/components/ui/badge.tsx": "Cadeia orfa: so audit-log-panel usa.",
+  "src/components/ui/card.tsx": "Cadeia orfa: so audit-log-panel usa.",
   "src/components/ui/skeleton.tsx": "Sem nenhum importador.",
 };
 

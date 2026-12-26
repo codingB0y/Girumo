@@ -27,6 +27,8 @@ type Props = {
   vazio: string | null;
   aoTentarDeNovo: () => void;
   aoVerTodos: () => void;
+  /** Plano sem Anúncios: entra no lugar do erro com "Tentar de novo". */
+  travada?: React.ReactNode;
 };
 
 /**
@@ -34,7 +36,17 @@ type Props = {
  * diz de qual anúncio é o recorte e volta à lista inteira. Erro nunca vira lista
  * vazia (padrão `carga` da Vitrine).
  */
-export function FaixaDoFiltro({ titulo, carga, vazio, aoTentarDeNovo, aoVerTodos }: Props) {
+export function FaixaDoFiltro({ titulo, carga, vazio, aoTentarDeNovo, aoVerTodos, travada }: Props) {
+  if (travada) {
+    return (
+      <div className="grid justify-items-start gap-3 px-4 pt-5 lg:px-8">
+        {travada}
+        <button type="button" onClick={aoVerTodos} className={BOTAO}>
+          Ver todos os contatos
+        </button>
+      </div>
+    );
+  }
   const erro = carga === "erro";
   return (
     <div className="px-4 pt-5 lg:px-8">

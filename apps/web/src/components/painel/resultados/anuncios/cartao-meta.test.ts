@@ -50,3 +50,16 @@ test("conexão feita mas a liberação saiu: dá para desconectar, não para con
 test("mensagem da volta", () => {
   assert.match(html(CONECTADA, "Conectado."), /Conectado\./);
 });
+
+test("fora do plano com conexão: só o título, que continua conectada e Desconectar", () => {
+  const travada = { ...CONECTADA, contas: [], campanhas: [], trocados: [], foraDoPlano: "m" } as EstadoDaMetaNaTela;
+  const h = html(travada, "Conectado. O gasto aparece aqui depois da próxima leitura, em até 6 horas.");
+  assert.match(h, /Gasto automático da Meta/);
+  assert.match(h, /A Meta continua conectada\./);
+  assert.match(h, />Desconectar</);
+  assert.doesNotMatch(h, /próxima leitura|só lê|Conectar de novo/);
+  const caida = html({ ...travada, reautorizar: true } as EstadoDaMetaNaTela);
+  assert.match(caida, /A conexão caiu/);
+  assert.match(caida, />Conectar de novo</);
+  assert.doesNotMatch(html({ ...travada, reautorizar: true, liberada: false } as EstadoDaMetaNaTela), /Conectar de novo/);
+});

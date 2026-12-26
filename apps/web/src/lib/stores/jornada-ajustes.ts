@@ -8,12 +8,15 @@ import {
   type RespostasDoAviso,
   type TelefoneDaLoja,
 } from "@/lib/jornada/ajustes";
-import { TEXTO_PADRAO } from "@/lib/jornada/aviso";
+import { lerLinkDaPolitica, TEXTO_PADRAO } from "@/lib/jornada/aviso";
+import { EH_DE_PRIVACIDADE } from "@/lib/jornada/aviso-inicial";
 import { CODIGO_DE_NINGUEM } from "@/lib/jornada/anuncio-codigo";
 import type { Conversoes } from "@/lib/jornada/conversoes/config";
 import { chaveDoTelefone } from "@/lib/pages/phone";
 import { conversoesDaLoja } from "@/lib/stores/jornada-conversoes";
-import { lerSite, type SiteDaJornada } from "@/lib/stores/jornada-sites";
+import { lerSite, paginasDaLoja, type SiteDaJornada } from "@/lib/stores/jornada-sites";
+import { listarPaginas } from "@/lib/stores/site-paginas";
+import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /**
@@ -82,6 +85,20 @@ async function respostasDoAviso(tenantId: string): Promise<RespostasDoAviso> {
   return { pode, soMedir, semResposta };
 }
 
+/** A página de texto no ar que fala de privacidade. É só uma sugestão: sem conseguir ler, a tela fica sem ela. */
+async function paginaDePrivacidade(tenantId: string): Promise<string | null> {
+  try {
+    if (!(await getSiteEnabled(tenantId))) return null;
+    const pagina = (await listarPaginas(tenantId)).find(
+      (p) => p.modelo === "texto" && p.situacao === "no_ar" && EH_DE_PRIVACIDADE.test(`${p.caminho} ${p.nome}`),
+    );
+    const loja = pagina && (await paginasDaLoja(tenantId));
+    return loja ? lerLinkDaPolitica(loja.endereco(pagina.caminho)) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function lerAjustes(tenantId: string, podeMudar: boolean): Promise<AjustesDaJornada> {
   const [site, conversoes, chats, numeros] = await Promise.all([
     lerSite(tenantId),
@@ -89,14 +106,16 @@ export async function lerAjustes(tenantId: string, podeMudar: boolean): Promise<
     chatsDaLoja(tenantId),
     linhas<{ phone: string | null }>("instances", banco().from("instances").select("phone").eq("tenant_id", tenantId)),
   ]);
-  const [temChat, respostas] = await Promise.all([
+  const [temChat, respostas, paginaDaPolitica] = await Promise.all([
     temChatNoSite(tenantId, chats),
     site.aviso?.modo === "aviso" ? respostasDoAviso(tenantId) : null,
+    site.aviso?.modo === "aviso" && !site.aviso.link ? paginaDePrivacidade(tenantId) : null,
   ]);
-  return montar(site, conversoes, podeMudar, temChat, respostas, [
+  const montado = montar(site, conversoes, podeMudar, temChat, respostas, [
     ...numeros.map((n) => [n.phone, "numero_da_loja"] as const),
     ...chats.map((c) => [c.settings?.destino?.tipo === "whatsapp" ? c.settings.destino.numero : null, "chat"] as const),
   ]);
+  return { ...montado, aviso: { ...montado.aviso, paginaDaPolitica } };
 }
 
 function montar(
@@ -130,6 +149,7 @@ function montar(
       ligado: site.aviso?.modo === "aviso",
       texto: site.aviso?.texto || TEXTO_PADRAO,
       link: site.aviso?.link ?? null,
+      paginaDaPolitica: null,
       vendaSemVisita: site.aviso?.sem_visita === true,
       listaDeclaradaEm: site.aviso?.declarado_em ?? null,
       termosDoGoogleEm: site.aviso?.termos_google_em ?? null,

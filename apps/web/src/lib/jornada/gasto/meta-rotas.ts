@@ -7,6 +7,7 @@ import "server-only";
  */
 import { z } from "zod";
 
+import { respostaForaDoPlano, tamanhoQueFalta } from "@/lib/billing/fora-do-plano";
 import { dayBR } from "@/lib/date-br";
 import { getAppUrl } from "@/lib/environment";
 import { limiteDaLoja } from "@/lib/bio/painel-api";
@@ -25,6 +26,8 @@ import { clienteDeAnuncios, type ClienteDeAnuncios } from "./meta-zernio";
 export const DEPS = {
   limite: limiteDaLoja,
   liberada: async (tenantId: string) => (await getMetaAdsEnabled(tenantId)) && (await getJourneyEnabled(tenantId)),
+  /** O plano da loja dá Anúncios? Devolve o tamanho que falta. */
+  foraDoPlano: (tenantId: string) => tamanhoQueFalta(tenantId, "ads"),
   conexao: conexaoDaMeta,
   salvarConexao: salvarConexaoDaMeta,
   salvarPendente: salvarConexaoPendente,
@@ -61,12 +64,29 @@ function falhou(rota: string, tenantId: string, e: unknown): Response {
   return e instanceof ZernioError ? resposta({ error: FALHOU_FORA }, 502) : resposta({ error: "Não deu certo. Tente de novo." }, 500);
 }
 
+/** `pendente`: começou a conectar e não se sabe se terminou. Não conta como conectada. */
+const deVerdade = (c: Awaited<ReturnType<DepsDasRotas["conexao"]>>) => c !== null && c.status !== "pendente";
+
 export async function estado(ctx: ContextoDaRota, deps: DepsDasRotas = DEPS): Promise<Response> {
   const { tenantId } = ctx;
   try {
-    const [liberada, conexao] = await Promise.all([deps.liberada(tenantId), deps.conexao(tenantId)]);
-    // `pendente`: começou a conectar e não se sabe se terminou. Para a tela, não está conectada.
-    const conectada = conexao !== null && conexao.status !== "pendente";
+    const [liberada, conexao, falta] = await Promise.all([deps.liberada(tenantId), deps.conexao(tenantId), deps.foraDoPlano(tenantId)]);
+    const conectada = deVerdade(conexao);
+    if (falta) {
+      if (!conectada) return respostaForaDoPlano("ads", falta);
+      // Fora do plano com a conexão viva: a tela só precisa saber dela, para reconectar ou desconectar.
+      const corpo: EstadoDaMetaNaTela = {
+        liberada,
+        conectada,
+        reautorizar: conexao?.status === "reautorizar",
+        contas: [],
+        impostoSugerido: IMPOSTO_SUGERIDO,
+        campanhas: [],
+        trocados: [],
+        foraDoPlano: falta,
+      };
+      return resposta(corpo, 200);
+    }
     if (!liberada && !conectada) return resposta({ liberada: false, conectada: false } satisfies EstadoDaMetaNaTela, 200);
     const [todas, campanhas, trocados] = await Promise.all([
       deps.contas(tenantId),
@@ -99,6 +119,9 @@ export async function conectar(ctx: ContextoDaRota, deps: DepsDasRotas = DEPS, p
   const { tenantId, autor } = ctx;
   try {
     if (!(await deps.liberada(tenantId))) return resposta({ error: SEM_LIBERACAO }, 403);
+    // Fora do plano só reconecta quem já tem conexão. Antes de qualquer coisa na Zernio.
+    const falta = await deps.foraDoPlano(tenantId);
+    if (falta && !deVerdade(await deps.conexao(tenantId))) return respostaForaDoPlano("ads", falta);
     const api = deps.cliente();
     if (!api || !autor) return resposta({ error: INDISPONIVEL }, 503);
     // Cada tentativa cria coisa na Zernio: teto por loja.
@@ -156,8 +179,8 @@ export async function volta(req: Request, deps: DepsDasRotas = DEPS): Promise<Re
     if (ctx instanceof Response) return ctx.status === 401 ? Response.redirect(`${deps.urlDoApp()}/login`, 303) : ir("erro_sessao");
     if (ctx.tenantId !== tenantId || ctx.autor !== e.userId) return ir("erro_estado");
     if (query.get("error")) return ir("erro_cancelado");
-    if (!(await deps.liberada(tenantId))) {
-      // A liberação saiu no meio: o que a volta acabou de criar seria cobrado sem ninguém ver.
+    if (!(await deps.liberada(tenantId)) || ((await deps.foraDoPlano(tenantId)) && !deVerdade(await deps.conexao(tenantId)))) {
+      // A liberação (ou o plano) saiu no meio: o que a volta acabou de criar seria cobrado sem ninguém ver.
       await desconectar({ tenantId, autor: ctx.autor }, deps);
       return ir("erro_liberacao");
     }
@@ -189,6 +212,8 @@ export async function mudar(ctx: ContextoDaRota, req: Request, deps: DepsDasRota
   if (!lido.success) return resposta({ error: "Corpo inválido." }, 400);
   const { contaId, incluida, impostoPct } = lido.data;
   try {
+    const falta = await deps.foraDoPlano(ctx.tenantId);
+    if (falta) return respostaForaDoPlano("ads", falta);
     const mudou = await deps.mudarConta(ctx.tenantId, contaId, {
       ...(incluida === undefined ? {} : { included: incluida }),
       ...(impostoPct === undefined ? {} : { tax_pct: impostoPct }),

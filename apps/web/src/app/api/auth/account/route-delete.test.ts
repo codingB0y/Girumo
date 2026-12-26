@@ -134,12 +134,15 @@ test("DELETE do dono: encerra a loja (agendamentos e fila) antes de apagar o log
     // O plano dado à mão não tem assinatura no Stripe: sem isto a loja encerrada seguiria com ele.
     "PATCH subscriptions",
     // A Jornada: o interruptor e os avisos dela no sino.
+    "GET tenant_settings",
     "POST tenant_settings",
     "DELETE notifications",
     "DELETE notifications",
     "GET meta_ads_connections",
     "PATCH tenant_settings",
     "GET journey_whatsapp",
+    // O que o plano deu: loja de antes, nada a desligar.
+    "GET tenant_settings",
     `DELETE ${APAGA_LOGIN}`,
     "PATCH organizations",
   ]);
