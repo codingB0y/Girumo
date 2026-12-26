@@ -13,7 +13,7 @@ import {
   publicPageCaseAlias,
 } from "./public-pages";
 
-const LANDINGS_DE_ANUNCIO = ["/automatico", "/44eBras", "/lp2"];
+const LANDINGS_DE_ANUNCIO = ["/automatico", "/44eBras", "/lp2", "/lp3"];
 
 test("os documentos legais abrem sem sessao", () => {
   // O estado ate 26/08: GET /termos e GET /privacidade respondiam 307 para o

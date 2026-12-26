@@ -9,6 +9,7 @@ const PERIODOS = [7, 30] as const;
 const PAGINAS = [
   { rota: "/", nome: "Página principal" },
   { rota: ENDERECO, nome: `Página em ${ENDERECO}` },
+  { rota: "/lp3", nome: "Página em /lp3" },
 ] as const;
 
 const PLANOS: Record<string, string> = { p: "Plano P", m: "Plano M", g: "Plano G", "": "Sem plano escolhido" };

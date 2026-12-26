@@ -3,7 +3,6 @@ import { expect, test } from "@playwright/test";
 /** Endereços antigos: o que ficou salvo num anúncio velho cai na página que está no ar, com os utm_*. */
 const DESTINOS = {
   "/lp": "/",
-  "/lp3": "/",
   "/lp4": "/",
   "/page2": "/",
   "/home-v2": "/",

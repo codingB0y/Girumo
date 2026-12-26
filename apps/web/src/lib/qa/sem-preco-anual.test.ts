@@ -21,6 +21,8 @@ const PUBLICO = [
   "app/44eBras",
   "app/lp2",
   "components/encarte",
+  "app/lp3",
+  "components/experimente",
   "components/home",
   "components/home-vitrine",
   "components/home-shared",
