@@ -833,3 +833,7 @@ apps/web/supabase/migrations/20261225320000_loja_em_exclusao.sql
 # [Planos V1]
 # 26/12: quanto cada grupo vendeu: sales_by_group e a regra comum, sales_first_group, que journey_sales_in_group passa a usar. Muda a baseline por cinco funções novas e uma trocada (ACL e regra: infra/tests/sales-by-group-check.sql).
 apps/web/supabase/migrations/20261226100000_sales_by_group.sql
+
+# [M1-A]
+# 26/12: medicao da pagina principal: placement, plan e visit_id em acquisition_events, com check e indice. Muda a baseline so por essa tabela (checks: infra/tests/medicao-da-pagina-check.sql).
+apps/web/supabase/migrations/20261226110000_acquisition_detail.sql

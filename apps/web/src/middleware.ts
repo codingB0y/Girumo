@@ -72,15 +72,14 @@ const RATE_LIMITS: Record<string, number> = {
   "/api/chat/sessao": 30,
   "/api/chat/passo": 120,
   "/api/chat/concluir": 10,
-  // Beacon de clique de saída (wa.me) na landing. Teto folgado porque é UM
-  // request por clique e uma pessoa lendo a página clica poucas vezes; o
-  // handler ainda aplica o seu próprio teto por IP.
+  // Beacon das páginas públicas (visita, seção vista e toques). Teto de uma visita
+  // inteira; o handler ainda aplica o seu próprio teto por IP.
   //
   // A entrada é OBRIGATÓRIA para toda rota `public-rate-limited`, não
   // decorativa: `isRateLimited` faz `Object.entries(RATE_LIMITS).find(...)` e
   // devolve `false` quando não acha o path. Sem a linha, o branch lá embaixo
   // roda e nunca limita nada — fail-open.
-  "/api/track/outbound": 30,
+  "/api/track/outbound": 60,
 };
 
 async function isRateLimited(ip: string, path: string): Promise<boolean> {

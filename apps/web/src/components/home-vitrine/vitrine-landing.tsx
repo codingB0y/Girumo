@@ -1,5 +1,5 @@
 import { FirstTouchCookie } from "@/components/analytics/first-touch-cookie";
-import { OutboundTracker } from "@/components/lp3/outbound-tracker";
+import { OutboundTracker } from "@/components/analytics/outbound-tracker";
 import { HomeCabecalho } from "@/components/home-shared/cabecalho";
 import { HomeRodape } from "@/components/home-shared/rodape";
 import { VitrineComparacao } from "@/components/home-vitrine/comparacao";

@@ -183,7 +183,7 @@
     "f|update_instance_status(target_tenant_id uuid, target_instance_id uuid, target_status instance_status, target_phone text, target_qr_code text, target_engine_node text, target_metadata jsonb)": "08fba508b7135de0e399df8be904c1a5",
     "f|upsert_lead(target_tenant_id uuid, target_phone text, target_name text, target_source_group_id text, target_source_group_name text, target_source_campaign text)": "efe71fdf1865b845fd59ebc6a45833f3",
     "t|access_records": "944fbd463f542e0bd2273f288da28c0c",
-    "t|acquisition_events": "82a5c8f77cea70f3715b9cc5bdb21fde",
+    "t|acquisition_events": "372246e4fa7c2400665ee71c502d20ee",
     "t|ad_accounts": "016a93ee1a7fdf64566133118584e9e6",
     "t|ad_entities": "c723cbcd2b780f3850c0143ffc1f33c3",
     "t|ad_keywords_daily": "82e8a4dfc05fbd6985502da63eae2270",

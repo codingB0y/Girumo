@@ -17,12 +17,33 @@
  * um escreve `event_name` arbitrário na tabela e polui a série que decide quais
  * páginas cortar daqui a 6 meses.
  */
-export const OUTBOUND_EVENTS = ["whatsapp_click"] as const;
+export const OUTBOUND_EVENTS = [
+  "page_view",
+  "section_view",
+  "whatsapp_click",
+  "signup_click",
+  "price_click",
+  "ad_test_sent",
+  "share_click",
+  "faq_open",
+] as const;
 
 export type OutboundEvent = (typeof OUTBOUND_EVENTS)[number];
 
 export function isOutboundEvent(value: unknown): value is OutboundEvent {
   return typeof value === "string" && (OUTBOUND_EVENTS as readonly string[]).includes(value);
+}
+
+export const OUTBOUND_PLANS = ["p", "m", "g"] as const;
+
+export type OutboundPlan = (typeof OUTBOUND_PLANS)[number];
+
+const PLACEMENT_RE = /^[a-z0-9-]{1,40}$/;
+/** O mesmo formato do `check` da coluna: o que o banco recusaria derrubaria o evento inteiro. */
+const VISIT_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
+
+function matching(value: unknown, re: RegExp): string | null {
+  return typeof value === "string" && re.test(value) ? value : null;
 }
 
 /**
@@ -66,6 +87,9 @@ export function extractAcquisitionAttribution(
 export type OutboundBeacon = {
   event: OutboundEvent;
   sourcePath: string;
+  placement: string | null;
+  plan: OutboundPlan | null;
+  visitId: string | null;
   attribution: AcquisitionAttribution;
 };
 
@@ -82,7 +106,10 @@ export type BeaconParse =
 export function parseOutboundBeacon(body: Record<string, unknown>): BeaconParse {
   if (!isOutboundEvent(body.event)) return { ok: false, reason: "bad_event" };
 
-  const sourcePath = normalizeSourcePath(body.source_path);
+  // Sem a query: e onde e-mail e telefone costumam vir, e um link de anuncio com
+  // `fbclid` passa dos 200 caracteres e derrubaria o evento. Os utm_* vem a parte.
+  const rawPath = typeof body.source_path === "string" ? body.source_path.split(/[?#]/)[0] : null;
+  const sourcePath = normalizeSourcePath(rawPath);
   if (!sourcePath) return { ok: false, reason: "bad_path" };
 
   return {
@@ -90,6 +117,9 @@ export function parseOutboundBeacon(body: Record<string, unknown>): BeaconParse 
     value: {
       event: body.event,
       sourcePath,
+      placement: matching(body.placement, PLACEMENT_RE),
+      plan: (OUTBOUND_PLANS as readonly unknown[]).includes(body.plan) ? (body.plan as OutboundPlan) : null,
+      visitId: matching(body.visit_id, VISIT_ID_RE),
       attribution: extractAcquisitionAttribution(body),
     },
   };

@@ -10,7 +10,7 @@ const RAMOS = ["Moda", "Cosméticos", "Suplementos", "Pet shop", "Mercado", "Ele
 /** Faixa de ramos logo abaixo do herói (no lugar dos logos de cliente da Tray). */
 export function VitrineRamos() {
   return (
-    <section aria-labelledby="ramos-titulo" className="px-[18px] pb-7 pt-9 text-center lg:px-6 lg:pb-11 lg:pt-[50px]">
+    <section data-secao="ramos" aria-labelledby="ramos-titulo" className="px-[18px] pb-7 pt-9 text-center lg:px-6 lg:pb-11 lg:pt-[50px]">
       <h2 id="ramos-titulo" className="text-[14.5px] text-slate-600">
         Serve pra qualquer loja que vende em grupo de WhatsApp
       </h2>
@@ -42,7 +42,7 @@ function Recorte({ img, alt, className }: { img: ImagemHome; alt: string; classN
 /** "Seus grupos, seus posts e suas vendas num painel só": colagem de 3 telas reais. */
 export function VitrinePainel() {
   return (
-    <section id="como" aria-labelledby="painel-titulo" className="scroll-mt-4 pb-16 pt-[52px] lg:pb-24 lg:pt-[72px]">
+    <section data-secao="como" id="como" aria-labelledby="painel-titulo" className="scroll-mt-4 pb-16 pt-[52px] lg:pb-24 lg:pt-[72px]">
       <div className={cn(MIOLO, TOPO)}>
         <h2 id="painel-titulo" className={H2}>
           Seus grupos, seus posts e suas vendas num painel só
@@ -51,7 +51,7 @@ export function VitrinePainel() {
           <p className={APOIO}>
             Você vende no grupo. A Girumo junta o resto: quem entrou, o que foi postado e de onde veio cada venda.
           </p>
-          <BotaoTeste />
+          <BotaoTeste onde="como" />
         </div>
       </div>
       <div
@@ -117,6 +117,8 @@ function CartaoComecando() {
         </p>
         <a
           href="#planos"
+          data-outbound="price_click"
+          data-onde="como"
           className="mt-3 inline-flex items-center gap-2 rounded-sm text-[14.5px] font-bold text-acid-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acid-500"
         >
           Ver o Essencial
@@ -130,7 +132,7 @@ function CartaoComecando() {
 /** Três portes de loja em foto, cada um apontando pro plano dele. */
 export function VitrineTamanhos() {
   return (
-    <section id="pra-quem" aria-labelledby="tamanhos-titulo" className={cn(TINTA, "scroll-mt-4 py-[60px] lg:py-24")}>
+    <section data-secao="pra-quem" id="pra-quem" aria-labelledby="tamanhos-titulo" className={cn(TINTA, "scroll-mt-4 py-[60px] lg:py-24")}>
       <div className={MIOLO}>
         <h2 id="tamanhos-titulo" className={cn(H2, "text-center")}>
           Pra cada tamanho de loja, um jeito de começar
@@ -146,6 +148,8 @@ export function VitrineTamanhos() {
                   {/* O cartão inteiro é o link (o ::after cobre a foto). */}
                   <a
                     href="#planos"
+                    data-outbound="price_click"
+                    data-onde="pra-quem"
                     aria-label={`${porte.titulo}: ver o ${porte.plano}`}
                     className="after:absolute after:inset-0 after:rounded-[22px] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-4 focus-visible:after:outline-acid-500"
                   >
@@ -190,7 +194,7 @@ const RECURSOS: readonly Recurso[] = [
  */
 export function VitrineRecursos() {
   return (
-    <section aria-labelledby="recursos-titulo" className="py-[60px] lg:pb-[88px] lg:pt-24">
+    <section data-secao="recursos" aria-labelledby="recursos-titulo" className="py-[60px] lg:pb-[88px] lg:pt-24">
       <h2 id="recursos-titulo" className={cn(H2, "px-[18px] text-center")}>
         Tudo pra vender no grupo,
         <br className="hidden lg:inline" /> sem complicar

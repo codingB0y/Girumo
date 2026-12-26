@@ -32,9 +32,9 @@ export const BOTAO =
   "inline-flex h-[50px] w-full items-center justify-center gap-2.5 whitespace-nowrap rounded-full bg-acid-500 px-6 text-[15.5px] font-bold text-volt-950 transition-colors hover:bg-[#B8FF5C] lg:w-auto";
 
 /** "Testar 7 dias grátis" — o botão que se repete pela página e leva ao cadastro. */
-export function BotaoTeste({ className }: { className?: string }) {
+export function BotaoTeste({ onde, className }: { onde: string; className?: string }) {
   return (
-    <a href={SIGNUP_URL} className={cn(BOTAO, FOCO, className)}>
+    <a href={SIGNUP_URL} data-outbound="signup_click" data-onde={onde} className={cn(BOTAO, FOCO, className)}>
       {CTA_TESTE}
       <ArrowRight aria-hidden className="size-[18px] shrink-0" />
     </a>

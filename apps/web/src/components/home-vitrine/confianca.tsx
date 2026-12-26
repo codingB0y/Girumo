@@ -53,7 +53,7 @@ function Numeros({ itens }: { itens: readonly Numero[] }) {
 /** "Conectada ao que a sua loja já usa": números em volta do mapa de conexões. */
 export function VitrineConexoes() {
   return (
-    <section aria-labelledby="conexoes-titulo" className={cn(TINTA, "py-[60px] lg:py-24")}>
+    <section data-secao="conexoes" aria-labelledby="conexoes-titulo" className={cn(TINTA, "py-[60px] lg:py-24")}>
       <div className={cn(MIOLO, TOPO)}>
         <h2 id="conexoes-titulo" className={H2}>
           Conectada ao que a sua loja já usa
@@ -69,7 +69,7 @@ export function VitrineConexoes() {
             Google e mostra quais campanhas trouxeram venda. Por enquanto, o chat e esse relatório são liberados loja a
             loja.
           </p>
-          <BotaoTeste />
+          <BotaoTeste onde="conexoes" />
         </div>
       </div>
       <div className={cn(MIOLO, "mt-[26px] grid gap-2.5 lg:mt-10 lg:gap-3.5")}>
@@ -108,14 +108,14 @@ const SELO_TEXTO = "mt-2 text-[15.5px] leading-normal";
 /** Os três selos coloridos: teste, só grupo, cancelamento. */
 export function VitrineSelos() {
   return (
-    <section aria-labelledby="selos-titulo" className="py-[60px] lg:py-24">
+    <section data-secao="selos" aria-labelledby="selos-titulo" className="py-[60px] lg:py-24">
       <div className={cn(MIOLO, TOPO)}>
         <h2 id="selos-titulo" className={H2}>
           Feita pra você testar com calma e decidir depois
         </h2>
         <div>
           <p className={APOIO}>Você vê funcionando na sua loja antes da primeira cobrança.</p>
-          <BotaoTeste />
+          <BotaoTeste onde="selos" />
         </div>
       </div>
       <ul className={cn(MIOLO, "mt-[26px] grid gap-3 lg:mt-10 lg:grid-cols-3 lg:gap-4")}>
@@ -203,7 +203,7 @@ function IlustracaoLink() {
 /** "Comece em três passos": QR Code, link e o primeiro post agendado. */
 export function VitrinePassos() {
   return (
-    <section aria-labelledby="passos-titulo" className={cn(TINTA, "py-[60px] lg:py-24")}>
+    <section data-secao="passos" aria-labelledby="passos-titulo" className={cn(TINTA, "py-[60px] lg:py-24")}>
       <h2 id="passos-titulo" className={cn(H2, "px-[18px] text-center")}>
         Comece em três passos
       </h2>
