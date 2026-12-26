@@ -37,6 +37,7 @@ type Props = {
   aoTentarDeNovo: () => void;
   /** Páginas-modelo (loja com `site_enabled`). Sem a prop, a tela é a de sempre. */
   prontas?: Prontas | null;
+  podePedir?: boolean;
 };
 
 function classeDoChip(tom: TomDeChip): string {
@@ -60,6 +61,7 @@ export function PagesVitrine({
   aoDuplicar,
   aoTentarDeNovo,
   prontas,
+  podePedir,
 }: Props) {
   const ordenadas = useMemo(() => ordenarPaginas(paginas), [paginas]);
   const cena = cenaDasPaginas({ carga, total: paginas.length });
@@ -69,7 +71,7 @@ export function PagesVitrine({
   const temPagina = doSite.length > 0 || cena !== "vazio";
 
   const galeria = prontas?.tipo === "ok" && comModelos && (
-    <GaleriaDeModelos key="modelos" modelos={prontas.modelos} marca={prontas.marca} criando={prontas.criando} erro={prontas.erro} aoUsar={prontas.aoUsar} />
+    <GaleriaDeModelos key="modelos" modelos={prontas.modelos} marca={prontas.marca} criando={prontas.criando} erro={prontas.erro} aoUsar={prontas.aoUsar} podePedir={podePedir} />
   );
   const suas = (
     <div key="suas" className="space-y-3">

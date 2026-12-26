@@ -4,6 +4,7 @@ import { z } from "zod";
 import { falhou } from "@/lib/bio/painel-api";
 import { escondidasDoModelo } from "@/lib/modelos/campos";
 import { conflito, naoAchou, pedidoDeEscrita, semModelo, REV_MAX } from "@/lib/modelos/painel-api";
+import { recusaDoModelo } from "@/lib/modelos/plano";
 import { publicarAPagina } from "@/lib/modelos/publicacao";
 import { conteudoNaVersao, modeloPronto } from "@/lib/modelos/registro";
 import { paginaDaLoja, salvarPagina, versaoDaPagina } from "@/lib/stores/site-paginas";
@@ -33,6 +34,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const pronto = modeloPronto(pagina.modelo);
     const conteudo = pronto && conteudoNaVersao(pronto, foto.conteudo, foto.versaoDoModelo);
     if (!pronto || !conteudo) return semModelo();
+    // Antes de trocar o rascunho: recusada, a página fica como estava.
+    const fora = await recusaDoModelo(tenantId, pagina.modelo);
+    if (fora) return fora;
     const salvo = await salvarPagina(tenantId, id, rev, {
       rascunho: conteudo,
       escondidas: escondidasDoModelo(pronto.modelo, foto.escondidas),

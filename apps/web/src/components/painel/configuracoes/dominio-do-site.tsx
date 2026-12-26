@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { INPUT, PRIMARIO, Registros, SECUNDARIO, erroDa } from "@/components/painel/configuracoes/dominio-partes";
 import { EnderecosAntigos } from "@/components/painel/configuracoes/enderecos-antigos";
+import { ForaDoPlano } from "@/components/painel/fora-do-plano";
 import { useRole } from "@/components/painel/role-provider";
 import { useToast } from "@/components/toast";
 import type { DnsRecord } from "@/lib/custom-domains/hostname";
 import { textoDoProblema, type DominioView } from "@/lib/custom-domains/view";
+import { hasPermission } from "@/lib/permissions";
 import { authenticatedFetch } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -51,10 +53,12 @@ function OQueMuda() {
  */
 export function DominioDoSite() {
   const toast = useToast();
-  const { can } = useRole();
+  const { can, role } = useRole();
   const podeEditar = can("settings:connection");
   /** `undefined` = ainda não se sabe, ou não é para esta loja: o cartão não aparece. */
   const [dominio, setDominio] = useState<DominioView | null | undefined>(undefined);
+  /** O plano não dá o site completo: não cadastra nem verifica; remover continua. */
+  const [foraDoPlano, setForaDoPlano] = useState(false);
   const [host, setHost] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [faltam, setFaltam] = useState<DnsRecord[]>([]);
@@ -63,9 +67,11 @@ export function DominioDoSite() {
 
   useEffect(() => {
     authenticatedFetch("/api/dominio?uso=site")
-      .then((res) => (res.ok ? (res.json() as Promise<{ habilitado: boolean; dominio: DominioView | null }>) : null))
+      .then((res) => (res.ok ? (res.json() as Promise<{ habilitado: boolean; dominio: DominioView | null; foraDoPlano?: "m" }>) : null))
       .then((l) => {
-        if (l?.habilitado) setDominio(l.dominio);
+        if (!l?.habilitado) return;
+        setForaDoPlano(!!l.foraDoPlano);
+        setDominio(l.dominio);
       })
       // Sem aviso: a maioria das lojas nem tem este cartão, e o de links ao lado já diz quando a rota falha.
       .catch(() => undefined);
@@ -123,6 +129,11 @@ export function DominioDoSite() {
 
   const ativo = dominio?.status === "active";
   const semPosse = dominio?.problema === null || dominio?.problema === "txt";
+  const recado = (
+    <div className="mt-4">
+      <ForaDoPlano recurso="full_site" podePedir={role !== null && hasPermission(role, "billing:view")} semMoldura />
+    </div>
+  );
   const problema = dominio && !ativo && faltam.length === 0 ? textoDoProblema(dominio.problema, "site") : null;
 
   return (
@@ -140,7 +151,9 @@ export function DominioDoSite() {
         )}
       </div>
 
-      {!dominio && (
+      {!dominio && foraDoPlano && recado}
+
+      {!dominio && !foraDoPlano && (
         <>
           <p className="mt-2 text-13 text-slate-600">
             O endereço principal da loja, como <span className="font-data">sualoja.com.br</span>, para as páginas feitas no
@@ -238,11 +251,13 @@ export function DominioDoSite() {
             </>
           )}
 
+          {!ativo && foraDoPlano && recado}
+
           {podeEditar && <EnderecosAntigos />}
 
           {podeEditar && (
             <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-line-200 pt-5">
-              {!ativo && (
+              {!ativo && !foraDoPlano && (
                 <button
                   type="button"
                   onClick={verificar}

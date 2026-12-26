@@ -91,6 +91,25 @@ test("loja nova nasce com as páginas ligadas, e o banco fora do ar não impede 
   assert.equal(avisos.mock.callCount(), 1);
 });
 
+test("loja nova nasce no tamanho P: um upsert só, com a lista vazia; a liberação do admin não toca nela", async () => {
+  status = 201;
+  await store.liberarPaginasDaLojaNova("loja-nova");
+  assert.equal(pedidos.length, 1);
+  const corpo = pedidos[0].corpo as Record<string, unknown>;
+  assert.deepEqual(Object.keys(corpo).sort(), ["plan_features", "site_enabled", "tenant_id", "updated_at"]);
+  assert.deepEqual(corpo.plan_features, []);
+  assert.equal(pedidos[0].url.searchParams.get("on_conflict"), "tenant_id");
+});
+
+test("nas portas que criam loja, nenhum plano é aplicado antes da lista vazia (ela apagaria o pago)", () => {
+  for (const porta of ["auth/signup", "auth/oauth-complete", "admin/tenants/create"]) {
+    const fonte = readFileSync(`src/app/api/${porta}/route.ts`, "utf8");
+    const onde = fonte.indexOf("await liberarPaginasDaLojaNova(");
+    assert.ok(onde > 0, porta);
+    assert.doesNotMatch(fonte.slice(0, onde), /applyPlan/, porta);
+  }
+});
+
 test("toda rota que cria loja liga as páginas prontas", () => {
   const criam = readdirSync("src/app/api", { recursive: true, encoding: "utf8" })
     // As sementes de teste escolhem o que ligar.

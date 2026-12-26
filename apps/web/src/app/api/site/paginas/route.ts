@@ -5,6 +5,7 @@ import { falhou, limiteDaLoja, resposta } from "@/lib/bio/painel-api";
 import { textoAte } from "@/lib/chat/api-publica";
 import { CAMINHO_DE_RASCUNHO } from "@/lib/modelos/blog/artigos";
 import { lojaDoSite, recusa } from "@/lib/modelos/painel-api";
+import { recusaDoModelo } from "@/lib/modelos/plano";
 import { modeloPronto } from "@/lib/modelos/registro";
 import { criarPagina, listarPaginas } from "@/lib/stores/site-paginas";
 
@@ -42,6 +43,8 @@ export async function POST(req: Request): Promise<Response> {
   const { id, nome, versao, exemplo } = pronto.modelo;
 
   try {
+    const fora = await recusaDoModelo(tenantId, id);
+    if (fora) return fora;
     const paginas = await listarPaginas(tenantId);
     if (paginas.length >= MAX_PAGINAS) return recusa(`A loja já tem ${MAX_PAGINAS} páginas. Exclua um rascunho para criar outra.`, 409);
     const usados = new Set(paginas.map((p) => p.caminho));

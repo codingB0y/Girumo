@@ -183,3 +183,15 @@ test("sem modelos, o botão e o texto são os de sempre", () => {
     assert.doesNotMatch(h, /paginas-modelos|Só quer uma página simples/);
   }
 });
+
+test("galeria travada: aviso uma vez, \"Vem no M\" no lugar do botão, e o pedido só para quem pode", () => {
+  const travados = OK({ modelos: [MODELOS[0], { ...MODELOS[1], foraDoPlano: "m" }] });
+  const h = html(travados, { podePedir: true });
+  assert.equal(h.match(/data-testid="fora-do-plano"/g)?.length, 1);
+  assert.ok(h.indexOf('data-testid="fora-do-plano"') < h.indexOf(">Usar este modelo<"));
+  assert.equal(h.match(/>Usar este modelo</g)?.length, 1);
+  assert.match(h, />Vem no M</);
+  assert.equal(h.match(/>Quero o M</g)?.length, 2);
+  assert.doesNotMatch(html(travados), /Quero o M|wa\.me/);
+  assert.doesNotMatch(html(OK(), { podePedir: true }), /Vem no|Quero o|fora-do-plano/);
+});

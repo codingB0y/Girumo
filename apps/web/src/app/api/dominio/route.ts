@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { recusaForaDoPlano, tamanhoQueFalta } from "@/lib/billing/fora-do-plano";
 import { normalizeHostname, normalizeSiteHostname } from "@/lib/custom-domains/hostname";
 import { removeFromVercel } from "@/lib/custom-domains/removal";
 import { usoDoPedido } from "@/lib/custom-domains/uso-do-pedido";
@@ -34,8 +35,11 @@ export async function GET(req: Request) {
     if (!USE_SUPABASE || !vercelConfigured() || (uso === "site" && !(await getSiteEnabled(ctx.tenantId)))) {
       return Response.json({ habilitado: false, dominio: null });
     }
-    const domain = await getCustomDomain(ctx.tenantId, uso);
-    return Response.json({ habilitado: true, dominio: domain ? toDominioView(domain) : null });
+    const [domain, falta] = await Promise.all([
+      getCustomDomain(ctx.tenantId, uso),
+      uso === "site" ? tamanhoQueFalta(ctx.tenantId, "full_site") : null,
+    ]);
+    return Response.json({ habilitado: true, dominio: domain ? toDominioView(domain) : null, ...(falta ? { foraDoPlano: falta } : {}) });
   } catch (error) {
     return erroInterno("GET", error);
   }
@@ -48,7 +52,11 @@ export async function POST(req: Request) {
     assertPermission(ctx.role, "settings:connection");
     const uso = usoDoPedido(req);
     if (!USE_SUPABASE || !vercelConfigured()) return indisponivel();
-    if (uso === "site" && !(await getSiteEnabled(ctx.tenantId))) return indisponivel();
+    if (uso === "site") {
+      if (!(await getSiteEnabled(ctx.tenantId))) return indisponivel();
+      const fora = await recusaForaDoPlano(ctx.tenantId, "full_site");
+      if (fora) return fora;
+    }
 
     let body: unknown;
     try {

@@ -194,7 +194,7 @@ export async function parar(o: {
   let publicou: Response | null = null;
   let erro: unknown = null;
   try {
-    publicou = await publicarAPagina({ tenantId, userId: o.userId, id, rev: salvo.rev, confirmar: [] });
+    publicou = await publicarAPagina({ tenantId, userId: o.userId, id, rev: salvo.rev, confirmar: [], escolhaDoTeste: true });
   } catch (e) {
     erro = e;
   }
