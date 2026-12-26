@@ -59,8 +59,10 @@ STRIPE_WEBHOOK_SECRET=whsec_...
 
 ## Customer Portal (obrigatorio)
 
-O app nao configura o portal por codigo: `/api/billing/portal` cria a sessao com a
-configuracao PADRAO da conta (sem `configuration` nem `flow_data`). "Cancelar
+O portal abre com a configuracao PADRAO da conta. Se ela oferece trocar de plano,
+`/api/billing/portal` usa uma copia dela com a troca desligada, que o app cria e mantem
+igual a padrao no resto (metadata `uso: portal_sem_troca_de_plano`; nao editar). Se isso
+falhar, abre a padrao e grava `billing.portal.falhou` em `logs`. "Cancelar
 assinatura" no painel (`/painel/configuracoes/cancelar`) grava o motivo e abre esse
 portal; sem cancelamento ligado nele, o cliente chega numa tela sem como cancelar.
 

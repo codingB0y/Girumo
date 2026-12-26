@@ -3,7 +3,8 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, mock, test } from "node:test";
 
-import { getStripe } from "@/lib/billing/stripe";
+import { MARCA_DO_APP } from "@/lib/billing/portal-sem-troca";
+import { getAppUrl, getStripe } from "@/lib/billing/stripe";
 import { POST } from "./route";
 
 /**
@@ -17,6 +18,9 @@ const chamadas: Chamada[] = [];
 let papel = "owner";
 let doTenant: string | null = null;
 let daAssinatura: string | null = null;
+/** Linhas gravadas em `logs`; `logsForaDoAr` faz o banco recusar. */
+const logs: Record<string, unknown>[] = [];
+let logsForaDoAr = false;
 
 const supabase = createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://supabase.falso");
@@ -28,12 +32,42 @@ const supabase = createServer((req, res) => {
   else if (url.pathname === "/rest/v1/memberships") [status, corpo] = [200, [{ tenant_id: "loja-b", role: papel }]];
   else if (chave === "GET /rest/v1/organizations") [status, corpo] = [200, [{ stripe_customer_id: doTenant }]];
   else if (chave === "GET /rest/v1/subscriptions") [status, corpo] = [200, daAssinatura ? [{ stripe_customer_id: daAssinatura }] : []];
-  res.setHeader("Content-Type", "application/json");
-  res.statusCode = status;
-  res.end(JSON.stringify(corpo));
+  let bruto = "";
+  req.on("data", (parte: Buffer) => (bruto += parte));
+  req.on("end", () => {
+    if (chave === "POST /rest/v1/logs" && !logsForaDoAr) {
+      logs.push(JSON.parse(bruto) as Record<string, unknown>);
+      [status, corpo] = [201, []];
+    }
+    res.setHeader("Content-Type", "application/json");
+    res.statusCode = status;
+    res.end(JSON.stringify(corpo));
+  });
 });
 
-const portal = mock.fn(async (p: { customer: string }) => ({ url: `https://billing.stripe.test/${p.customer}` }));
+const portal = mock.fn(async (p: { customer: string; configuration?: string }) => {
+  if (p.configuration && p.configuration === recusada) {
+    throw Object.assign(new Error("No such configuration for cus_org"), { type: "StripeInvalidRequestError", code: "resource_missing", param: "configuration" });
+  }
+  return { url: `https://billing.stripe.test/${p.customer}` };
+});
+let recusada: string | null = null;
+
+/** O que a conta do Stripe tem de configuração do portal. Vazio lança, como a chave sem permissão. */
+let configuracoes: object[] | null = [];
+const configuracao = (id: string, is_default: boolean, troca: boolean, metadata = {}) => ({
+  id, is_default, metadata, active: true, created: 1, default_return_url: null,
+  business_profile: { headline: null, privacy_policy_url: null, terms_of_service_url: null },
+  features: {
+    customer_update: { enabled: false, allowed_updates: [] },
+    invoice_history: { enabled: true },
+    payment_method_update: { enabled: true },
+    subscription_cancel: { enabled: true, mode: "at_period_end", proration_behavior: "none", cancellation_reason: { enabled: false, options: [] } },
+    subscription_update: { enabled: troca },
+  },
+});
+const LIGADA = configuracao("bpc_padrao", true, true);
+const DO_APP = configuracao("bpc_app", false, false, MARCA_DO_APP);
 
 before(async () => {
   await new Promise<void>((pronto) => supabase.listen(0, "127.0.0.1", pronto));
@@ -46,12 +80,20 @@ before(async () => {
   process.env.STRIPE_SECRET_KEY = "sk_" + "test_falsa";
   // A rota usa o mesmo cliente em cache: trocar o método aqui é trocar o que ela chama.
   mock.method(getStripe().billingPortal.sessions, "create", portal as never);
+  mock.method(getStripe().billingPortal.configurations, "list", (async function* () {
+    if (!configuracoes) throw Object.assign(new Error("sem acesso"), { type: "StripePermissionError", statusCode: 403 });
+    yield* configuracoes;
+  }) as never);
 });
 after(() => { supabase.close(); });
 beforeEach(() => {
   chamadas.length = 0;
   portal.mock.resetCalls();
   papel = "owner";
+  logs.length = 0;
+  logsForaDoAr = false;
+  recusada = null;
+  configuracoes = [configuracao("bpc_padrao", true, false)];
 });
 
 function pedir(): Request {
@@ -111,4 +153,47 @@ test("vendedora e operador: 403 sem ler customer nem abrir portal", async () => 
     assert.ok(!chamadas.some((c) => c.url.pathname === "/rest/v1/organizations" || c.url.pathname === "/rest/v1/subscriptions"), p);
   }
   assert.equal(portal.mock.callCount(), 0);
+});
+
+const abertas = () => portal.mock.calls.map((c) => c.arguments[0].configuration);
+const eventos = () => logs.map((l) => `${l.level} ${l.event}`);
+
+test("troca desligada na padrão: abre como sempre, sem configuração e sem log", async () => {
+  [doTenant, daAssinatura] = ["cus_org", null];
+  assert.equal((await abrir()).status, 200);
+  assert.deepEqual(portal.mock.calls[0].arguments[0], {
+    customer: "cus_org",
+    return_url: `${getAppUrl()}/painel/configuracoes?billing=portal`,
+  });
+  assert.deepEqual(logs, []);
+});
+
+test("troca ligada na padrão: abre com a do app e registra", async () => {
+  configuracoes = [LIGADA, DO_APP];
+  assert.equal((await abrir()).status, 200);
+  assert.deepEqual(abertas(), ["bpc_app"]);
+  assert.deepEqual(eventos(), ["info billing.portal.troca_ligada"]);
+});
+
+test("sem permissão para ler as configurações: abre com a padrão e registra o motivo", async () => {
+  configuracoes = null;
+  assert.equal((await abrir()).status, 200);
+  assert.deepEqual(abertas(), [undefined]);
+  assert.deepEqual(eventos(), ["warn billing.portal.falhou"]);
+});
+
+test("Stripe recusa a configuração do app ao abrir: abre com a padrão, e o log não leva cliente nem loja", async () => {
+  configuracoes = [LIGADA, DO_APP];
+  recusada = "bpc_app";
+  assert.equal((await abrir()).status, 200);
+  assert.deepEqual(abertas(), ["bpc_app", undefined]);
+  assert.ok(eventos().includes("warn billing.portal.falhou"));
+  assert.doesNotMatch(JSON.stringify(logs), /cus_|loja-b|dono@/);
+});
+
+test("log fora do ar não segura o portal", async (t) => {
+  t.mock.method(console, "error", () => {});
+  configuracoes = null;
+  logsForaDoAr = true;
+  assert.equal((await abrir()).status, 200);
 });
