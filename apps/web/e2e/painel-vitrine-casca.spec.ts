@@ -69,6 +69,7 @@ test.describe("casca mobile da Vitrine Aberta", () => {
 
     // Abaixo de 16px o Safari do iPhone da zoom no foco e empurra a folha pra fora.
     // A enquete aberta entra na conta: as entradas dela tambem sao de digitar.
+    await expect(folha.getByRole("button", { name: "@Todos" }), "nenhum post marca todos").toHaveCount(0);
     await folha.getByRole("button", { name: "Enquete" }).click();
     const tamanhos = await folha
       .locator('textarea, select, input:not([type="checkbox"]):not([type="file"])')
