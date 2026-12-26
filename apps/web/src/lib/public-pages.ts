@@ -12,9 +12,7 @@
  * ainda está decidindo criar uma, e para o robô de verificação do Stripe.
  *
  * Rotas de autenticação (`/login`, `/signup`, …) NÃO entram aqui: elas já saem
- * antes, pelo `matcher` do middleware. O mesmo vale para `/lp3` e `/lp4` (as
- * homes anteriores, guardadas em 23/09 e 15/10/2026): o matcher exclui todo
- * caminho que começa com "lp".
+ * antes, pelo `matcher` do middleware.
  *
  * `/automatico` e `/44eBras` são as landings de anúncio: `index: false`, mas
  * quem chega por elas nunca teve conta — fora da lista, o clique pago morre num

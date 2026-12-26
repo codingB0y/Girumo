@@ -70,4 +70,14 @@ assert.equal(dois[0].steps[0].at, "2026-09-21T12:00:09Z");
 assert.equal(dois[1].steps[0].at, "2026-09-19T12:00:00Z");
 assert.equal(dois[1].enviadas, 0);
 
+// Grade agendada antes de o roteiro encurtar: os 3 nomes de antes.
+const tres = [
+  linha("g1", "r4", "2026-09-19T10:00:01Z", { template: "grade-do-dia", body: "Bom dia! Grade de hoje" }),
+  linha("g2", "r4", "2026-09-19T10:00:02Z", { template: "grade-do-dia", body: "Pra quem ainda não entrou: o link de pedido da Loja Exemplo" }),
+  linha("g3", "r4", "2026-09-19T10:00:03Z", { template: "grade-do-dia", body: "Sobrou pouca coisa" }),
+];
+assert.deepEqual(buildFunnelResults(tres)[0].steps.map((s) => s.label), ["Grade de hoje", "Vagas de hoje", "Últimas da grade"]);
+// Antiga com uma etapa desmarcada: não casa com o roteiro novo de 2.
+assert.deepEqual(buildFunnelResults(tres.slice(0, 2))[0].steps.map((s) => s.label), ["Etapa 1", "Etapa 2"]);
+
 console.log("funnels/results tests passed");

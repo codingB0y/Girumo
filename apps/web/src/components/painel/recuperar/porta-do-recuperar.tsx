@@ -9,7 +9,8 @@ import { AtivarRecuperar } from "./ativar";
 
 /**
  * Porta das telas do Recuperar: só deixa passar quem tem o add-on ligado. O estado
- * vem da casca; falha na leitura nunca vira oferta (seria vender a quem já paga).
+ * vem da casca; falha na leitura nunca vira o aviso de "ainda não está pronto" (quem já
+ * paga veria o módulo como fechado).
  */
 export function PortaDoRecuperar({ children }: { children: React.ReactNode }) {
   const { recuperar, recuperarFalhou, recarregarRecuperar } = useCasca();
@@ -33,13 +34,13 @@ export function PortaDoRecuperar({ children }: { children: React.ReactNode }) {
   }
 
   if (!recuperar.enabled) {
-    // A vendedora não busca a oferta: a rota daria 403 para ela.
+    // Para a vendedora, só o fato: quem contrata não é ela.
     if (acessoRestrito(acesso)) {
       return (
         <section className="px-5 py-6 lg:px-8">
           <h1 className="text-20 font-semibold text-volt-950">Recuperar</h1>
           <p className="mt-2 max-w-[60ch] text-sm text-slate-600">
-            O Recuperar não está ativo nesta loja. Quem ativa é o dono ou um admin da loja.
+            O Recuperar não está ativo nesta loja.
           </p>
         </section>
       );

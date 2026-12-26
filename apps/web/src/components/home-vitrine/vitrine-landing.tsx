@@ -14,7 +14,7 @@ import { VitrineHeroi, VitrineNovidade } from "@/components/home-vitrine/topo";
 /**
  * Home "Vitrine" (V4, ref. Tray), no ar em "/" desde 15/10/2026. Mockup aprovado
  * no canvas "Girumo Home" (V4P, 1440 e 390). Uma árvore só: base = celular,
- * `lg:` = desktop. A Cartaz+ que estava aqui foi guardada em /lp4.
+ * `lg:` = desktop.
  */
 export function VitrineLanding() {
   return (
