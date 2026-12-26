@@ -31,7 +31,7 @@ test("o G é fechado com a gente: o link do WhatsApp, em nova aba, com a letra c
   assert.match(link, /rel="noopener noreferrer"/);
   assert.match(link, /min-h-11/);
   const href = new URL(link.match(/href="([^"]+)"/)![1].replaceAll("&amp;", "&"));
-  assert.equal(href.searchParams.get("text"), "Oi, Igor. Uso a Girumo e quero passar para o G.");
+  assert.equal(href.searchParams.get("text"), "Oi! Uso a Girumo e quero passar para o G.");
   assert.match(h, />Quero o G</);
 });
 

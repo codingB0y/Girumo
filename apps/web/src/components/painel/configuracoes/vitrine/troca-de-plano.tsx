@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import { Loader2 } from "lucide-react";
 import { Folha } from "@/components/painel/folha";
-import { FalarComOIgor } from "@/components/painel/plano-com-a-gente";
+import { FalarComAGirumo } from "@/components/painel/plano-com-a-gente";
 import { planByCode, planShortLabel, type CatalogPlan } from "@/lib/billing/plan-catalog";
 import {
   botaoDaTroca,
@@ -113,7 +113,7 @@ export function CorpoDaTroca({ para, estado, onFechar, onAssinar, onPortal, onCo
         <p role="alert" className="text-15 text-volt-950">
           {error}
         </p>
-        {saida === "whatsapp" && <FalarComOIgor sobre={`o ${planShortLabel(para)}`} mensagem={`Olá! Quero mudar para o ${planShortLabel(para)}.`} />}
+        {saida === "whatsapp" && <FalarComAGirumo sobre={`o ${planShortLabel(para)}`} mensagem={`Olá! Quero mudar para o ${planShortLabel(para)}.`} />}
         {saida === "portal" && (
           <button type="button" onClick={onPortal} className={PRINCIPAL}>
             Gerenciar cobrança

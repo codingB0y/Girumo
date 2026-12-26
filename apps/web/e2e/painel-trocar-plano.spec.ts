@@ -113,9 +113,9 @@ test("a recusa traz a saída: pagamento em aberto leva a Gerenciar cobrança, mo
   await expect(folha.getByRole("button", { name: /^Mudar para/ })).toHaveCount(0);
 
   await page.unrouteAll();
-  const montagem = { code: "montagem", saida: "whatsapp", error: "A montagem do G está em andamento. Para mudar de plano, fale com o Igor." };
+  const montagem = { code: "montagem", saida: "whatsapp", error: "A montagem do G está em andamento. Para mudar de plano, fale com a gente no WhatsApp." };
   const outra = await abrir(page, "ESSENCIAL", { get: { status: 409, json: montagem } });
-  await expect(outra.folha.getByRole("link", { name: /^Falar com o Igor/ })).toHaveAttribute("href", /^https:\/\/wa\.me\/\d+\?text=/);
+  await expect(outra.folha.getByRole("link", { name: /^Falar com a Girumo/ })).toHaveAttribute("href", /^https:\/\/wa\.me\/\d+\?text=/);
 });
 
 test("a prévia que venceu manda conferir de novo, e conferir mostra a conta nova", async ({ page }) => {

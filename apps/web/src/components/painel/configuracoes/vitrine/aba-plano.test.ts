@@ -110,9 +110,9 @@ const PLANOS = [
 ];
 const botoes = (h: string) => h.match(/Ver o que libera/g)?.length ?? 0;
 const trocas = (h: string) => h.match(/Ver o que muda/g)?.length ?? 0;
-const conversas = (h: string) => h.match(/>Falar com o Igor</g)?.length ?? 0;
+const conversas = (h: string) => h.match(/>Falar com a Girumo</g)?.length ?? 0;
 
-test("quem está no M troca para o P sozinha e fala com o Igor para o G, no nome e no preço do banco", () => {
+test("quem está no M troca para o P sozinha e fala com a Girumo para o G, no nome e no preço do banco", () => {
   const h = html({ planos: PLANOS });
   assert.match(h, /P · Grupos/);
   assert.match(h, />Operação</);
@@ -124,7 +124,7 @@ test("quem está no M troca para o P sozinha e fala com o Igor para o G, no nome
   assert.match(h, /href="https:\/\/wa\.me\/[^"]*text=Ol%C3%A1/);
 });
 
-test("quem está no G fala com o Igor para descer e não vê botão que o checkout recusaria", () => {
+test("quem está no G fala com a Girumo para descer e não vê botão que o checkout recusaria", () => {
   const h = html({ planos: PLANOS, codigo: "PERFORMANCE_MAX", nome: "Operação" });
   assert.equal(botoes(h), 0);
   assert.equal(conversas(h), 2);
@@ -157,8 +157,8 @@ test("catálogo que falhou avisa, e o G não aparece como se fosse o único", ()
 
 test("cada conversa diz de qual plano é", () => {
   const h = html({ planos: PLANOS, codigo: "PERFORMANCE_MAX" });
-  assert.match(h, /aria-label="Falar com o Igor sobre o plano P \(abre o WhatsApp\)"/);
-  assert.match(h, /aria-label="Falar com o Igor sobre o plano M \(abre o WhatsApp\)"/);
+  assert.match(h, /aria-label="Falar com a Girumo sobre o plano P \(abre o WhatsApp\)"/);
+  assert.match(h, /aria-label="Falar com a Girumo sobre o plano M \(abre o WhatsApp\)"/);
 });
 
 test("sem plano que ela possa assinar, o G continua lá", () => {

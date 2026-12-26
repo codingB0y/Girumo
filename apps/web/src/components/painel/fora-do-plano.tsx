@@ -28,7 +28,7 @@ export function PedirOTamanho({ recurso, className }: { recurso: RecursoComTrava
   if (sale === "trial") return <a href={ABA_PLANO} className={cn(PEDIR, className)}>{`Quero o ${letra}`}</a>;
   return (
     <a
-      href={withWhatsAppText(WHATSAPP_URL, `Oi, Igor. Uso a Girumo e quero passar para o ${letra}.`)}
+      href={withWhatsAppText(WHATSAPP_URL, `Oi! Uso a Girumo e quero passar para o ${letra}.`)}
       target="_blank"
       rel="noopener noreferrer"
       className={cn(PEDIR, className)}
