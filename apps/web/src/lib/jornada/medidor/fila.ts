@@ -33,8 +33,11 @@ export function comCookiesDaMeta(o: EntradaDaVisita, cookies: string): { entrada
   return { entrada: sinal ? Object.assign({}, o, { x }) : o, sinal };
 }
 
-/** iPad novo se diz Macintosh; o toque é o que o entrega. */
+/**
+ * iPad novo se diz Macintosh; o toque é o que o entrega. O "Mobile" vale em qualquer lugar do texto: o app do Instagram
+ * repete "Android" depois dele, e olhar só para a frente fazia do celular um tablet.
+ */
 export function aparelho(ua: string, toques: number): Pacote["d"] {
-  if (/iPad|Android(?!.*Mobile)/.test(ua) || (/Macintosh/.test(ua) && toques > 1)) return "t";
+  if (/iPad|^(?!.*Mobile).*Android/.test(ua) || (/Macintosh/.test(ua) && toques > 1)) return "t";
   return /Android|iPhone|iPod/.test(ua) ? "c" : "p";
 }

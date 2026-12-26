@@ -7,13 +7,15 @@
 
 export type LpDevice = "mobile" | "tablet" | "desktop";
 
-const TABLET_RE = /ipad|tablet|playbook|silk|(android(?!.*mobile))/i;
+const TABLET_RE = /ipad|tablet|playbook|silk|^(?!.*mobile).*android/i;
 const MOBILE_RE = /iphone|ipod|android|blackberry|iemobile|opera mini|windows phone|mobile/i;
 
 /**
  * Dimensão `device` da captura. Tablet é testado ANTES de mobile: um Android
  * tablet manda "Android" sem "Mobile", e um iPad manda "iPad" junto de sinais
  * que casariam com mobile — a ordem inversa classificaria os dois como celular.
+ * O "Mobile" vale em qualquer lugar do texto: o app do Instagram repete
+ * "Android" depois dele, e olhar só para a frente fazia do celular um tablet.
  */
 export function deviceFromUserAgent(ua: string | null): LpDevice | null {
   if (!ua || !ua.trim()) return null;
