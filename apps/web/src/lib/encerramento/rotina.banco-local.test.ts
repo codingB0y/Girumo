@@ -71,13 +71,15 @@ test("sem dono: a loja no ar em que ninguém aceitou ser dono, mesmo com equipe 
   assert.deepEqual(achadas, ["convidado", "ninguem", "porAceitar", "soEquipe"]);
 });
 
-test("o registro de acesso com mais de 6 meses sai, e o de até 6 meses fica", opcoes, async () => {
-  const deAntes = await contarAcessosVencidos(AGORA);
-  await gravar("access_records", [183, 185, 400].map((dias) => ({ tenant_id: lojas.sumiu, auth_user_id: login, ip: "203.0.113.9", accessed_at: haDias(dias), source: "sessao" })));
-  assert.equal(await contarAcessosVencidos(AGORA), deAntes + 2);
-  assert.equal(await apagarAcessosVencidos(AGORA), deAntes + 2);
-  const { data } = await getSupabaseAdmin().from("access_records").select("accessed_at").eq("tenant_id", lojas.sumiu);
-  assert.deepEqual(data?.map((a) => new Date(a.accessed_at as string).toISOString()), [haDias(183)]);
+test("o registro de acesso com mais de 6 meses sai, de qualquer loja, e o de 5 meses fica; a tela só acusa o que a rotina já devia ter apagado", opcoes, async () => {
+  await apagarAcessosVencidos(AGORA);
+  const acesso = (loja: string, dias: number) => ({ tenant_id: loja, auth_user_id: login, ip: "203.0.113.9", accessed_at: haDias(dias), source: "entrada" });
+  await gravar("access_records", [...[150, 183, 185, 400].map((dias) => acesso(lojas.sumiu, dias)), acesso(lojas.comDono, 200)]);
+  assert.equal(await contarAcessosVencidos(AGORA), 2);
+  assert.equal(await apagarAcessosVencidos(AGORA), 3);
+  assert.equal(await contarAcessosVencidos(AGORA), 0);
+  const { data } = await getSupabaseAdmin().from("access_records").select("accessed_at").eq("auth_user_id", login).order("accessed_at");
+  assert.deepEqual(data?.map((a) => new Date(a.accessed_at as string).toISOString()), [haDias(183), haDias(150)]);
 });
 
 test("com a chave ligada a rotina apaga só o que pode, e a tela conta o que ela fez; desligada, nada", opcoes, async (t) => {
@@ -106,13 +108,13 @@ test("com a chave ligada a rotina apaga só o que pode, e a tela conta o que ela
 
   // Não terminou, e a loja já não está aqui: o banco recusa o aviso que aponta para ela, e ele vai só com o código.
   const teimosa = { ...deps, encerradas: async () => [], apagar: async () => ({ ok: false as const, motivo: "falhou" as const, mensagem: "Storage fora.", faltaram: [] }) };
-  assert.deepEqual(await apagarSemToque(AGORA, teimosa), { lojas: 0, ficaram: 1, acessos: 0 });
+  assert.deepEqual(await apagarSemToque(AGORA, teimosa), { lojas: 0, ficaram: 1 });
   const codigo = `Loja ${lojas.sumiu.slice(0, 8)}.`;
   const { data: daQueSaiu } = await getSupabaseAdmin().from("admin_alerts").select("tenant_id, message").like("message", `${codigo}%`);
   assert.deepEqual(daQueSaiu, [{ tenant_id: null, message: `${codigo} Storage fora.` }]);
   avisos.mock.resetCalls();
 
-  assert.deepEqual(await apagarSemToque(AGORA, deps), { lojas: 2, ficaram: 1, acessos: 0 });
+  assert.deepEqual(await apagarSemToque(AGORA, deps), { lojas: 2, ficaram: 1 });
   assert.match(String(avisos.mock.calls[0].arguments[0]), new RegExp(`${lojas.comPlano}.*plano valendo`));
   const { data: noSino } = await getSupabaseAdmin().from("admin_alerts").select("tenant_id, message").in("tenant_id", [...nossas]);
   assert.deepEqual(noSino?.map((a) => a.tenant_id), [lojas.comPlano]);

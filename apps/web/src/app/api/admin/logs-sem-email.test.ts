@@ -107,6 +107,18 @@ test("impersonate/route.ts: conta apagada é recusada, e o log entra com o autor
   assert.deepEqual(recusa?.metadata, { admin_user_id: ADMIN.id });
 });
 
+test("impersonate/route.ts: a sessão no lugar da dona diz quem é o admin, e a que volta é a dele, sem marca", async () => {
+  const { parseSession, SESSION_COOKIE } = await import("@/lib/auth");
+  const rota = (await import("./impersonate/route")) as unknown as Rota;
+  const sessao = async (chamar: () => Promise<Response>) => {
+    const { cookies } = (await mundo.comoAdmin(chamar)) as NextResponse;
+    const claims = await parseSession(cookies.get(SESSION_COOKIE)?.value);
+    return [claims?.authUserId, claims?.impersonatedBy];
+  };
+  assert.deepEqual(await sessao(() => iniciar(rota)), ["33333333-3333-4333-8333-333333333333", ADMIN.id]);
+  assert.deepEqual(await sessao(() => encerrar(rota)), [ADMIN.id, null]);
+});
+
 test("toda rota de admin que grava em logs tem caso aqui", () => {
   const raiz = join(process.cwd(), "src", "app", "api", "admin");
   const gravam = readdirSync(raiz, { recursive: true, encoding: "utf8" })

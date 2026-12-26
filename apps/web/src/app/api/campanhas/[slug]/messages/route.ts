@@ -16,7 +16,7 @@ import { buildDispatchList, toDispatchView } from "@/lib/campaigns/dispatch-view
 import { resolvePostMediaType } from "@/lib/campaigns/post-media";
 import { NENHUM_GRUPO_NA_REGRA, lerDestino } from "@/lib/campaigns/destino";
 import { trackFunnelEvent } from "@/lib/analytics/funnel-events";
-import { getSessionAccountId } from "@/lib/session";
+import { getSessionClaims } from "@/lib/session";
 import { parseFunnelFields } from "@/lib/funnels/api";
 
 export const runtime = "nodejs";
@@ -199,7 +199,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
 
   // Quem disparou, pros marcos de ativação. `getRouteTenantContext` resolve o
   // tenant, não o usuário — e marcar como null diria "foi a engine", que é falso.
-  const authUserId = await getSessionAccountId();
+  const authUserId = (await getSessionClaims())?.authUserId ?? null;
 
   const funnel = parseFunnelFields(body);
   if (!funnel.ok) return Response.json({ error: funnel.error }, { status: 400 });

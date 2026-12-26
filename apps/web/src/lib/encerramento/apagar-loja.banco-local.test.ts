@@ -78,7 +78,11 @@ before(async () => {
     -- As duas que são da loja sem ter tenant_id: pelo número e pelo login.
     insert into public.instance_sends (instance_id) select id from public.instances where tenant_id in ('${A.id}', '${B.id}');
     insert into public.session_revocations (auth_user_id, revoked_before) values ('${A.login}', now());
-    insert into auth.sessions (id, user_id, created_at, ip, user_agent) values (gen_random_uuid(), '${A.login}', now() - interval '2 days', '203.0.113.7', 'Mozilla/5.0');
+    -- A dona de A entrou há 5 meses, há 2 dias e hoje. O acesso de 2 dias atrás só existe na sessão aberta.
+    insert into public.access_records (tenant_id, auth_user_id, ip, accessed_at, source) values
+      ('${A.id}', '${A.login}', '203.0.113.7', now() - interval '5 months', 'entrada'), ('${A.id}', '${A.login}', '203.0.113.8', now(), 'entrada');
+    insert into auth.sessions (id, user_id, created_at, ip, user_agent) values
+      (gen_random_uuid(), '${A.login}', now() - interval '2 days', '203.0.113.7', 'Mozilla/5.0'), (gen_random_uuid(), '${A.login}', now(), '203.0.113.8', 'Mozilla/5.0');
     update public.subscriptions set status = 'active' where tenant_id = '${A.id}';
     commit;`);
   for (const { id } of [A, B]) {
@@ -148,7 +152,8 @@ test("reativada no meio do caminho, a loja fica inteira: na última hora, quem s
 test("apaga a loja inteira: não sobra nada dela em tabela nenhuma, e a vizinha não perde nada", opcoes, async () => {
   const daVizinha = { retrato: retrato(B.id), conteudo: await conteudo(B.id) };
   const antes = await conteudo(A.id);
-  const soma = Object.values(antes.linhas).reduce((a, b) => a + b, 0);
+  // Os registros de acesso não entram na conta do que saiu.
+  const soma = Object.values(antes.linhas).reduce((a, b) => a + b, 0) - antes.linhas.access_records;
   const numero = sql(`select id from public.instances where tenant_id = '${A.id}'`);
   assert.ok(ondeAparece([numero]).includes("instance_sends"));
   // Dois toques: o primeiro termina quando o segundo já ia abrir o registro dele. O banco não deixa, e a prova sai uma vez só.
@@ -164,13 +169,16 @@ test("apaga a loja inteira: não sobra nada dela em tabela nenhuma, e a vizinha 
   // O que a lei manda guardar e a prova da exclusão, só com código; a palavra do endereço da bio, que nunca vai para outra
   // loja; e o histórico do Auth, que só existe aqui (em produção essa tabela é vazia).
   assert.deepEqual(ondeAparece([A.id, A.marca, A.login, A.email, numero]), ["access_records", "auth.audit_log_entries", "bio_slugs", "store_deletions"]);
-  assert.deepEqual(await conteudo(A.id), { linhas: { access_records: 1, store_deletions: 1 }, arquivos: 0, bytes: 0, logins: 0 });
-  assert.deepEqual(JSON.parse(sql(`select to_jsonb(a) - 'id' - 'created_at' - 'accessed_at' from public.access_records a where tenant_id = '${A.id}'`)), {
-    tenant_id: A.id, auth_user_id: A.login, ip: "203.0.113.7", source: "sessao",
-  });
+  assert.deepEqual(await conteudo(A.id), { linhas: { access_records: 3, store_deletions: 1 }, arquivos: 0, bytes: 0, logins: 0 });
+  // Os dois acessos que já estavam gravados ficam, e o da sessão entra uma vez só: o de hoje não vira dois.
+  const daDona = (ip: string, source: string) => ({ tenant_id: A.id, auth_user_id: A.login, ip, source });
+  assert.deepEqual(
+    JSON.parse(sql(`select jsonb_agg(to_jsonb(a) - 'id' - 'created_at' - 'accessed_at' order by a.accessed_at) from public.access_records a where tenant_id = '${A.id}'`)),
+    [daDona("203.0.113.7", "entrada"), daDona("203.0.113.7", "sessao"), daDona("203.0.113.8", "entrada")],
+  );
 
   const registro = JSON.parse(sql(`select to_jsonb(d) from public.store_deletions d where tenant_id = '${A.id}'`)) as Record<string, unknown>;
-  assert.deepEqual([registro.row_counts, registro.file_count, registro.login_count, registro.access_record_count, registro.requested_by], [antes.linhas, 2, 1, 1, quem.admin]);
+  assert.deepEqual([registro.row_counts, registro.file_count, registro.login_count, registro.access_record_count, registro.requested_by], [antes.linhas, 2, 1, 3, quem.admin]);
   assert.ok(registro.finished_at && registro.closed_at);
 
   // A vizinha só muda numa conta: quem participava das duas agora é só dela.

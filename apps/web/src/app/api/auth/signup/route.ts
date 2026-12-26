@@ -4,6 +4,7 @@ import { FIRST_TOUCH_COOKIE, parseFirstTouch } from "@/lib/analytics/first-touch
 import { SESSION_COOKIE, signSession, sessionCookieOptions } from "@/lib/auth";
 import { acceptPendingInvite, listPendingInvites } from "@/lib/auth/accept-pending-invite";
 import { requiresInviteLink } from "@/lib/auth/pending-invite";
+import { registrarEntrada } from "@/lib/auth/registro-de-acesso";
 import { createSupabaseAnonClient, getSupabaseAdmin } from "@/lib/supabase/server";
 import { provisionEntrySubscription } from "@/lib/billing/entry-subscription";
 import { INVALID_SEGMENT, parseSegmentInput } from "@/lib/settings/segment-input";
@@ -146,6 +147,7 @@ export async function POST(req: Request) {
 
     const token = await signSession(authUserId);
     (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions);
+    await registrarEntrada({ authUserId, tenantId: invited.tenant_id, headers: req.headers });
     trackFunnelEvent({
       tenantId: invited.tenant_id,
       userId: authUserId,
@@ -235,6 +237,7 @@ export async function POST(req: Request) {
   const { data: sessionData } = await createSupabaseAnonClient().auth.signInWithPassword({ email, password });
   const token = await signSession(authUserId);
   (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions);
+  await registrarEntrada({ authUserId, tenantId, headers: req.headers });
 
   // Funil e e-mail de boas-vindas nao seguram a resposta: a conta ja existe e o
   // usuario ja tem sessao. `after()` roda depois da resposta mas ainda dentro da

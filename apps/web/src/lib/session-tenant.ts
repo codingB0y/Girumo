@@ -1,7 +1,9 @@
 import "server-only";
+import type { SessionClaims } from "@/lib/auth";
 import { parseModulos, podeAcessar } from "@/lib/auth/modulos";
+import { registrarUso } from "@/lib/auth/registro-de-acesso";
 import type { TenantRole } from "@/lib/permissions";
-import { getSessionAccountId } from "@/lib/session";
+import { getSessionClaims } from "@/lib/session";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /**
@@ -20,9 +22,11 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
  * Devolve `null` em vez de lançar, ao contrário de `getTenantContext`: as rotas
  * que usam isto respondem lista vazia ou um 403 próprio, e trocar isso por um
  * 401 propagado mudaria o contrato delas.
+ *
+ * Grava o uso, porque estas rotas não passam por `getTenantContext`.
  */
 export async function findMembershipTenantId(
-  authUserId: string,
+  { authUserId, impersonatedBy }: Pick<SessionClaims, "authUserId" | "impersonatedBy">,
   req: Request,
 ): Promise<string | null> {
   let query = getSupabaseAdmin()
@@ -39,6 +43,7 @@ export async function findMembershipTenantId(
   const { data } = await query.maybeSingle();
   const membership = data as { tenant_id: string; role: TenantRole; modules: unknown } | null;
   if (!membership) return null;
+  registrarUso({ authUserId: impersonatedBy ?? authUserId, tenantId: membership.tenant_id, headers: req.headers });
 
   const acesso = { role: membership.role, modules: parseModulos(membership.modules) };
   return podeAcessar(acesso, new URL(req.url).pathname, req.method) ? membership.tenant_id : null;
@@ -49,7 +54,6 @@ export async function findMembershipTenantId(
  * decide se isso vira lista vazia ou 403.
  */
 export async function resolveSessionTenantId(req: Request): Promise<string | null> {
-  const authUserId = await getSessionAccountId();
-  if (!authUserId) return null;
-  return findMembershipTenantId(authUserId, req);
+  const sessao = await getSessionClaims();
+  return sessao && findMembershipTenantId(sessao, req);
 }

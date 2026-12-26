@@ -136,7 +136,7 @@ async function conferirSenhaAtual(ctx: TenantContext, senha: string): Promise<Su
  * `session_revocations` derruba todos, e este aparelho ganha um cookie novo,
  * emitido depois do corte.
  */
-async function respostaDaSenhaTrocada(authUserId: string, extra: Record<string, unknown>): Promise<NextResponse> {
+async function respostaDaSenhaTrocada({ authUserId, impersonatedBy }: TenantContext, extra: Record<string, unknown>): Promise<NextResponse> {
   try {
     await revokeSessions(authUserId);
   } catch (error) {
@@ -144,7 +144,7 @@ async function respostaDaSenhaTrocada(authUserId: string, extra: Record<string, 
     console.error("[account] senha trocada, mas a revogação das sessões falhou:", error);
   }
   const res = NextResponse.json({ ok: true, ...extra });
-  res.cookies.set(SESSION_COOKIE, await signSession(authUserId), sessionCookieOptions);
+  res.cookies.set(SESSION_COOKIE, await signSession(authUserId, { impersonatedBy }), sessionCookieOptions);
   return res;
 }
 
@@ -173,7 +173,7 @@ async function aplicarMudancas(ctx: TenantContext, pedido: PedidoDaConta, sessao
     if (error) {
       return NextResponse.json({ error: mensagemDaNovaSenha(error) }, { status: error.status === 429 ? 429 : 400 });
     }
-    return respostaDaSenhaTrocada(ctx.authUserId, extra);
+    return respostaDaSenhaTrocada(ctx, extra);
   }
 
   return NextResponse.json({ ok: true, ...extra });
@@ -231,13 +231,13 @@ export async function DELETE(req: Request) {
 
   const supabase = getSupabaseAdmin();
 
-  // As sessões caem com o login, e com elas os registros de acesso que a lei manda guardar por 6 meses. Vem primeiro: sem a cópia,
-  // nada muda. O acesso de agora entra também, menos quando é um admin da Girumo no lugar da pessoa: o IP seria o dele.
+  // As sessões caem com o login, e com elas o que ainda não estava nos registros de acesso, que a lei manda guardar por 6 meses.
+  // Vem primeiro: sem a cópia, nada muda. O pedido de agora entra também, menos quando é um admin da Girumo no lugar da pessoa: o
+  // IP seria o dele.
   let semDono: string[];
   try {
     semDono = await lojasSoDele(ctx.authUserId);
-    const noLugarDaPessoa = req.headers.get("cookie")?.includes("dz_impersonate=");
-    await guardarAcessos(ctx.tenantId, [ctx.authUserId], noLugarDaPessoa ? null : clientIpFromHeaders(req.headers));
+    await guardarAcessos(ctx.tenantId, [ctx.authUserId], ctx.impersonatedBy ? null : clientIpFromHeaders(req.headers));
   } catch (e) {
     console.error(`[auth/account] loja ${ctx.tenantId}: antes de apagar a conta: ${e instanceof Error ? e.message : String(e)}`);
     return NextResponse.json({ error: "Erro ao deletar conta. Tente de novo em alguns minutos." }, { status: 500 });

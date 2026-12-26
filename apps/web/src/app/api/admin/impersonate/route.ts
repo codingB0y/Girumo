@@ -85,8 +85,8 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Gerar sessão como o user alvo
-  const sessionToken = await signSession(targetAuthUserId);
+  // Gerar sessão como o user alvo, com a marca de quem é o admin: o registro de acesso é dele, e não dessa pessoa.
+  const sessionToken = await signSession(targetAuthUserId, { impersonatedBy: admin.authUserId });
 
   // Audit log: registrar impersonation. Sem o e-mail do admin: a dona da loja lê os logs dela
   // (policy logs_select_admin). Sem o nome da loja: é texto livre do cadastro e pode ser um e-mail.

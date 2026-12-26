@@ -1,5 +1,5 @@
 import "server-only";
-import { getSessionAccountId } from "@/lib/session";
+import { getSessionClaims } from "@/lib/session";
 import { getTenantContext } from "@/lib/supabase/tenant-context";
 import { findMembershipTenantId } from "@/lib/session-tenant";
 
@@ -17,11 +17,11 @@ export async function resolveMediaAuth(req: Request): Promise<MediaAuth | Respon
     }
   }
 
-  const authUserId = await getSessionAccountId();
-  if (!authUserId) return Response.json({ error: "Nao autenticado." }, { status: 401 });
+  const sessao = await getSessionClaims();
+  if (!sessao) return Response.json({ error: "Nao autenticado." }, { status: 401 });
 
-  const tenantId = await findMembershipTenantId(authUserId, req);
+  const tenantId = await findMembershipTenantId(sessao, req);
   if (!tenantId) return Response.json({ error: "Tenant nao encontrado." }, { status: 403 });
 
-  return { authUserId, tenantId };
+  return { authUserId: sessao.authUserId, tenantId };
 }

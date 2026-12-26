@@ -146,6 +146,7 @@
     "f|rastreio_purgar()": "230eb6b5304a2bb1f0668777e23a16b0",
     "f|reabrir_grupo(p_tenant uuid, p_group uuid)": "d4ffc60314bdf07f7c4305f397ecb073",
     "f|reconcile_broadcast_progress(max_broadcasts integer)": "230eb6b5304a2bb1f0668777e23a16b0",
+    "f|record_access(p_user uuid, p_tenant uuid, p_ip inet, p_entry boolean)": "f2c82bbfe5a21c72a45959602a2e2c79",
     "f|record_engine_event(target_tenant_id uuid, target_instance_id uuid, target_type text, target_payload jsonb, target_event_id uuid)": "05804629a074638b5955beb643a98981",
     "f|record_lp_tracking_event(p_tenant_id uuid, p_landing_page_id uuid, p_event_name text, p_event_data jsonb, p_published_version integer, p_structure text, p_visual_direction text, p_model_version integer, p_device text, p_idem_key text)": "e2129f5f932794247606386523d5715e",
     "f|record_send(target_instance_id uuid, target_tenant_id uuid)": "88c7d4485a52fccae1e448cd2eca880e",

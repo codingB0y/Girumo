@@ -74,7 +74,7 @@ function Chave({ chave, avisar }: { chave: NonNullable<TelaDosEncerramentos["cha
           <p className="mt-1 text-sm text-aco">
             {chave.ligada
               ? "Ligada: a rotina da manhã apaga sozinha a loja que o dono encerrou, três dias antes do prazo."
-              : "Desligada: nada sai sozinho. A rotina da manhã só avisa."}
+              : "Desligada: nenhuma loja sai sozinha. A rotina da manhã só avisa."}
           </p>
           {chave.mudou && <p className="mt-1 text-xs text-aco/70">{chave.mudou}</p>}
         </div>
@@ -86,8 +86,8 @@ function Chave({ chave, avisar }: { chave: NonNullable<TelaDosEncerramentos["cha
       {confirmando && !chave.ligada && (
         <div className="mt-4 space-y-3 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-700">
           <p>
-            Toda manhã, a rotina vai apagar sozinha cada loja que o dono encerrou, três dias antes do prazo, e os registros de acesso
-            com mais de 6 meses. <strong>Não tem volta.</strong>
+            Toda manhã, a rotina vai apagar sozinha cada loja que o dono encerrou, três dias antes do prazo.{" "}
+            <strong>Não tem volta.</strong>
           </p>
           <p>Não entram: loja suspensa, loja com um plano valendo e loja sem dono. Essas continuam esperando por você.</p>
           <p>{chave.naManha}</p>
@@ -224,8 +224,8 @@ export function EncerramentosClient({ tela }: { tela: TelaDosEncerramentos }) {
         <section className={CARTAO}>
           <h2 className="font-display text-base font-bold">Registros de acesso com mais de 6 meses</h2>
           <p className="mb-3 mt-1 text-sm text-aco">
-            {tela.acessosVencidos === 1 ? "1 registro já pode sair" : `${tela.acessosVencidos} registros já podem sair`}. A lei manda guardar
-            por 6 meses, e a política promete não passar disso.
+            {tela.acessosVencidos === 1 ? "1 registro já devia ter saído" : `${tela.acessosVencidos} registros já deviam ter saído`}. A rotina da
+            manhã apaga sozinha o que passa dos 6 meses que a lei manda guardar, e desta vez não conseguiu.
           </p>
           <Agir rotulo="Apagar os registros vencidos" fazer={() => pedir("acessos")} avisar={avisar} />
         </section>

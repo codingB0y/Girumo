@@ -18,6 +18,7 @@ import { getTenantContext } from "@/lib/supabase/tenant-context";
  */
 
 const USUARIO = "6f0c7c2e-1d4b-4a8e-9b2f-3c5d7e9a1b20";
+const SESSAO = { authUserId: USUARIO, impersonatedBy: null };
 let membership: { tenant_id: string; role: string; modules: unknown } | null = null;
 const leituras: URL[] = [];
 
@@ -119,21 +120,21 @@ test("getTenantContext sem membership: o 403 de sempre, não o de módulo", asyn
 
 test("findMembershipTenantId devolve null para a vendedora fora do mapa", async () => {
   membership = { tenant_id: "loja-a", role: "seller", modules: [] };
-  assert.equal(await findMembershipTenantId(USUARIO, pedido("GET", "/api/subscription")), null);
+  assert.equal(await findMembershipTenantId(SESSAO, pedido("GET", "/api/subscription")), null);
   assert.equal(leituras[0]?.searchParams.get("select"), "tenant_id,role,modules");
 });
 
 test("findMembershipTenantId: upload de mídia pelo cookie só com postar liberado", async () => {
   membership = { tenant_id: "loja-a", role: "seller", modules: ["postar"] };
-  assert.equal(await findMembershipTenantId(USUARIO, pedido("POST", "/api/media/prepare")), "loja-a");
+  assert.equal(await findMembershipTenantId(SESSAO, pedido("POST", "/api/media/prepare")), "loja-a");
   membership = { tenant_id: "loja-a", role: "seller", modules: [] };
-  assert.equal(await findMembershipTenantId(USUARIO, pedido("POST", "/api/media/prepare")), null);
+  assert.equal(await findMembershipTenantId(SESSAO, pedido("POST", "/api/media/prepare")), null);
 });
 
 test("findMembershipTenantId continua honrando x-tenant-id; dono passa", async () => {
   membership = { tenant_id: "loja-b", role: "owner", modules: [] };
   const tenantId = await findMembershipTenantId(
-    USUARIO,
+    SESSAO,
     pedido("GET", "/api/subscription", { "x-tenant-id": "loja-b" }),
   );
   assert.equal(tenantId, "loja-b");

@@ -215,9 +215,16 @@ test("DELETE de quem é dono de duas lojas: a outra também para de cobrar e enc
   assert.deepEqual([outros.getAll("user_id"), outros.get("accepted_at"), outros.get("tenant_id")], [["not.is.null", `neq.${DONO}`], "not.is.null", `in.(${LOJA},${OUTRA_LOJA})`]);
 });
 
-test("DELETE por um admin da Girumo no lugar da pessoa: o IP dele não vira acesso dela", async () => {
-  assert.equal((await rota.DELETE(apagar("outro=1; dz_impersonate=assinado"))).status, 200);
-  assert.equal(JSON.parse(pedidos.find((p) => p.caminho === GUARDA_ACESSOS)!.corpo).p_ip, null);
+test("DELETE por um admin da Girumo no lugar da pessoa: o IP dele não vira acesso dela; a marca forjada pela pessoa não esconde o dela", async () => {
+  const { SESSION_COOKIE, signSession } = await import("@/lib/auth");
+  const sessao = async (impersonatedBy: string | null) => `${SESSION_COOKIE}=${await signSession(DONO, { impersonatedBy })}`;
+  for (const [cookie, ip] of [[await sessao("o-admin"), null], [`${await sessao(null)}; dz_impersonate=forjado`, "203.0.113.7"]] as const) {
+    pedidos.length = 0;
+    const pedido = apagar(cookie);
+    pedido.headers.delete("authorization");
+    assert.equal((await rota.DELETE(pedido)).status, 200);
+    assert.equal(JSON.parse(pedidos.find((p) => p.caminho === GUARDA_ACESSOS)!.corpo).p_ip, ip);
+  }
 });
 
 test("DELETE do dono: o login não saiu, ou a loja não gravou o fim: a loja fica ativa, e a exclusão não volta atrás", async (t) => {

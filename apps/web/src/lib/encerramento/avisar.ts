@@ -99,9 +99,9 @@ export async function avisarPrazos(agora: Date = new Date(), deps: typeof DEPS =
 export const DAS_PENDENCIAS = { paradas: exclusoesParadas, acessosVencidos: contarAcessosVencidos, gravar: gravarAvisosAoAdmin };
 
 /**
- * O que ainda espera alguém: um aviso por semana para cada exclusão por terminar, e um para os registros de acesso vencidos. Vem
- * depois da rotina e não pergunta se a chave está ligada: com ela, o que sobrou aqui é o que a rotina não conseguiu, e ninguém
- * estaria olhando.
+ * O que ainda espera alguém: um aviso por semana para cada exclusão por terminar, e um para os registros de acesso que a rotina
+ * não conseguiu apagar. Vem depois dela e não pergunta se a chave está ligada: com ela, o que sobrou aqui é o que a rotina não
+ * conseguiu, e ninguém estaria olhando.
  */
 export async function avisarPendencias(agora: Date = new Date(), deps: typeof DAS_PENDENCIAS = DAS_PENDENCIAS): Promise<{ paradas: number; acessosVencidos: number }> {
   const semana = numeroDaSemana(agora);
@@ -112,7 +112,7 @@ export async function avisarPendencias(agora: Date = new Date(), deps: typeof DA
   );
   if (acessosVencidos) {
     const passaram = acessosVencidos === 1 ? "1 registro passou" : `${acessosVencidos} registros passaram`;
-    avisos.push(avisoGeral(["acessos", semana], "Há registros de acesso com mais de 6 meses", `A política de privacidade promete guardar por 6 meses, e ${passaram} disso. Apague em Encerramentos, no menu.`));
+    avisos.push(avisoGeral(["acessos", semana], "Há registros de acesso com mais de 6 meses", `A política de privacidade promete guardar por 6 meses, e ${passaram} disso: a rotina da manhã não conseguiu apagar. Apague em Encerramentos, no menu.`));
   }
   await deps.gravar(avisos);
   return { paradas: paradas.length, acessosVencidos };

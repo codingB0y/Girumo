@@ -1,4 +1,4 @@
-import { getSessionAccountId } from "@/lib/session";
+import { getSessionClaims } from "@/lib/session";
 import { findMembershipTenantId } from "@/lib/session-tenant";
 import { generateCopy, isCopyRateLimited, type CopyInput } from "@/lib/agents/copy-agent";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
@@ -10,15 +10,15 @@ const VALID_TYPES = ["oferta", "novidade", "reativacao", "lancamento", "lembrete
 const VALID_TONES = ["direto", "divertido", "urgente", "premium"] as const;
 
 export async function POST(req: Request) {
-  const authUserId = await getSessionAccountId();
-  if (!authUserId) {
+  const sessao = await getSessionClaims();
+  if (!sessao) {
     return Response.json({ error: "Não autenticado." }, { status: 401 });
   }
 
   // Tenant pelo resolvedor guardado, ANTES de gerar: quem não tem esta rota
   // liberada (a vendedora) não chega ao agente. Antes a rota lia `memberships`
   // por conta própria, depois de gerar, sem `x-tenant-id` e sem o guard.
-  const tenantId = await findMembershipTenantId(authUserId, req);
+  const tenantId = await findMembershipTenantId(sessao, req);
   if (!tenantId) {
     return Response.json({ error: "Tenant não encontrado." }, { status: 403 });
   }

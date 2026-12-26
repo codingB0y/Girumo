@@ -1,12 +1,9 @@
 import "server-only";
 /**
  * O que a rotina diária apaga sozinha com a chave "apagar sem o toque" ligada: a loja que o dono encerrou, três dias antes do
- * prazo; o que restou de uma exclusão que parou depois de a loja sair; e o registro de acesso que passou dos 6 meses. Com a
- * chave desligada, nada.
+ * prazo, e o que restou de uma exclusão que parou depois de a loja sair. Com a chave desligada, nada.
  */
-import {
-  apagarAcessosVencidos, chaveLigada, exclusoesParadas, gravarAvisosAoAdmin, lojasEncerradasAte, type AvisoAoAdmin,
-} from "@/lib/stores/encerramentos";
+import { chaveLigada, exclusoesParadas, gravarAvisosAoAdmin, lojasEncerradasAte, type AvisoAoAdmin } from "@/lib/stores/encerramentos";
 
 import { apagarLoja, avisoDosQueFaltaram, type Exclusao } from "./apagar-loja";
 import { avisoGeral } from "./avisar";
@@ -17,7 +14,6 @@ const TEMPO_MS = 150_000;
 
 export const DEPS = {
   chaveLigada,
-  apagarAcessos: apagarAcessosVencidos,
   paradas: exclusoesParadas,
   encerradas: lojasEncerradasAte,
   apagar: (tenantId: string) => apagarLoja(tenantId, "rotina"),
@@ -26,7 +22,7 @@ export const DEPS = {
 };
 
 /** `ficaram`: as que deviam sair e não saíram, por falha ou por falta de tempo. O sino diz por quê. */
-export type ResumoDaRotina = { lojas: number; ficaram: number; acessos: number };
+export type ResumoDaRotina = { lojas: number; ficaram: number };
 
 /** No botão, quem apagou lê isto na tela. O parceiro que ficou ligado só dá para dizer agora: na próxima vez não há mais como saber. */
 function oQueAvisar(id: string, r: Exclusao, agora: Date): AvisoAoAdmin | null {
@@ -45,13 +41,6 @@ function oQueAvisar(id: string, r: Exclusao, agora: Date): AvisoAoAdmin | null {
 export async function apagarSemToque(agora: Date = new Date(), deps: typeof DEPS = DEPS): Promise<ResumoDaRotina | null> {
   if (!(await deps.chaveLigada())) return null;
   const fim = deps.relogio() + TEMPO_MS;
-  let acessos = 0;
-  try {
-    acessos = await deps.apagarAcessos(agora);
-  } catch (e) {
-    // Não segura as lojas. O que ficou, avisarPendencias conta logo depois.
-    console.error(`[encerramentos] os registros de acesso vencidos não saíram: ${e instanceof Error ? e.message : String(e)}`);
-  }
   const encerradas = await deps.encerradas(somarDias(agora, DIAS_DE_FOLGA - DIAS_PARA_APAGAR));
   const semLoja = (await deps.paradas()).filter((p) => p.nome === null).map((p) => p.loja);
   const naHora = encerradas.filter((l) => podeApagarSemToque(l, agora)).map((l) => l.id);
@@ -88,5 +77,5 @@ export async function apagarSemToque(agora: Date = new Date(), deps: typeof DEPS
     if (aviso) await tocar(aviso);
   }
   if (mudos) throw new Error(`o sino não guardou ${mudos} aviso(s) da rotina. O texto de cada um está no log.`);
-  return { lojas, ficaram, acessos };
+  return { lojas, ficaram };
 }

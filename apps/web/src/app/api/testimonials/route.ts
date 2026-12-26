@@ -1,4 +1,4 @@
-import { getSessionAccountId } from "@/lib/session";
+import { getSessionClaims } from "@/lib/session";
 import { findMembershipTenantId } from "@/lib/session-tenant";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -6,8 +6,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
-  const authUserId = await getSessionAccountId();
-  if (!authUserId) {
+  const sessao = await getSessionClaims();
+  if (!sessao) {
     return Response.json({ error: "Não autenticado." }, { status: 401 });
   }
 
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
 
   // Tenant pelo resolvedor guardado (`x-tenant-id` + guard de módulo). Antes a
   // rota lia `memberships` por conta própria e pegava sempre a mais antiga.
-  const tenantId = await findMembershipTenantId(authUserId, req);
+  const tenantId = await findMembershipTenantId(sessao, req);
   if (!tenantId) {
     return Response.json({ error: "Tenant não encontrado." }, { status: 403 });
   }
@@ -41,7 +41,7 @@ export async function POST(req: Request) {
     .from("users")
     .select("name")
     .eq("tenant_id", tenantId)
-    .eq("auth_user_id", authUserId)
+    .eq("auth_user_id", sessao.authUserId)
     .maybeSingle();
 
   const { data: org } = await supabase

@@ -1,5 +1,5 @@
 import { getSupabaseAdmin } from "@/lib/supabase/server";
-import { getSessionAccountId } from "@/lib/session";
+import { getSessionClaims } from "@/lib/session";
 import { getTenantContext } from "@/lib/supabase/tenant-context";
 import { findMembershipTenantId } from "@/lib/session-tenant";
 import { metadataBase } from "@/lib/billing/manual-grant";
@@ -19,9 +19,9 @@ export async function GET(req: Request) {
       throw error;
     }
   } else {
-    const authUserId = await getSessionAccountId();
-    if (!authUserId) return Response.json({ error: "Nao autenticado." }, { status: 401 });
-    tenantId = await findMembershipTenantId(authUserId, req);
+    const sessao = await getSessionClaims();
+    if (!sessao) return Response.json({ error: "Nao autenticado." }, { status: 401 });
+    tenantId = await findMembershipTenantId(sessao, req);
   }
 
   if (!tenantId) return Response.json({ error: "Tenant nao encontrado." }, { status: 403 });

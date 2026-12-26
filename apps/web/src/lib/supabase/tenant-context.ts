@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { getSupabaseAdmin, getSupabaseAnonForToken } from "@/lib/supabase/server";
 import { SESSION_COOKIE, parseSession } from "@/lib/auth";
 import { MENSAGEM_BLOQUEIO, parseModulos, podeAcessar, type ModuloOpcional } from "@/lib/auth/modulos";
+import { registrarUso } from "@/lib/auth/registro-de-acesso";
 import { isRevoked } from "@/lib/auth/session-revocation-store";
 import type { TenantRole } from "@/lib/permissions";
 
@@ -13,6 +14,8 @@ export type TenantContext = {
   role: TenantRole;
   /** Módulos opcionais liberados pelo dono. Só `seller` tem; os outros papéis vêm com []. */
   modules: ModuloOpcional[];
+  /** O admin da Girumo que usa no lugar da pessoa. */
+  impersonatedBy: string | null;
 };
 
 function getBearerToken(req: Request): string | null {
@@ -64,6 +67,9 @@ export async function getTenantContext(req: Request): Promise<TenantContext> {
   const supabase = getSupabaseAdmin();
   let authUserId: string | null = null;
   let email: string | null = null;
+  let impersonatedBy: string | null = null;
+  /** O cookie dura mais que a conta: depois de apagada, não há de quem registrar o acesso. */
+  let contaExiste = true;
 
   if (accessToken) {
     const authClient = getSupabaseAnonForToken(accessToken);
@@ -86,9 +92,11 @@ export async function getTenantContext(req: Request): Promise<TenantContext> {
     }
 
     authUserId = claims.authUserId;
+    impersonatedBy = claims.impersonatedBy;
 
     const { data: userData } = await supabase.auth.admin.getUserById(authUserId);
     email = userData.user?.email ?? null;
+    contaExiste = userData.user !== null;
   }
 
   const requestedTenantId = req.headers.get("x-tenant-id");
@@ -107,6 +115,12 @@ export async function getTenantContext(req: Request): Promise<TenantContext> {
   const membership = memberships?.[0] as
     | { tenant_id: string; role: TenantRole; modules: unknown }
     | undefined;
+
+  // Antes das recusas: quem não tem loja, ou não pode abrir esta tela, também acessou. Sem saber a loja, porque a consulta falhou
+  // ou porque a pedida não é dela, fica para a próxima chamada: gravado com a errada, o registro do dia não teria conserto.
+  if (!error && contaExiste && (membership || !requestedTenantId)) {
+    registrarUso({ authUserId: impersonatedBy ?? authUserId, tenantId: membership?.tenant_id ?? null, headers: req.headers });
+  }
 
   if (error || !membership) {
     throw new Response("Tenant nao encontrado ou sem permissao.", { status: 403 });
@@ -128,6 +142,7 @@ export async function getTenantContext(req: Request): Promise<TenantContext> {
     tenantId: membership.tenant_id,
     role: membership.role,
     modules,
+    impersonatedBy,
   };
 }
 
