@@ -75,11 +75,6 @@ export type NavItem = {
   modulo?: Modulo;
   /** Permissão que o papel precisa ter para ver o item (ex.: `settings:connection`); sem acesso conhecido, nunca aparece. */
   permissao?: Action;
-  /**
-   * Add-on com oferta: dono, admin e operador veem o item no Mais mesmo desligado, e ele abre a
-   * oferta; a vendedora só com o add-on ligado. Diferente de `requer`, que esconde de todos.
-   */
-  comOferta?: Liberacao;
 };
 
 export type NavGroup = {
@@ -98,7 +93,7 @@ const ENTREGAS: NavItem = { href: "/painel/vendas/entregas", label: "Entregas", 
 const DISPAROS: NavItem = { href: "/painel/disparos", label: "Disparos", icon: Send, grupo: "vender", modulo: "postar" };
 const BIBLIOTECA: NavItem = { href: "/painel/biblioteca", label: "Biblioteca", icon: BookOpen, grupo: "vender" };
 const FUNIS: NavItem = { href: "/painel/funis", label: "Funis", icon: Zap, grupo: "vender" };
-const RECUPERAR: NavItem = { href: "/painel/recuperar", label: "Recuperar", icon: ShoppingCart, grupo: "vender", modulo: "recuperar", comOferta: "recuperar" };
+const RECUPERAR: NavItem = { href: "/painel/recuperar", label: "Recuperar", icon: ShoppingCart, grupo: "vender", requer: "recuperar", modulo: "recuperar" };
 const COMUNIDADES: NavItem = { href: "/painel/comunidades", label: "Comunidades", icon: Boxes, grupo: "loja" };
 const GRUPOS: NavItem = { href: "/painel/grupos", label: "Grupos", icon: Users, grupo: "loja" };
 const CONTATOS: NavItem = { href: "/painel/contatos", label: "Contatos", icon: UserPlus, grupo: "loja" };
@@ -169,8 +164,8 @@ export function liberado(item: NavItem, liberacoes: Liberacoes | null): boolean 
 
 /**
  * O item aparece no menu deste acesso (spec 2026-10-07 §1, "Página")?
- * - vendedora: só item com `modulo` liberado para ela (`vendas` sempre; `postar` se o dono marcou), e item
- *   `comOferta` só com o add-on ligado (sem ele ela não tem o que fazer na oferta);
+ * - vendedora: só item com `modulo` liberado para ela (`vendas` sempre; `postar` se o dono marcou), e com
+ *   a liberação da loja quando o item pede uma;
  * - owner/admin/operator (`PAPEIS_LIVRES`): a regra de antes (`liberado`), e Vendas fica fora — o dono não usa a tela na v1;
  * - papel desconhecido: nada (fechado por padrão, como `paginaLiberada`);
  * - `null` depois de carregado = o `/api/auth/me` falhou: não dá pra distinguir o dono da vendedora,
@@ -180,12 +175,7 @@ export function liberado(item: NavItem, liberacoes: Liberacoes | null): boolean 
 export function visivelNoMenu(item: NavItem, acesso: Acesso | null, liberacoes: Liberacoes | null): boolean {
   if (acesso === null) return item.modulo === undefined && item.permissao === undefined && liberado(item, liberacoes);
   if (acesso.role === "seller") {
-    return (
-      item.modulo !== undefined &&
-      modulosDoAcesso(acesso).includes(item.modulo) &&
-      liberado(item, liberacoes) &&
-      (!item.comOferta || liberacoes?.[item.comOferta] === true)
-    );
+    return item.modulo !== undefined && modulosDoAcesso(acesso).includes(item.modulo) && liberado(item, liberacoes);
   }
   if (!PAPEIS_LIVRES.includes(acesso.role)) return false;
   if (item.permissao && !hasPermission(acesso.role, item.permissao)) return false;
@@ -256,7 +246,7 @@ export function resumo(dados: ResumoDados): Record<string, string> {
 
 /**
  * A linha do Recuperar no Mais: quantas conversas esperam o lojista. Desligado (ou sem leitura) não diz
- * nada, e o item cai no rótulo "Recuperar", que abre a oferta.
+ * nada (e o item nem aparece no menu).
  */
 export function linhaDoRecuperar(recuperar: RecuperarNaCasca | null): Record<string, string> {
   if (!recuperar?.enabled) return {};
