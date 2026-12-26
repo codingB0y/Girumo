@@ -20,7 +20,7 @@ assert.deepEqual([...FUNNEL_TEMPLATE_IDS], FUNNEL_TEMPLATES.map((t) => t.id));
 
 // Contagem de etapas por roteiro (spec 3.1 a 3.4).
 const contagem = Object.fromEntries(FUNNEL_TEMPLATES.map((t) => [t.id, t.steps.length]));
-assert.deepEqual(contagem, { "grade-do-dia": 3, "evento-2-dias": 7, live: 4, "black-friday-atacado": 7 });
+assert.deepEqual(contagem, { "grade-do-dia": 2, "evento-2-dias": 7, live: 4, "black-friday-atacado": 6 });
 
 // So a live precisa de hora na ancora.
 assert.deepEqual(
@@ -54,9 +54,10 @@ for (const t of FUNNEL_TEMPLATES) {
     assert.ok((s.at.time === undefined) !== (s.at.minutes === undefined), `${t.id}/${s.id}: at invalido`);
     // Etapa com minutos relativos so existe em roteiro com hora na ancora.
     if (s.at.minutes !== undefined) assert.ok(t.anchorNeedsTime, `${t.id}/${s.id}: minutos sem hora na ancora`);
-    // Etapa link carrega {link} ou {link da live}; nenhuma outra carrega.
+    // Etapa link carrega {link} ou {link da live}; fora dela, só a grade do dia,
+    // que leva o link de pedido no primeiro post.
     const temLink = s.copy.includes("{link}") || s.copy.includes("{link da live}");
-    assert.equal(temLink, s.kind === "link", `${t.id}/${s.id}: link fora de etapa link`);
+    assert.equal(temLink, s.kind === "link" || s.id === "grade-de-hoje", `${t.id}/${s.id}: link fora de etapa link`);
     // Toda chave da copy e campo da etapa, da loja, da ancora ou da campanha.
     const permitidas = new Set<string>([...s.fields, ...STORE_KEYS, ...ANCHOR_KEYS, ...OPENING_KEYS, ...CAMPAIGN_KEYS]);
     for (const [, chave] of s.copy.matchAll(/\{([^}]+)\}/g)) {
@@ -68,7 +69,7 @@ for (const t of FUNNEL_TEMPLATES) {
 }
 
 // Fingerprint por roteiro, transcrito do spec (docs/superpowers/specs/2026-09-19-funil-de-disparos-design.md,
-// seção 3) — NÃO gerado a partir do módulo. Cobre label, dia/hora, tipo, mentionAll, wantsMedia e a copy
+// seção 3), mais o ajuste ao limite de posts por grupo — NÃO gerado a partir do módulo. Cobre label, dia/hora, tipo, mentionAll, wantsMedia e a copy
 // caractere a caractere; as asserções estruturais acima não veem esses campos.
 type Fingerprint = [
   label: string,
@@ -98,9 +99,7 @@ const fingerprints = (id: string): Fingerprint[] =>
 // 3.1 Grade do dia
 assert.deepEqual(fingerprints("grade-do-dia"), [
   ["Grade de hoje", 0, "06:00", undefined, "midia", true, true,
-    "Bom dia! Grade de hoje da {loja}: {peça} por {preço} no atacado, grade {grade}. Só {quantidade} peças, corre que acaba rápido."],
-  ["Vagas de hoje", 0, "06:12", undefined, "link", false, false,
-    "Pra quem ainda não entrou: o link de pedido da {loja} é este, com as vagas de hoje: {link}"],
+    "Bom dia! Grade de hoje da {loja}: {peça} por {preço} no atacado, grade {grade}. Só {quantidade} peças, corre que acaba rápido. Pedido pelo link: {link}"],
   ["Últimas da grade", 0, "12:00", undefined, "texto", false, false,
     "Sobrou pouca coisa da grade de hoje. Quem ficou de fora ainda pega o que restou por aqui."],
 ]);
@@ -114,7 +113,7 @@ assert.deepEqual(fingerprints("evento-2-dias"), [
   ["Abriu · dia 1", 0, "06:00", undefined, "midia", true, true,
     "Abriu! Dia 1 do evento da {loja}: {peça} por {preço}, grade {grade}, {quantidade} peças. Corre que acaba."],
   ["Ainda dá tempo", 0, "12:00", undefined, "texto", false, false,
-    "Meio-dia e o evento segue. O que saiu de manhã não volta; o que sobrou está por aqui."],
+    "O evento segue. O que saiu de manhã não volta; o que sobrou está por aqui."],
   ["Abriu · dia 2", 1, "06:00", undefined, "midia", true, true,
     "Dia 2! Nova grade da {loja}: {peça} por {preço}, grade {grade}, {quantidade} peças."],
   ["Última chamada", 1, "18:00", undefined, "link", true, false,
@@ -129,7 +128,7 @@ assert.deepEqual(fingerprints("live"), [
     "Amanhã {hora} tem live da {loja}! Prévia da grade de {nicho}: {peça} a partir de {preço} no atacado, grade {grade}, {quantidade} peças. Quem estiver ao vivo leva condição exclusiva."],
   ["Entra agora", 0, undefined, -15, "link", true, false,
     "Tô entrando ao vivo em 15 min! Entra aqui: {link da live}. Pedido é pelo grupo, na condição da live."],
-  ["Grade da live", 0, undefined, 90, "midia", false, true,
+  ["Grade da live", 0, undefined, 120, "midia", false, true,
     "Grade da live liberada: {peça} {preço}, {grade}. Só {quantidade} peças, corre que acaba."],
   ["Sobras da live", 1, "10:00", undefined, "link", false, false,
     "Sobrou da live e ainda está na condição de ontem. Pedido por aqui: {link}"],
@@ -145,8 +144,6 @@ assert.deepEqual(fingerprints("black-friday-atacado"), [
     "Amanhã {abertura}. A grade sai aqui no grupo primeiro; quem chegar cedo pega."],
   ["Abriu", 0, "06:00", undefined, "midia", true, true,
     "Abriu a Black do atacado da {loja}! {peça} por {preço}, grade {grade}, {quantidade} peças. Corre que acaba."],
-  ["Reforço", 0, "12:00", undefined, "texto", false, false,
-    "Metade do dia e metade da grade já foi. O que sobrou continua no mesmo preço até hoje à noite."],
   ["Última chamada", 0, "18:00", undefined, "link", true, false,
     "Última chamada da Black do atacado. Pedido pelo link até meia-noite: {link}"],
   ["Sobras", 1, "10:00", undefined, "link", false, false,

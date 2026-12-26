@@ -72,13 +72,22 @@ export function blackFridayAtacado(today: Date): Date {
   return esteAno >= today ? esteAno : paraAno(today.getFullYear() + 1);
 }
 
+/**
+ * O que o banco deixa sair num grupo (`app.posts_por_grupo_dia` e
+ * `app.espacamento_entre_posts`): acima do teto o post não sai, e antes do
+ * espaço ele espera. Os roteiros têm que caber aqui; funnel-limites.test.ts
+ * compara com a migração.
+ */
+export const POSTS_POR_GRUPO_DIA = 2;
+export const ESPACO_ENTRE_POSTS_MIN = 120;
+
 const CAMPOS_GRADE: readonly FunnelField[] = ["peça", "preço", "grade", "quantidade"];
 
 export const FUNNEL_TEMPLATES: readonly FunnelTemplate[] = [
   {
     id: "grade-do-dia",
     label: "Grade do dia",
-    description: "A grade na abertura da sua praça, o link com vagas 12 minutos depois e o reforço do meio-dia.",
+    description: "A grade com o link de pedido na abertura da sua praça e o reforço do meio-dia.",
     anchorLabel: "Dia da grade",
     anchorNeedsTime: false,
     repeatable: true,
@@ -86,12 +95,7 @@ export const FUNNEL_TEMPLATES: readonly FunnelTemplate[] = [
       {
         id: "grade-de-hoje", label: "Grade de hoje", at: { days: 0, time: "06:00" }, followsOpening: true,
         kind: "midia", fields: CAMPOS_GRADE, mentionAll: true, wantsMedia: true,
-        copy: "Bom dia! Grade de hoje da {loja}: {peça} por {preço} no atacado, grade {grade}. Só {quantidade} peças, corre que acaba rápido.",
-      },
-      {
-        id: "vagas-de-hoje", label: "Vagas de hoje", at: { days: 0, time: "06:12" }, followsOpening: true,
-        kind: "link", fields: [], mentionAll: false, wantsMedia: false,
-        copy: "Pra quem ainda não entrou: o link de pedido da {loja} é este, com as vagas de hoje: {link}",
+        copy: "Bom dia! Grade de hoje da {loja}: {peça} por {preço} no atacado, grade {grade}. Só {quantidade} peças, corre que acaba rápido. Pedido pelo link: {link}",
       },
       {
         id: "ultimas-da-grade", label: "Últimas da grade", at: { days: 0, time: "12:00" },
@@ -125,7 +129,7 @@ export const FUNNEL_TEMPLATES: readonly FunnelTemplate[] = [
       {
         id: "ainda-da-tempo", label: "Ainda dá tempo", at: { days: 0, time: "12:00" },
         kind: "texto", fields: [], mentionAll: false, wantsMedia: false,
-        copy: "Meio-dia e o evento segue. O que saiu de manhã não volta; o que sobrou está por aqui.",
+        copy: "O evento segue. O que saiu de manhã não volta; o que sobrou está por aqui.",
       },
       {
         id: "abriu-dia-2", label: "Abriu · dia 2", at: { days: 1, time: "06:00" }, followsOpening: true,
@@ -162,7 +166,7 @@ export const FUNNEL_TEMPLATES: readonly FunnelTemplate[] = [
         copy: "Tô entrando ao vivo em 15 min! Entra aqui: {link da live}. Pedido é pelo grupo, na condição da live.",
       },
       {
-        id: "grade-da-live", label: "Grade da live", at: { days: 0, minutes: 90 },
+        id: "grade-da-live", label: "Grade da live", at: { days: 0, minutes: 120 },
         kind: "midia", fields: CAMPOS_GRADE, mentionAll: false, wantsMedia: true,
         copy: "Grade da live liberada: {peça} {preço}, {grade}. Só {quantidade} peças, corre que acaba.",
       },
@@ -200,11 +204,6 @@ export const FUNNEL_TEMPLATES: readonly FunnelTemplate[] = [
         id: "abriu", label: "Abriu", at: { days: 0, time: "06:00" }, followsOpening: true,
         kind: "midia", fields: CAMPOS_GRADE, mentionAll: true, wantsMedia: true,
         copy: "Abriu a Black do atacado da {loja}! {peça} por {preço}, grade {grade}, {quantidade} peças. Corre que acaba.",
-      },
-      {
-        id: "reforco", label: "Reforço", at: { days: 0, time: "12:00" },
-        kind: "texto", fields: [], mentionAll: false, wantsMedia: false,
-        copy: "Metade do dia e metade da grade já foi. O que sobrou continua no mesmo preço até hoje à noite.",
       },
       {
         id: "ultima-chamada", label: "Última chamada", at: { days: 0, time: "18:00" },
