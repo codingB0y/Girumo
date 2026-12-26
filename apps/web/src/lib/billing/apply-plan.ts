@@ -119,7 +119,9 @@ export async function applyPlan(
   });
   // Loja de antes: o que está ligado conta como "à mão" e não desliga. Quem chamou avisa o que ficou no ar sem ninguém pagar.
   if (change.features === null) return { ...change, leftOn: SWITCHES.filter((s) => switches[s]) };
-  const keepsInstagram = current === null && switches.instagram && !plan?.features.includes("instagram") && !(await deps.instagramAddonLive(tenantId));
+  // Só para o aviso: o Stripe fora do ar não segura a compra, e na dúvida avisa.
+  const keepsInstagram =
+    current === null && switches.instagram && !plan?.features.includes("instagram") && !(await deps.instagramAddonLive(tenantId).catch(() => false));
   if (onlyIfChanged && !change.turnOn.length && !change.turnOff.length && String(change.features) === String(current)) return change;
 
   // Um upsert só: a chave ligada sem o nome na lista viraria "à mão" para sempre. E só as chaves que mudam, para não desfazer
