@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 
+import { TEXTO_PADRAO } from "@/lib/jornada/aviso";
 import type * as Store from "./jornada-sites";
 
 /**
@@ -17,6 +18,7 @@ let sites: Linha[] = [];
 let ligadas = new Set<string>();
 let chats: Linha[] = [];
 let dominios: Linha[] = [];
+let marcas: Linha[] = [];
 let fora = false;
 /** Quantos inserts seguintes batem no unique de `site_key`. */
 let colisoes = 0;
@@ -30,6 +32,7 @@ function responder(p: Pedido): { status: number; corpo?: unknown } {
     return { status: 200, corpo: ligadas.has(igual(p.url, "tenant_id") ?? "") ? [{ journey_enabled: true }] : [] };
   }
   if (p.tabela === "chat_flows") return { status: 200, corpo: chats.filter((l) => casa(l, p.url, ["tenant_id", "public_id"])) };
+  if (p.tabela === "site_settings") return { status: 200, corpo: marcas.filter((l) => casa(l, p.url, ["tenant_id"])) };
   if (p.tabela === "custom_domains") return { status: 200, corpo: dominios.filter((l) => casa(l, p.url, ["tenant_id", "status"])) };
   if (p.metodo === "GET") return { status: 200, corpo: sites.filter((l) => casa(l, p.url, ["tenant_id", "site_key"])) };
   const corpo = p.corpo ?? {};
@@ -43,7 +46,7 @@ function responder(p: Pedido): { status: number; corpo?: unknown } {
     colisoes--;
     return { status: 409, corpo: { code: "23505", message: "duplicate key" } };
   }
-  sites.push(linha(String(corpo.tenant_id), String(corpo.site_key)));
+  sites.push(linha(String(corpo.tenant_id), String(corpo.site_key), corpo.consent ? { consent: corpo.consent } : {}));
   return { status: 201 };
 }
 
@@ -111,6 +114,7 @@ beforeEach(() => {
   ligadas = new Set();
   chats = [];
   dominios = [];
+  marcas = [];
   fora = false;
   colisoes = 0;
 });
@@ -303,4 +307,24 @@ test("lojaPelaChave: fora do cache pergunta se pode buscar; o não não vai ao b
   assert.equal((await store.lojaPelaChave(chave, async () => true))?.tenantId, loja);
   // No cache, nem pergunta.
   assert.equal((await store.lojaPelaChave(chave, async () => false))?.tenantId, loja);
+});
+
+test("a linha que nasce já vem com o aviso ligado e sem link quando a loja não tem política", async () => {
+  const { aviso } = await store.lerSite("loja-recem-chegada");
+  assert.equal(aviso.modo, "aviso");
+  assert.equal(aviso.versao, 1);
+  assert.equal(aviso.texto, TEXTO_PADRAO);
+  assert.equal(aviso.link, null);
+});
+
+test("a linha nasce com o link da política de privacidade da marca", async () => {
+  marcas = [{ tenant_id: "loja-com-politica", slug: "loja-exemplo", brand: { politicas: [{ nome: "Privacidade", url: "/privacidade" }] }, menu: [], tracking: {} }];
+  assert.equal((await store.lerSite("loja-com-politica")).aviso.link, "https://www.girumo.com.br/s/loja-exemplo/privacidade");
+});
+
+test("loja que já tem linha não muda: nem ao ler nem ao salvar outra coisa", async () => {
+  const { loja } = nova();
+  assert.deepEqual((await store.lerSite(loja)).aviso, CONSENT);
+  assert.deepEqual((await store.salvarSite(loja, { janelaDias: 30 })).aviso, CONSENT);
+  assert.equal(pedidos.filter((p) => p.metodo === "POST" || p.tabela === "site_settings").length, 0);
 });

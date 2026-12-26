@@ -126,3 +126,15 @@ test("termos do Google: quem e quando, uma vez; mudar o resto do aviso não os p
   assert.deepEqual(mudado(daMeta, { termosDoGoogle: false }), daMeta);
   assert.deepEqual(mudado(daMeta, { termosDaMeta: false }), DESLIGADO);
 });
+
+test("aviso que nasceu ligado sem link: o resto muda; só ligar ou apagar o link é recusado", () => {
+  const nascido = { ...DESLIGADO, modo: "aviso" as const, texto: TEXTO_PADRAO };
+  assert.equal(mudado(nascido, { termosDoGoogle: true }).termos_google_em, QUEM.agora);
+  assert.equal(mudado(nascido, { vendaSemVisita: false }).sem_visita, false);
+  // A tela manda o campo do link vazio junto do texto: não há o que apagar.
+  assert.equal(mudado(nascido, { texto: "Podemos anotar?", link: "" }).versao, 2);
+  assert.equal(mudado(nascido, { ligado: false }).modo, "sem_aviso");
+  assert.equal(mudado(nascido, { link: LINK }).link, LINK);
+  const comLink = { ...nascido, link: LINK };
+  assert.equal(mudarAviso(comLink, { link: "" }, QUEM).ok, false);
+});

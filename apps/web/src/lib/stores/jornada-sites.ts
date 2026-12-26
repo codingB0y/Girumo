@@ -5,8 +5,11 @@ import { randomBytes } from "node:crypto";
 import { ancestraisDoChat, normalizarDominio } from "@/lib/chat/dominios";
 import { ID_PUBLICO_RE } from "@/lib/chat/schema";
 import { getPublicSiteUrl } from "@/lib/brand";
+import { avisoDeLojaNova, politicaDaMarca } from "@/lib/jornada/aviso-inicial";
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
+import { enderecoPublico } from "@/lib/modelos/publicar";
 import { getCustomDomain } from "@/lib/stores/custom-domains";
+import { ajustesDoSite } from "@/lib/stores/site-ajustes";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /**
@@ -141,14 +144,30 @@ async function lerLinha(coluna: "tenant_id" | "site_key", valor: string): Promis
   return data ? paraSite(data as unknown as Linha) : null;
 }
 
+/** O endereço da política nos Dados da loja. Falha de leitura não impede a linha de nascer: nasce sem link. */
+async function linkDaPoliticaDaLoja(tenantId: string): Promise<string | null> {
+  try {
+    const ajustes = await ajustesDoSite(tenantId);
+    if (!ajustes) return null;
+    const [links, site] = await Promise.all([getCustomDomain(tenantId, "links"), getCustomDomain(tenantId, "site")]);
+    const ativo = (d: typeof links) => (d?.status === "active" ? d.hostname : null);
+    const dominios = { links: ativo(links), site: ativo(site) };
+    return politicaDaMarca(ajustes.marca, (caminho) => enderecoPublico({ site: getPublicSiteUrl(), loja: ajustes.endereco, dominios, caminho }));
+  } catch {
+    return null;
+  }
+}
+
 /** Cria na primeira vez. Duas chamadas juntas: a segunda não insere (`tenant_id` é a pk) e lê a linha da primeira. */
 export async function lerSite(tenantId: string): Promise<SiteDaJornada> {
+  let consent: AvisoDaLoja | null = null;
   for (let i = 0; i < TENTATIVAS_DE_CHAVE; i++) {
     const site = await lerLinha("tenant_id", tenantId);
     if (site) return site;
+    consent ??= avisoDeLojaNova(await linkDaPoliticaDaLoja(tenantId));
     const { error } = await getSupabaseAdmin()
       .from(TABELA)
-      .upsert({ tenant_id: tenantId, site_key: novaChaveDoSite() }, { onConflict: "tenant_id", ignoreDuplicates: true });
+      .upsert({ tenant_id: tenantId, site_key: novaChaveDoSite(), consent }, { onConflict: "tenant_id", ignoreDuplicates: true });
     // `site_key` repetida: sorteia outra.
     if (error && error.code !== UNIQUE_VIOLATION) throw falha(TABELA, error);
   }
