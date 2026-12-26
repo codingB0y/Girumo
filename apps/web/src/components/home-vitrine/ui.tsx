@@ -24,7 +24,7 @@ export const APOIO = "mb-3.5 max-w-[34em] text-[16.5px] leading-relaxed text-[#3
 /** Faixa clara das seções alternadas. */
 export const TINTA = "bg-[#F4FAEA]";
 
-/** Trilho do seletor Mensal/Anual (`.k4-tog`): branco com borda, à direita no desktop. */
+/** Trilho do seletor (`.k4-tog`): branco com borda, à direita no desktop. */
 export const TRILHO = "justify-self-start border border-[#E3EADF] bg-white lg:justify-self-end";
 
 /** Pílula acid (`.k4-btn`). Largura total no celular. */

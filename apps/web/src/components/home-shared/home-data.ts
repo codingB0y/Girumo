@@ -1,5 +1,4 @@
 import { PLANS, type Plan } from "@/components/lp3/landing-data";
-import { MAX_OFF } from "@/components/lp-shared/lp-data";
 
 /**
  * Dados das duas homes de 15/10/2026: a Vitrine (V4) em "/" e a Produto (V3) em
@@ -14,11 +13,6 @@ export function plano(nome: NomePlano): Plan {
   const encontrado = PLANS.find((p) => p.name === nome);
   if (!encontrado) throw new Error(`Plano ${nome} não está em PLANS`);
   return encontrado;
-}
-
-/** Quanto o anual economiza num ano, em reais: (mensal − anual por mês) × 12. */
-export function economiaAnual(p: Pick<Plan, "price" | "annualPrice">): number {
-  return (p.price - p.annualPrice) * 12;
 }
 
 /**
@@ -66,7 +60,7 @@ export const HOME_FAQ: readonly Pergunta[] = [
   ],
   [
     "Posso pagar no Pix?",
-    `Por enquanto, não. A assinatura é no cartão, mensal ou anual. No anual o mês sai até ${MAX_OFF}% mais barato.`,
+    "Por enquanto, não. A assinatura é mensal, no cartão.",
   ],
 ];
 

@@ -42,16 +42,6 @@ const EM_TODOS: readonly Linha[] = [
   "Teste grátis de 7 dias",
 ].map((recurso) => ({ recurso, valores: [true, true, true] as const }));
 
-function porPlano(valor: (nome: NomePlano) => string): Linha["valores"] {
-  return [valor("Essencial"), valor("Growth"), valor("Operação")];
-}
-
-/* Os preços fecham a tabela: o cabeçalho mostra o mês no anual; aqui, o mensal e o que o anual cobra de uma vez. */
-const PRECOS: readonly Linha[] = [
-  { recurso: "No mensal", valores: porPlano((nome) => reais(plano(nome).price)) },
-  { recurso: "Cobrança anual", valores: porPlano((nome) => reais(plano(nome).annualPrice * 12)) },
-];
-
 const MODOS = [
   { valor: "diferencas", texto: "Só as diferenças" },
   { valor: "tudo", texto: "Todos os detalhes" },
@@ -92,7 +82,7 @@ function CabecalhoTabela() {
           >
             {nome}
             <small className="mt-0.5 block font-body text-[11px] font-medium text-slate-600 lg:text-[13px]">
-              {reais(plano(nome).annualPrice)}/mês no anual
+              {reais(plano(nome).price)}/mês
             </small>
           </th>
         ))}
@@ -129,7 +119,7 @@ function CorpoTabela({ linhas }: { linhas: readonly Linha[] }) {
 /** Tabela dos três planos, com o seletor do mockup. Abre só nas diferenças. */
 export function VitrineComparacao() {
   const [modo, setModo] = useState<Modo>("diferencas");
-  const linhas = [...DIFERENCAS, ...(modo === "tudo" ? EM_TODOS : []), ...PRECOS];
+  const linhas = [...DIFERENCAS, ...(modo === "tudo" ? EM_TODOS : [])];
   return (
     <section aria-labelledby="comparacao-titulo" className={cn(TINTA, "py-[60px] lg:py-24")}>
       <div className={cn(MIOLO, TOPO_CENTRO)}>

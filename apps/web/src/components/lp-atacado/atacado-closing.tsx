@@ -42,17 +42,13 @@ export function Planos() {
       className={cn(LATERAIS, "border-t-2 border-volt-950 bg-canvas-100 py-10 lg:py-[88px]")}
     >
       <div className={cn(CONTEUDO, "flex flex-col gap-3.5 lg:gap-[30px]")}>
-        {/* relative + z-10: fica por cima da linha do seletor, que sobe até aqui (ver PlanCards). */}
-        <div className="lg:relative lg:z-10 lg:max-w-[60%]">
+        <div>
           <h2 id="planos-titulo" className={`${TITULO} text-[32px] lg:text-[52px]`}>
             Menos que uma peça por dia.
           </h2>
           <p className="mt-3 hidden text-lg font-medium lg:block">Pagamento no cartão. Troca de plano quando crescer.</p>
         </div>
-        {/* O seletor Mensal | Anual mora dentro do PlanCards, numa linha só dele. A margem
-            negativa (altura do seletor + o gap) sobe essa linha para a altura do título,
-            como no mockup: título à esquerda, seletor à direita. */}
-        <PlanCards variant="atacado" className="lg:-mt-[86px]" />
+        <PlanCards variant="atacado" />
         <Garantia />
       </div>
     </section>

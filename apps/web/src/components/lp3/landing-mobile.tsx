@@ -9,7 +9,7 @@ import { WHATSAPP_URL } from "@/components/lp3/landing-data";
 /* Experiência mobile (< md), referência v2a do handoff.
    A ordem é de conversão: promessa → demo → prova → um dia de venda → preço.
    O painel denso de 960px do desktop não cabe aqui — vira a demo interativa.
-   A seção de planos (com ciclo mensal/anual) vive em plans.tsx. */
+   A seção de planos vive em plans.tsx. */
 
 const PEDIDOS = [
   ["Marina S.", "R$ 186", "anúncio"],

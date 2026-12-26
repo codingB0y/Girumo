@@ -1,17 +1,11 @@
-"use client";
-
-import { useState, type ReactNode } from "react";
 import { Check, Smartphone, Users } from "lucide-react";
 import { SIGNUP_URL, type Plan } from "@/components/lp3/landing-data";
-import { MAX_OFF } from "@/components/lp-shared/lp-data";
-import { Alternador } from "@/components/home-shared/alternador";
 import { FOCO_ESCURO } from "@/components/home-shared/estilo";
-import { economiaAnual, plano, reais, type NomePlano } from "@/components/home-shared/home-data";
-import { BOTAO, FOCO, H2, MIOLO, TOPO_CENTRO, TRILHO } from "@/components/home-vitrine/ui";
+import { plano, reais, type NomePlano } from "@/components/home-shared/home-data";
+import { BOTAO, FOCO, H2, MIOLO } from "@/components/home-vitrine/ui";
 import { IMPLANTACAO_CENTS, MENSAL_CENTS } from "@/lib/billing/instagram-preco";
 import { cn } from "@/lib/utils";
 
-type Periodo = "mensal" | "anual";
 type Estilo = "claro" | "recomendado" | "escuro";
 
 interface Cartao {
@@ -59,38 +53,20 @@ const CARTOES: readonly Cartao[] = [
   },
 ];
 
-const PERIODOS = [
-  { valor: "mensal", texto: "Mensal" },
-  {
-    valor: "anual",
-    texto: (
-      <>
-        Anual
-        <span className="rounded-full bg-acid-500 px-2 py-[3px] text-[11.5px] font-bold text-volt-950">até {MAX_OFF}% off</span>
-      </>
-    ),
-  },
-] as const satisfies ReadonlyArray<{ valor: Periodo; texto: ReactNode }>;
-
-/** Linha de cima, preço do mês e, no anual, o total que o cartão paga de uma vez. */
-function PrecoDoPlano({ p, anual, escuro }: { p: Plan; anual: boolean; escuro: boolean }) {
-  const apoio = escuro ? "text-white/70" : "text-slate-600";
+function PrecoDoPlano({ p, escuro }: { p: Plan; escuro: boolean }) {
   return (
-    <>
-      <p className={cn("mt-4 text-[13.5px]", escuro ? "text-white/60" : "text-slate-600")}>
-        {anual ? <s>De {reais(p.price)} por</s> : <>No anual, {reais(p.annualPrice)} por mês</>}
-      </p>
-      <p
-        className={cn(
-          "font-brand text-[42px] font-extrabold leading-[1.05] tracking-[-.03em]",
-          escuro ? "text-acid-500" : "text-cobalt-500",
-        )}
-      >
-        {reais(anual ? p.annualPrice : p.price)}
-        <small className={cn("font-body text-[14.5px] font-semibold tracking-normal", apoio)}> por mês</small>
-      </p>
-      {anual && <p className={cn("mt-1 text-[13px]", apoio)}>Cobrança anual de {reais(p.annualPrice * 12)}</p>}
-    </>
+    <p
+      className={cn(
+        "mt-4 font-brand text-[42px] font-extrabold leading-[1.05] tracking-[-.03em]",
+        escuro ? "text-acid-500" : "text-cobalt-500",
+      )}
+    >
+      {reais(p.price)}
+      <small className={cn("font-body text-[14.5px] font-semibold tracking-normal", escuro ? "text-white/70" : "text-slate-600")}>
+        {" "}
+        por mês
+      </small>
+    </p>
   );
 }
 
@@ -127,9 +103,8 @@ function RecursosDoPlano({ cartao, escuro, recomendado }: { cartao: Cartao; escu
   );
 }
 
-function CartaoPlano({ cartao, periodo }: { cartao: Cartao; periodo: Periodo }) {
+function CartaoPlano({ cartao }: { cartao: Cartao }) {
   const p = plano(cartao.nome);
-  const anual = periodo === "anual";
   const escuro = cartao.estilo === "escuro";
   const recomendado = cartao.estilo === "recomendado";
   return (
@@ -146,20 +121,8 @@ function CartaoPlano({ cartao, periodo }: { cartao: Cartao; periodo: Periodo }) 
           O que a gente recomenda
         </p>
       )}
-      <header className="flex items-center justify-between gap-2.5">
-        <h3 className="font-brand text-[21px] font-bold">{cartao.nome}</h3>
-        {anual && (
-          <span
-            className={cn(
-              "whitespace-nowrap rounded-full px-[9px] py-1 text-[11.5px] font-bold",
-              escuro ? "bg-acid-500 text-volt-950" : "bg-volt-950 text-acid-500",
-            )}
-          >
-            economiza {reais(economiaAnual(p))} por ano
-          </span>
-        )}
-      </header>
-      <PrecoDoPlano p={p} anual={anual} escuro={escuro} />
+      <h3 className="font-brand text-[21px] font-bold">{cartao.nome}</h3>
+      <PrecoDoPlano p={p} escuro={escuro} />
       <p className={cn("mt-1.5 text-sm", escuro ? "text-white/70" : "text-slate-600")}>{cartao.publico}</p>
       <RecursosDoPlano cartao={cartao} escuro={escuro} recomendado={recomendado} />
       {/* No cartão escuro o anel de foco é acid: o volt sumiria no fundo. */}
@@ -173,25 +136,22 @@ function CartaoPlano({ cartao, periodo }: { cartao: Cartao; periodo: Periodo }) 
   );
 }
 
-/** Os três planos com o seletor Mensal/Anual. Abre no anual, como no mockup aprovado. */
+/** Os três planos, no preço mensal. */
 export function VitrinePlanos() {
-  const [periodo, setPeriodo] = useState<Periodo>("anual");
   return (
     <section id="planos" aria-labelledby="planos-titulo" className="scroll-mt-4 py-[60px] lg:py-24">
-      <div className={cn(MIOLO, TOPO_CENTRO)}>
-        <h2 id="planos-titulo" className={H2}>
+      <div className={MIOLO}>
+        <h2 id="planos-titulo" className={cn(H2, "text-center")}>
           Planos e preços pra sua loja
         </h2>
-        <Alternador rotulo="Período" opcoes={PERIODOS} valor={periodo} aoMudar={setPeriodo} className={TRILHO} />
       </div>
       <div className={cn(MIOLO, "mt-[26px] grid gap-[18px] lg:mt-10 lg:grid-cols-3 lg:gap-4")}>
         {CARTOES.map((cartao) => (
-          <CartaoPlano key={cartao.nome} cartao={cartao} periodo={periodo} />
+          <CartaoPlano key={cartao.nome} cartao={cartao} />
         ))}
       </div>
       <p className="mx-auto mt-[22px] max-w-[62em] px-[18px] text-center text-[13.5px] text-slate-600">
-        {periodo === "anual" ? "Preço do plano anual, por mês, cobrado de uma vez no ano." : "Preço do plano mensal."} Teste 7
-        dias grátis em qualquer plano. Instagram é complemento: {reais(MENSAL_CENTS / 100)} por mês, mais{" "}
+        Teste 7 dias grátis em qualquer plano. Instagram é complemento: {reais(MENSAL_CENTS / 100)} por mês, mais{" "}
         {reais(IMPLANTACAO_CENTS / 100)} de implantação. Pagamento no cartão; Pix ainda não.
       </p>
     </section>

@@ -165,7 +165,7 @@ export function ProdutoCalculadora() {
       icone: ChartColumn,
       titulo: `${custoPorDia(growth)} por dia`,
       // \u00a0: espaço inseparável, pro "R$" não ficar sozinho no fim da linha.
-      texto: `É quanto custa o Growth no mensal. Se a hora de quem posta vale mais de R$\u00a0${horaQueFechaConta(growth, minutosNaMao(EXEMPLO))}, a conta fecha.`,
+      texto: `É quanto custa o Growth. Se a hora de quem posta vale mais de R$\u00a0${horaQueFechaConta(growth, minutosNaMao(EXEMPLO))}, a conta fecha.`,
     },
   ];
   return (

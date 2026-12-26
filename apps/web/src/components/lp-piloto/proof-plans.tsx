@@ -55,7 +55,7 @@ export function PilotoProva() {
   );
 }
 
-/** Planos (seletor + cartões da base comum) e o selo dos 7 dias do CDC. */
+/** Planos (cartões da base comum) e o selo dos 7 dias do CDC. */
 export function PilotoPlanos() {
   return (
     <section aria-labelledby="piloto-planos" className={cn("py-10 lg:pb-[88px] lg:pt-24", FAIXA)}>

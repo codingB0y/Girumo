@@ -1,23 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { PLANS } from "@/components/lp3/landing-data";
-import { MAX_OFF } from "@/components/lp-shared/lp-data";
 import { IMPLANTACAO_CENTS, MENSAL_CENTS } from "@/lib/billing/instagram-preco";
 import { TRIAL_DAYS } from "@/lib/billing/trial";
-import { HOME_FAQ, IMG, economiaAnual, plano, reais } from "./home-data";
-
-test("a economia do anual sai de PLANS: (mensal - anual por mes) x 12", () => {
-  // Os valores que a página mostra ("economiza R$ 840 por ano"). Se PLANS mudar de
-  // preço, este teste quebra antes de o selo prometer uma economia que não existe.
-  assert.equal(economiaAnual(plano("Essencial")), 840);
-  assert.equal(economiaAnual(plano("Growth")), 1200);
-  assert.equal(economiaAnual(plano("Operação")), 2400);
-  for (const p of PLANS) assert.equal(economiaAnual(p), (p.price - p.annualPrice) * 12, p.name);
-});
+import { HOME_FAQ, IMG, plano, reais } from "./home-data";
 
 test("reais() escreve o milhar com ponto, sem centavos e sem deixar o R$ sozinho na linha", () => {
-  assert.equal(reais(127), "R$\u00a0127");
+  assert.equal(reais(197), "R$\u00a0197");
   assert.equal(reais(1200), "R$\u00a01.200");
   assert.equal(reais(2400), "R$\u00a02.400");
 });
@@ -50,10 +39,10 @@ test("as perguntas das homes sao unicas, completas e sem vocabulario proibido", 
   }
 });
 
-test("a resposta do Pix cita o desconto do anual que sai de PLANS", () => {
+test("a resposta do Pix diz que a assinatura e mensal, no cartao", () => {
   const pix = HOME_FAQ.find(([pergunta]) => pergunta === "Posso pagar no Pix?");
   assert.ok(pix, "pergunta do Pix sumiu");
-  assert.ok(pix[1].includes(`até ${MAX_OFF}% mais barato`), pix[1]);
+  assert.equal(pix[1], "Por enquanto, não. A assinatura é mensal, no cartão.");
 });
 
 test("toda imagem das homes aponta pra public/home e tem tamanho declarado", () => {

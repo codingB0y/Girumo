@@ -1,14 +1,10 @@
-"use client";
-
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { WhatsAppIcon } from "@/components/landing/icons";
 import { PLANS, WHATSAPP_URL, type Plan } from "@/components/lp3/landing-data";
 import { withWhatsAppText } from "@/components/lp-shared/lead-message";
-import { MAX_OFF, type LpVariant } from "@/components/lp-shared/lp-data";
+import type { LpVariant } from "@/components/lp-shared/lp-data";
 import { cn } from "@/lib/utils";
-
-type Ciclo = "mensal" | "anual";
 
 /**
  * No celular os cartões empilham com o recomendado primeiro; no desktop voltam
@@ -24,9 +20,6 @@ const ARTIGO: Record<string, "o" | "a"> = { Operação: "a" };
 const FOCO = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-volt-950";
 
 interface EstiloPlanos {
-  seletor: string;
-  opcao: string;
-  opcaoAtiva: string;
   grade: string;
   cartao: string;
   cartaoDestaque: string;
@@ -37,8 +30,6 @@ interface EstiloPlanos {
   /** `leading-*` DEPOIS do `text-[…]`: o tailwind-merge do `cn` descarta a entrelinha que vem antes do tamanho. */
   valor: string;
   porMes: string;
-  linha: string;
-  linhaDestaque: string;
   lista: string;
   listaDestaque: string;
   checkDestaque: string;
@@ -61,15 +52,9 @@ interface EstiloPlanos {
 const PILULA =
   "mt-auto inline-flex min-h-[58px] w-full items-center justify-center gap-2.5 rounded-full border-2 px-5 text-center text-lg font-extrabold transition-colors lg:px-4 lg:text-base xl:px-7 xl:text-lg";
 const PILULA_CLARA = "border-volt-950 bg-paper-0 text-volt-950 hover:bg-[#C4FF74]";
-const SELETOR_OPCAO = "min-h-11 rounded-full px-2.5 lg:px-[18px]";
 
 const ESTILO: Record<LpVariant, EstiloPlanos> = {
   cartaz: {
-    seletor:
-      "grid grid-cols-2 overflow-hidden rounded-[10px] border-[1.5px] border-volt-950 bg-paper-0 text-[15px] font-bold text-volt-950 lg:inline-flex lg:text-base",
-    // Anel por dentro do botão: o seletor tem overflow-hidden e cortaria o anel de fora.
-    opcao: "min-h-11 px-2 hover:bg-[#F2FFE0] focus-visible:outline-offset-[-4px] lg:px-5",
-    opcaoAtiva: "bg-volt-950 text-paper-0 hover:bg-volt-950 focus-visible:outline-paper-0",
     grade: "gap-3.5 lg:gap-5",
     cartao: "gap-3.5 rounded-[14px] border-[1.5px] border-volt-950 bg-white p-[22px] text-volt-950 lg:gap-4 lg:p-[30px]",
     cartaoDestaque: "bg-acid-500",
@@ -81,8 +66,6 @@ const ESTILO: Record<LpVariant, EstiloPlanos> = {
     quemDestaque: "font-semibold text-volt-950",
     valor: "",
     porMes: "",
-    linha: "text-[13px] text-slate-600 lg:text-sm",
-    linhaDestaque: "font-semibold text-volt-950",
     lista: "text-[15px] leading-[1.4] lg:text-base",
     listaDestaque: "font-semibold",
     checkDestaque: "",
@@ -98,9 +81,6 @@ const ESTILO: Record<LpVariant, EstiloPlanos> = {
     compactaMes: "text-sm font-extrabold [font-stretch:80%]",
   },
   piloto: {
-    seletor: "grid grid-cols-2 rounded-full bg-canvas-100 p-1 text-sm font-bold text-volt-950 lg:inline-flex lg:text-[15px]",
-    opcao: SELETOR_OPCAO,
-    opcaoAtiva: "bg-volt-950 text-paper-0",
     grade: "gap-3 lg:gap-5",
     cartao:
       "gap-3 rounded-[20px] border border-line-200 bg-white p-[22px] text-volt-950 shadow-[0_1px_2px_rgba(7,25,35,.06),0_12px_32px_rgba(7,25,35,.08)] lg:gap-4 lg:p-7",
@@ -112,8 +92,6 @@ const ESTILO: Record<LpVariant, EstiloPlanos> = {
     quemDestaque: "text-[#C5CFCD]",
     valor: "font-extrabold tracking-[-.03em] text-[46px] lg:text-[52px] leading-[1.04]",
     porMes: "text-base font-bold",
-    linha: "text-[13px] text-slate-600 lg:text-sm",
-    linhaDestaque: "text-[#C5CFCD]",
     lista: "text-[15px] leading-[1.4]",
     listaDestaque: "",
     checkDestaque: "text-acid-500",
@@ -131,10 +109,6 @@ const ESTILO: Record<LpVariant, EstiloPlanos> = {
     compactaMes: "text-[13px]",
   },
   atacado: {
-    seletor:
-      "grid grid-cols-2 rounded-full border-2 border-volt-950 bg-white p-1 text-sm font-extrabold text-volt-950 lg:inline-flex lg:text-[15px]",
-    opcao: SELETOR_OPCAO,
-    opcaoAtiva: "bg-volt-950 text-paper-0",
     grade: "gap-3 lg:gap-[22px]",
     cartao: "gap-3 rounded-[22px] border-2 border-volt-950 bg-white p-5 text-volt-950 lg:gap-3.5 lg:rounded-3xl lg:p-[26px]",
     cartaoDestaque: "bg-acid-500 shadow-[0_6px_0_#071923] lg:shadow-[0_8px_0_#071923]",
@@ -146,8 +120,6 @@ const ESTILO: Record<LpVariant, EstiloPlanos> = {
     valor:
       "font-[family-name:var(--font-spartan)] font-black tracking-[-.02em] text-[46px] lg:text-[52px] leading-none",
     porMes: "text-base font-extrabold",
-    linha: "text-[13px] font-semibold text-slate-600 lg:text-sm",
-    linhaDestaque: "font-bold text-volt-950",
     lista: "text-sm font-medium leading-[1.4] lg:text-[15px]",
     listaDestaque: "font-bold",
     checkDestaque: "",
@@ -163,10 +135,6 @@ const ESTILO: Record<LpVariant, EstiloPlanos> = {
     compactaMes: "text-xs",
   },
 };
-
-function brl(valor: number): string {
-  return valor.toLocaleString("pt-BR");
-}
 
 /** Preço grande. O cartaz tem R$ e /mês pequenos no alto (cartaz de loja); os outros, "R$ 197" corrido. */
 function Preco({ variant, valor, e }: { variant: LpVariant; valor: number; e: EstiloPlanos }) {
@@ -189,19 +157,16 @@ function Preco({ variant, valor, e }: { variant: LpVariant; valor: number; e: Es
 
 interface CartaoProps {
   plano: Plan;
-  ciclo: Ciclo;
   variant: LpVariant;
 }
 
-function linkDoPlano(plano: Plan, ciclo: Ciclo): string {
-  return withWhatsAppText(WHATSAPP_URL, `Olá! Quero saber do plano ${plano.name} (${ciclo}).`);
+function linkDoPlano(plano: Plan): string {
+  return withWhatsAppText(WHATSAPP_URL, `Olá! Quero saber do plano ${plano.name}.`);
 }
 
-function Cartao({ plano, ciclo, variant }: CartaoProps) {
+function Cartao({ plano, variant }: CartaoProps) {
   const e = ESTILO[variant];
   const destaque = plano.featured;
-  const anual = ciclo === "anual";
-  const linha = cn(e.linha, destaque && e.linhaDestaque);
 
   return (
     <article
@@ -218,19 +183,7 @@ function Cartao({ plano, ciclo, variant }: CartaoProps) {
       <h3 className={e.nome}>{plano.name}</h3>
       <p className={cn(e.quem, destaque && e.quemDestaque)}>{plano.who}</p>
 
-      <div className="flex flex-col gap-1">
-        {anual && (
-          <p className={linha}>
-            <s>R$ {plano.price} no mensal</s>
-          </p>
-        )}
-        <Preco variant={variant} valor={anual ? plano.annualPrice : plano.price} e={e} />
-        <p className={cn("tabular-nums", linha)}>
-          {anual
-            ? `R$ ${brl(plano.annualPrice * 12)} cobrados 1x ao ano`
-            : `ou R$ ${plano.annualPrice}/mês no plano anual`}
-        </p>
-      </div>
+      <Preco variant={variant} valor={plano.price} e={e} />
 
       <ul className={cn("flex flex-col gap-2 lg:gap-2.5", e.lista, destaque && e.listaDestaque)}>
         {plano.features.map((item) => (
@@ -245,7 +198,7 @@ function Cartao({ plano, ciclo, variant }: CartaoProps) {
       </ul>
 
       <a
-        href={linkDoPlano(plano, ciclo)}
+        href={linkDoPlano(plano)}
         data-outbound="whatsapp_click"
         className={cn(e.cta, destaque ? e.ctaDestaque : e.ctaLivre, FOCO, destaque && e.focoDestaque)}
       >
@@ -261,13 +214,12 @@ function Cartao({ plano, ciclo, variant }: CartaoProps) {
  * três mockups mobile. O recomendado fica inteiro em cima, e a seção não vira
  * três telas de rolagem. No desktop some, e os três cartões ficam lado a lado.
  */
-function LinhaCompacta({ plano, ciclo, variant }: CartaoProps) {
+function LinhaCompacta({ plano, variant }: CartaoProps) {
   const e = ESTILO[variant];
-  const anual = ciclo === "anual";
 
   return (
     <a
-      href={linkDoPlano(plano, ciclo)}
+      href={linkDoPlano(plano)}
       data-outbound="whatsapp_click"
       className={cn("flex items-center justify-between gap-4 lg:hidden", e.compacta, FOCO)}
     >
@@ -277,15 +229,9 @@ function LinhaCompacta({ plano, ciclo, variant }: CartaoProps) {
       </span>
       <span className="shrink-0 text-right">
         <span className={cn("block whitespace-nowrap tabular-nums", e.compactaPreco)}>
-          R$ {anual ? plano.annualPrice : plano.price}
+          R$ {plano.price}
           <span className={e.compactaMes}>/mês</span>
         </span>
-        {/* No anual o total sai de uma vez: a linha diz quanto, como o cartão inteiro diz. */}
-        {anual && (
-          <span className="mt-1 block whitespace-nowrap text-xs tabular-nums text-slate-600">
-            R$ {brl(plano.annualPrice * 12)} 1x ao ano
-          </span>
-        )}
       </span>
     </a>
   );
@@ -293,49 +239,24 @@ function LinhaCompacta({ plano, ciclo, variant }: CartaoProps) {
 
 interface PlanCardsProps {
   variant: LpVariant;
-  /** Título da seção, na mesma linha do seletor no desktop (a Cartaz+ usa). */
+  /** Título da seção, dentro do bloco dos planos (a Cartaz+ usa). */
   header?: ReactNode;
   className?: string;
 }
 
-/**
- * Planos com seletor Mensal | Anual. O MENSAL abre marcado: R$ 197, 297 e 497
- * são os preços em destaque das landings; o anual aparece como opção, com a
- * conta do que é cobrado de uma vez. Todo número sai de PLANS.
- */
+/** Os três cartões, no preço mensal. Todo número sai de PLANS. */
 export function PlanCards({ variant, header, className }: PlanCardsProps) {
-  const [ciclo, setCiclo] = useState<Ciclo>("mensal");
   const e = ESTILO[variant];
 
   return (
     <div className={cn("flex flex-col gap-3.5", className)}>
-      <div className="flex flex-col gap-3.5 lg:flex-row lg:items-end lg:gap-12">
-        {header && <div className="min-w-0 lg:flex-1">{header}</div>}
-        <div
-          role="group"
-          aria-label="Forma de pagamento"
-          className={cn("w-full lg:ml-auto lg:w-auto lg:shrink-0", e.seletor)}
-        >
-          {(["mensal", "anual"] as const).map((opcao) => (
-            <button
-              key={opcao}
-              type="button"
-              aria-pressed={ciclo === opcao}
-              onClick={() => setCiclo(opcao)}
-              // FOCO antes das classes da variante: elas podem trocar a cor e o recuo do anel.
-              className={cn("transition-colors", FOCO, e.opcao, ciclo === opcao && e.opcaoAtiva)}
-            >
-              {opcao === "mensal" ? "Mensal" : `Anual · até ${MAX_OFF}% off`}
-            </button>
-          ))}
-        </div>
-      </div>
+      {header && <div>{header}</div>}
       {/* pt: o selo do recomendado sobra 16–18 px acima do cartão. */}
       <div className={cn("grid pt-5 lg:grid-cols-3 lg:items-stretch", e.grade)}>
         {ORDEM_CELULAR.map((plano) => (
           <Fragment key={plano.name}>
-            <Cartao plano={plano} ciclo={ciclo} variant={variant} />
-            {!plano.featured && <LinhaCompacta plano={plano} ciclo={ciclo} variant={variant} />}
+            <Cartao plano={plano} variant={variant} />
+            {!plano.featured && <LinhaCompacta plano={plano} variant={variant} />}
           </Fragment>
         ))}
       </div>

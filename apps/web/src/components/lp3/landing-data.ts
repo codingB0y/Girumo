@@ -98,8 +98,6 @@ export const DIFERENCIAL = [
 export interface Plan {
   name: string;
   price: number;
-  /** Preço mensal equivalente no ciclo anual — cobrado 1x ao ano (12 × annualPrice). */
-  annualPrice: number;
   who: string;
   /** Resumo de 1 linha usado nas rows compactas do mobile. */
   short: string;
@@ -107,15 +105,10 @@ export interface Plan {
   featured: boolean;
 }
 
-/* Os annualPrice pisam de propósito no price mensal do plano de baixo
-   (Growth anual = Essencial mensal; Operação anual = Growth mensal) — é a
-   escada de ancoragem que plans.tsx (escadaDe) mostra nos cards. Mudou um
-   preço, preserve a coincidência ou a linha some em silêncio. */
 export const PLANS: Plan[] = [
   {
     name: "Essencial",
     price: 197,
-    annualPrice: 127,
     who: "Pra botar os primeiros grupos pra rodar.",
     short: "1 celular · até 5 grupos",
     features: [
@@ -131,7 +124,6 @@ export const PLANS: Plan[] = [
   {
     name: "Growth",
     price: 297,
-    annualPrice: 197,
     who: "Pra quem opera dezenas de grupos todo dia.",
     short: "2 celulares · grupos ilimitados",
     features: [
@@ -148,7 +140,6 @@ export const PLANS: Plan[] = [
   {
     name: "Operação",
     price: 497,
-    annualPrice: 297,
     who: "Pra quem quer um time junto na operação.",
     short: "2 celulares · setup assistido",
     features: [
@@ -182,10 +173,6 @@ export const LP3_FAQ: ReadonlyArray<readonly [string, string]> = [
   [
     "E se eu não gostar?",
     "Você testa 7 dias grátis: cadastra o cartão, usa tudo liberado, e se cancelar antes do 8º dia não paga nada — a gente avisa por e-mail antes da primeira cobrança. Depois disso você cancela quando quiser, sem multa e sem fidelidade, na própria tela de configurações: o acesso vale até o fim do período já pago. Os grupos e os contatos são seus de qualquer jeito.",
-  ],
-  [
-    "Como funciona o plano anual?",
-    "Você paga 1x ao ano e o mês sai até 40% mais barato — no Growth, R$ 197 em vez de R$ 297. Cancelamento sem multa; as regras do anual estão nos Termos de uso.",
   ],
   [
     "Meus contatos ficam comigo se eu cancelar?",
