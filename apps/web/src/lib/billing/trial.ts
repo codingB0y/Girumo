@@ -34,6 +34,7 @@ export type TrialSubscriptionFacts = {
   periodEnd: string | null;
   /** `subscriptions.metadata.cancel_reason`. */
   cancelReason: string | null;
+  planCode: string | null;
   planName: string | null;
   priceCents: number | null;
   /**
@@ -52,7 +53,7 @@ export type TrialFacts = {
 export type TrialView = {
   elegivel: boolean;
   /** `semCobranca`: o teste foi cancelado e termina sem cobrar. */
-  emTeste: { fim: string; plano: string; precoCents: number; semCobranca: boolean } | null;
+  emTeste: { fim: string; codigo: string | null; plano: string; precoCents: number; semCobranca: boolean } | null;
   cartaoRepetido: boolean;
 };
 
@@ -73,6 +74,7 @@ export function trialView(facts: TrialFacts): TrialView {
     sub?.status === "trialing" && sub.periodEnd
       ? {
           fim: sub.periodEnd,
+          codigo: sub.planCode,
           plano: sub.planName ?? "",
           precoCents: sub.priceCents ?? 0,
           semCobranca: sub.cancelAtPeriodEnd,

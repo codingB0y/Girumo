@@ -1,5 +1,5 @@
 import { dayBR, dayBROf, diaMesBR } from "../date-br";
-import { formatarPreco } from "./plan-display";
+import { formatarPreco, planoNaFrase } from "./plan-display";
 import { subscriptionNotice } from "./subscription-access";
 import { TRIAL_DAYS, type TrialView } from "./trial";
 
@@ -37,17 +37,16 @@ export function faixaDoTeste(view: TrialView | null, agora: Date): Faixa {
   if (!view) return null;
 
   if (view.emTeste) {
-    const { fim, plano, precoCents, semCobranca } = view.emTeste;
+    const { fim, codigo, plano, precoCents, semCobranca } = view.emTeste;
     // Cancelado no portal, o teste segue até o fim sem fatura (spec 6). Anunciar a
     // cobrança aqui faria o cliente cancelar de novo, ou achar que vai pagar.
     // A frase é a mesma de Configurações › Plano, para as duas telas não discordarem.
     if (semCobranca) {
       return { tipo: "em_teste", texto: subscriptionNotice("trial_canceled", fim), acao: "Ver plano" };
     }
-    // "do plano X", não "do X": Essencial e Operação pedem o feminino.
     // Preço desconhecido (0) some da frase em vez de virar "R$ 0/mês", como em
     // Configurações › Plano: a tela não inventa valor.
-    const doPlano = plano ? `do plano ${plano}` : "do seu plano";
+    const doPlano = `do ${planoNaFrase(codigo, plano) || "seu plano"}`;
     const valor = precoCents > 0 ? ` de ${formatarPreco(precoCents)}/mês` : "";
     return {
       tipo: "em_teste",
@@ -67,7 +66,7 @@ export function faixaDoTeste(view: TrialView | null, agora: Date): Faixa {
   if (view.elegivel) {
     return {
       tipo: "oferta",
-      texto: "Teste o Girumo completo por 7 dias. Hoje você não paga nada.",
+      texto: "Teste o Girumo por 7 dias. Hoje você não paga nada.",
       acao: "Ativar 7 dias grátis",
     };
   }

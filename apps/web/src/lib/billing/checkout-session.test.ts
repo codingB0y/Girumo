@@ -86,6 +86,7 @@ const EM_TESTE: TrialFacts = {
     stripeSubscriptionId: "sub_trial",
     periodEnd: "2026-10-10T12:00:00.000Z",
     cancelReason: null,
+    planCode: "GROWTH",
     planName: "Growth",
     priceCents: 29700,
     cancelAtPeriodEnd: false,

@@ -19,11 +19,13 @@
 // React no escopo: o tsx do teste usa o runtime clássico de JSX (mesmo padrão de aba-plano.tsx).
 import React, { useCallback, useEffect, useState } from "react";
 
+import { PlanoComAGente } from "@/components/painel/plano-com-a-gente";
 import { useTrial } from "@/components/painel/trial/use-trial";
 import { useFocusTrap } from "@/components/painel/use-focus-trap";
 import { abrirCheckout } from "@/lib/billing/checkout-client";
 import {
   formatarPreco,
+  planoNaFrase,
   planosParaOferecer,
   type PlanoCatalogo,
 } from "@/lib/billing/plan-display";
@@ -257,6 +259,7 @@ export function PlanPaywall({ motivo, onClose }: PlanPaywallProps) {
             {planos.map((plano) => {
               const abrindoEste = assinando?.planCode === plano.code && !assinando.semTeste;
               const acao = comTeste ? "Testar grátis" : "Assinar";
+              const naFrase = planoNaFrase(plano.code, plano.name);
               return (
                 // flex-wrap: a 320px o botão desce para baixo do preço em vez de espremê-lo.
                 <div
@@ -282,8 +285,8 @@ export function PlanPaywall({ motivo, onClose }: PlanPaywallProps) {
                     // qual plano cada um assina.
                     aria-label={
                       abrindoEste
-                        ? `Abrindo o checkout do plano ${plano.name}`
-                        : `${acao} o plano ${plano.name}`
+                        ? `Abrindo o checkout do ${naFrase}`
+                        : `${acao} o ${naFrase}`
                     }
                     className={`shrink-0 disabled:opacity-50 ${BOTAO_COBALTO}`}
                   >
@@ -292,6 +295,8 @@ export function PlanPaywall({ motivo, onClose }: PlanPaywallProps) {
                 </div>
               );
             })}
+
+            {!carregando && <PlanoComAGente className="rounded-xl border border-volt-950/[0.08] px-4 py-3" />}
           </div>
         )}
 
@@ -309,7 +314,7 @@ export function PlanPaywall({ motivo, onClose }: PlanPaywallProps) {
                 aria-disabled={abrindoBoleto || undefined}
                 className="min-h-11 rounded-[var(--radius-control)] font-medium text-cobalt-700 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500 disabled:opacity-50"
               >
-                {abrindoBoleto ? "Abrindo…" : `Prefere boleto? Assine o plano ${planos[0].name} sem teste grátis`}
+                {abrindoBoleto ? "Abrindo…" : `Prefere boleto? Assine o ${planoNaFrase(planos[0].code, planos[0].name)} sem teste grátis`}
               </button>
             )}
           </div>

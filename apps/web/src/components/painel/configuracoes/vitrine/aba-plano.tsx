@@ -5,12 +5,13 @@ import React from "react";
 
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
+import { FalarComOIgor, PlanoComAGente } from "@/components/painel/plano-com-a-gente";
 import { cn } from "@/lib/utils";
 import { diaMesBR } from "@/lib/date-br";
-import { formatarPreco } from "@/lib/billing/plan-display";
+import { fechadoComAGente, formatarPreco, planoNaFrase, planosParaOferecer, type PlanoCatalogo } from "@/lib/billing/plan-display";
 import type { SubscriptionState } from "@/lib/billing/subscription-access";
 
-export type PlanoNaTela = { id: string; code: string; name: string };
+export type PlanoNaTela = PlanoCatalogo & { id: string };
 
 export type PropsDoPlano = {
   /**
@@ -73,9 +74,8 @@ function linhaDoEstado(
 /**
  * O plano como etiqueta de peça (spec 12.6).
  *
- * Os outros planos viram linhas de romaneio, sem preço: o preço vive no
- * checkout, e imprimir um número aqui cria a segunda verdade que a série já
- * pagou caro para não ter.
+ * Os que ela assina sozinha viram linhas de romaneio, sem preço: o preço vive no
+ * checkout. O fechado com a gente não tem checkout, então a linha dele traz o valor.
  */
 export function AbaPlano({
   carga,
@@ -96,7 +96,9 @@ export function AbaPlano({
 }: PropsDoPlano) {
   const renova = diaMesBR(renovaEm);
   const emTeste = estado === "trial" || estado === "trial_canceled";
-  const outros = planos.filter((p) => p.code !== "FREE" && p.code !== codigo);
+  const outros = planosParaOferecer(planos).filter((p) => p.code !== codigo);
+  // Quem está no fechado com a gente também desce com a gente: o checkout recusaria a troca.
+  const estaNoFechado = vigente && fechadoComAGente(codigo);
 
   if (carga === "carregando") {
     return (
@@ -165,7 +167,7 @@ export function AbaPlano({
         </div>
       )}
 
-      {outros.length > 0 && (
+      {(outros.length > 0 || !estaNoFechado) && (
         <div>
           <p className="font-data text-12 uppercase tracking-[0.06em] text-slate-600">
             {nome ? "Trocar de plano" : "Planos"}
@@ -177,17 +179,26 @@ export function AbaPlano({
                 className="flex min-h-12 items-center justify-between gap-4 border-b border-line-200 py-2 last:border-b-0"
               >
                 <span className="font-data text-13 text-volt-950">{p.name}</span>
-                <button
-                  type="button"
-                  onClick={() => onAssinar(p.code)}
-                  disabled={assinando === p.code}
-                  className="inline-flex h-10 items-center gap-2 text-13 text-cobalt-500 disabled:opacity-50"
-                >
-                  {assinando === p.code && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                  Ver o que libera
-                </button>
+                {estaNoFechado ? (
+                  <FalarComOIgor mensagem={`Olá! Quero mudar para o ${planoNaFrase(p.code, p.name)}.`} />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onAssinar(p.code)}
+                    disabled={assinando === p.code}
+                    className="inline-flex h-10 items-center gap-2 text-13 text-cobalt-500 disabled:opacity-50"
+                  >
+                    {assinando === p.code && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                    Ver o que libera
+                  </button>
+                )}
               </li>
             ))}
+            {!estaNoFechado && (
+              <li className="py-3">
+                <PlanoComAGente />
+              </li>
+            )}
           </ul>
         </div>
       )}
@@ -195,7 +206,7 @@ export function AbaPlano({
       {/* "Nenhum outro plano" é sobre a lista já filtrada, não sobre o catálogo
           inteiro — e só vale quando a consulta de planos respondeu: com ela fora
           do ar a lista chega vazia, e a frase seria mentira. */}
-      {cargaDosPlanos === "ok" && outros.length === 0 && (
+      {cargaDosPlanos === "ok" && outros.length === 0 && estaNoFechado && (
         <p className="text-[14px] text-slate-600">Nenhum outro plano disponível agora.</p>
       )}
 

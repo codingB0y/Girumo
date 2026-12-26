@@ -11,6 +11,7 @@ import {
 } from "@/lib/auth/member-removal";
 import { authenticatedFetch } from "@/lib/supabase/client";
 import { SEGMENTS } from "@/lib/segments";
+import type { PlanoNaTela } from "@/components/painel/configuracoes/vitrine/aba-plano";
 import { ConfiguracoesVitrine } from "@/components/painel/configuracoes/vitrine/configuracoes-vitrine";
 import {
   estadoDoPlano,
@@ -102,7 +103,7 @@ type Membership = {
   accepted_at?: string | null;
   modules?: readonly string[] | null;
 };
-type Plan = { id: string; code: string; name: string; limits?: Record<string, number | boolean | null>; stripe_price_id?: string | null };
+type Plan = PlanoNaTela & { limits?: Record<string, number | boolean | null> };
 // Os campos que decidem o estado (`LinhaDaAssinatura`) vivem com a decisão, em
 // `plano-estado.ts`; aqui ficam só os que a tela mostra.
 type Subscription = (LinhaDaAssinatura & {
