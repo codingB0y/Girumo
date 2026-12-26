@@ -8,6 +8,7 @@ import {
   artigosNoAr, blogNoAr, listarPaginas, lojaNoAr, listarRedirecionamentos, paginaNoAr, paginasParaABusca,
 } from "@/lib/stores/site-paginas";
 import { getSiteEnabled } from "@/lib/stores/tenant-settings";
+import { lerSite } from "@/lib/stores/jornada-sites";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import { resumirArtigos } from "./blog/artigos";
@@ -76,10 +77,9 @@ async function medidor(tenantId: string): Promise<{ chave: string } | null> {
   const ligada = await getSupabaseAdmin().from("tenant_settings").select("journey_enabled").eq("tenant_id", tenantId).maybeSingle();
   if (ligada.error) throw new Error(ligada.error.message);
   if ((ligada.data as { journey_enabled?: boolean } | null)?.journey_enabled !== true) return null;
-  const site = await getSupabaseAdmin().from("journey_sites").select("site_key").eq("tenant_id", tenantId).maybeSingle();
-  if (site.error) throw new Error(site.error.message);
-  const chave = (site.data as { site_key: string } | null)?.site_key;
-  return chave ? { chave } : null;
+  // Cria a linha na primeira visita: a loja nova nasce com o aviso ligado, e um "sem chave" guardado no cache deixaria a
+  // página sem a etiqueta que o mostra. Só com a Jornada ligada.
+  return { chave: (await lerSite(tenantId)).chave };
 }
 
 export const fonteDoSite: FonteDoSite = {
