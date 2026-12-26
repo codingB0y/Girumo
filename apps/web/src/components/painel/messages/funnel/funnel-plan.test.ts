@@ -139,7 +139,7 @@ test("payload da mensagem: agendada, sem recorrência, com o par do funil", () =
   const run = { templateId: "live" as const, runId: "7d6f1e1a-0000-4000-8000-000000000001", destino: { regra: "menos_enchendo" as const } };
   const p = messagePayload(plans[2], run);
   assert.equal(p.recurrence, "none");
-  assert.equal(p.scheduledAt, new Date(2026, 9, 10, 21, 30).toISOString());
+  assert.equal(p.scheduledAt, new Date(2026, 9, 10, 22, 0).toISOString());
   assert.equal(p.funnelTemplateId, "live");
   assert.equal(p.funnelRunId, run.runId);
   // O funil leva o destino da aba; a regra é refeita pelo banco na hora de cada mensagem (D8).

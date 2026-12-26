@@ -23,8 +23,8 @@ export type Praca = {
 export const ROTEIRO_OPENING = "06:00";
 
 /**
- * A abertura mais tarde que ainda deixa a manhã inteira antes das etapas de
- * meio-dia ("Últimas da grade", "Reforço"): 11:00 + 12 min das vagas < 12:00.
+ * A abertura mais tarde que ainda é de manhã. Perto dela o post do meio-dia é
+ * empurrado para dar 2 horas do primeiro (ver `planFunnel`).
  */
 export const LATEST_OPENING = "11:00";
 
@@ -52,7 +52,7 @@ export function openingOf(praca: PracaId, digitada: string): string {
   return PRACAS.find((p) => p.id === praca)?.opening ?? digitada;
 }
 
-/** Etapa presa à abertura anda junto com ela, mantendo a distância (06:12 → 08:12). */
+/** Etapa presa à abertura anda junto com ela (06:00 → 08:00). */
 export function atOpening(step: FunnelStep, opening: string): FunnelStep {
   if (!step.followsOpening || step.at.time === undefined) return step;
   const t = minutos(step.at.time) - minutos(ROTEIRO_OPENING) + minutos(opening);

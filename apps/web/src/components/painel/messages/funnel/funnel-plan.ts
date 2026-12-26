@@ -10,7 +10,13 @@
 import type { Destino } from "@/lib/campaigns/destino";
 import { ROTEIRO_OPENING, atOpening } from "@/lib/funnels/pracas";
 import { anchorValues, missingKeys, renderCopy, resolveStepDate } from "@/lib/funnels/render";
-import type { FunnelField, FunnelStep, FunnelTemplate, FunnelTemplateId } from "@/lib/funnels/templates";
+import {
+  ESPACO_ENTRE_POSTS_MIN,
+  type FunnelField,
+  type FunnelStep,
+  type FunnelTemplate,
+  type FunnelTemplateId,
+} from "@/lib/funnels/templates";
 
 export type StepMedia = { id: string; name: string; previewUrl: string };
 
@@ -35,6 +41,8 @@ export type FunnelContext = {
   link: string;
   /** Abertura da praça ("08:00"); ausente = a do roteiro. */
   opening?: string;
+  /** Etapas que já viraram mensagem: não andam e contam como post anterior. */
+  scheduled?: Readonly<Record<string, StepPlan>>;
 };
 
 export type StepPlan = {
@@ -43,6 +51,10 @@ export type StepPlan = {
   isPast: boolean;
   /** A hora veio do lojista, não do roteiro/praça. */
   timeEdited: boolean;
+  /** A hora do roteiro foi adiada para dar o espaço do post anterior. */
+  pushed: boolean;
+  /** A hora digitada está perto demais do post anterior: é a esta hora que ele sai. */
+  heldUntil?: Date;
   included: boolean;
   mentionAll: boolean;
   edited: boolean;
@@ -141,7 +153,7 @@ export function planFunnel(
 ): StepPlan[] {
   const ancora = anchorValues(ctx.anchor);
   const abertura = ctx.opening ?? ROTEIRO_OPENING;
-  return t.steps.map((original, i) => {
+  const plans = t.steps.map((original, i) => {
     const draft = drafts[original.id] ?? {};
     const doRoteiro = atOpening(original, abertura);
     const step = withTime(doRoteiro, draft.time);
@@ -173,6 +185,7 @@ export function planFunnel(
       at,
       isPast,
       timeEdited: step !== doRoteiro,
+      pushed: false,
       included: !isPast && !draft.excluded,
       mentionAll: draft.mentionAll ?? step.mentionAll,
       edited,
@@ -185,6 +198,41 @@ export function planFunnel(
       media: draft.media,
     };
   });
+  return spaceOut(plans, drafts, ctx);
+}
+
+/**
+ * Com a abertura tarde, a etapa presa a ela encosta na de hora fixa. O post
+ * seguinte anda para depois do espaço que o número respeita; hora digitada pelo
+ * lojista não muda, só ganha o aviso de quando sai.
+ */
+function spaceOut(
+  plans: StepPlan[],
+  drafts: Readonly<Record<string, StepDraft>>,
+  { now, scheduled = {} }: FunnelContext,
+): StepPlan[] {
+  const horaDe = (p: StepPlan) => (scheduled[p.step.id] ?? p).at.getTime();
+  let anterior = -Infinity;
+  for (const p of [...plans].sort((a, b) => horaDe(a) - horaDe(b))) {
+    if (scheduled[p.step.id]) {
+      anterior = Math.max(anterior, horaDe(p));
+      continue;
+    }
+    const sai = Math.max(p.at.getTime(), anterior + ESPACO_ENTRE_POSTS_MIN * 60_000);
+    if (drafts[p.step.id]?.excluded || (p.timeEdited ? p.isPast : sai <= now.getTime())) continue;
+    if (sai > p.at.getTime()) {
+      if (p.timeEdited) {
+        p.heldUntil = new Date(sai);
+      } else {
+        p.at = new Date(sai);
+        p.pushed = true;
+        p.isPast = false;
+        p.included = true;
+      }
+    }
+    anterior = sai;
+  }
+  return plans;
 }
 
 /** Só etapa incluída bloqueia: passada ou desmarcada não segura o botão. */

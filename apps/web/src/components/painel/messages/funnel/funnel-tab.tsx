@@ -161,7 +161,7 @@ export function FunnelTab(props: FunnelTabProps) {
     if (!a) return [];
     const r = runDe(day);
     // Etapa com mensagem no servidor volta congelada e sempre entra na retomada.
-    return applyProgress(planFunnel(template, draftsDe(day), { anchor: a, now: agora, loja, nicho, link: props.masterUrl, opening }), r.progress, r.frozen);
+    return applyProgress(planFunnel(template, draftsDe(day), { anchor: a, now: agora, loja, nicho, link: props.masterUrl, opening, scheduled: r.frozen }), r.progress, r.frozen);
   }
   const porDia = anchor ? days.map((day) => ({ day, plans: planosDoDia(day, now) })) : [];
   const plans = porDia.find((d) => d.day === diaAtivo)?.plans ?? [];
@@ -177,7 +177,7 @@ export function FunnelTab(props: FunnelTabProps) {
   const motivo = !anchor
     ? "Escolha a data."
     : !aberturaOk
-      ? "A hora da abertura precisa ser até 11:00: o reforço sai ao meio-dia."
+      ? "A hora da abertura precisa ser até 11:00."
     : semGrupos
       ? "Esta campanha ainda não tem grupos."
       : uploading !== null

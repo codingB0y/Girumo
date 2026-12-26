@@ -5,17 +5,29 @@ import { Navegador } from "@/components/home-shared/frames";
 import { BOTAO, FOCO, MIOLO, TINTA } from "@/components/home-vitrine/ui";
 import { cn } from "@/lib/utils";
 
+/** Nome estável da pergunta no relatório: o começo dela, sem acento. */
+function nomeDaDuvida(pergunta: string): string {
+  return pergunta
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-/, "")
+    .slice(0, 40)
+    .replace(/-$/, "");
+}
+
 /** Perguntas em sanfona nativa (<details>), a primeira aberta. */
 export function VitrineDuvidas() {
   return (
-    <section id="duvidas" aria-labelledby="duvidas-titulo" className="scroll-mt-4 py-[60px] lg:py-24">
+    <section data-secao="duvidas" id="duvidas" aria-labelledby="duvidas-titulo" className="scroll-mt-4 py-[60px] lg:py-24">
       <div className={MIOLO}>
         <h2 id="duvidas-titulo" className="text-center font-brand text-[28px] font-normal tracking-[-.02em] lg:text-[40px]">
           Ficou com dúvida? <b className="font-extrabold text-cobalt-500">A gente explica.</b>
         </h2>
         <div className="mx-auto mt-9 max-w-[900px]">
           {HOME_FAQ.map(([pergunta, resposta], i) => (
-            <details key={pergunta} open={i === 0} className="group border-b border-[#E1E7EA]">
+            <details key={pergunta} open={i === 0} data-duvida={nomeDaDuvida(pergunta)} className="group border-b border-[#E1E7EA]">
               <summary
                 className={cn(
                   "flex min-h-[62px] cursor-pointer list-none items-center justify-between gap-4 rounded-md text-[16.5px] text-[#2F434C] group-open:font-semibold [&::-webkit-details-marker]:hidden",
@@ -47,7 +59,7 @@ const GARANTIAS = [
  */
 export function VitrineCadastro() {
   return (
-    <section aria-labelledby="cadastro-titulo" className={cn(TINTA, "py-[60px] lg:py-24")}>
+    <section data-secao="cadastro" aria-labelledby="cadastro-titulo" className={cn(TINTA, "py-[60px] lg:py-24")}>
       <div className={cn(MIOLO, "grid gap-4 lg:grid-cols-[430px_minmax(0,1fr)]")}>
         <div className="flex flex-col justify-center rounded-3xl border border-[#E3EADF] bg-white px-5 py-[26px] lg:px-[34px] lg:pb-[30px] lg:pt-9">
           <h2 id="cadastro-titulo" className="font-brand text-[32px] font-semibold leading-[1.15] tracking-[-.02em]">
@@ -66,7 +78,7 @@ export function VitrineCadastro() {
               </li>
             ))}
           </ul>
-          <a href={SIGNUP_URL} className={cn(BOTAO, "mt-6 h-[52px] lg:w-full", FOCO)}>
+          <a href={SIGNUP_URL} data-outbound="signup_click" data-onde="cadastro" className={cn(BOTAO, "mt-6 h-[52px] lg:w-full", FOCO)}>
             Criar minha conta
             <ArrowRight aria-hidden className="size-[18px] shrink-0" />
           </a>

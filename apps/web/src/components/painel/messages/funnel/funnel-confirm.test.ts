@@ -183,8 +183,8 @@ test("repetição: um run por dia, dias em ordem; falha num dia para os seguinte
   };
   const dia = (d: number) => planFunnel(grade, campos, { ...ctx, anchor: new Date(2026, 9, d) });
   const runDo = (n: number) => ({ templateId: "grade-do-dia" as const, runId: `7d6f1e1a-0000-4000-8000-00000000000${n}`, destino: { grupos: ["g1"] } });
-  // Por dia: grade, vagas, últimas. A 5ª chamada é "vagas" do dia 11.
-  const { post, chamadas } = postFalso({ 4: Response.json({ error: "limite" }, { status: 402 }) });
+  // Por dia: grade e últimas. A 4ª chamada é "últimas" do dia 11.
+  const { post, chamadas } = postFalso({ 3: Response.json({ error: "limite" }, { status: 402 }) });
   const jobs = [
     { day: "2026-10-10", plans: dia(10), run: runDo(1), progress: EMPTY_PROGRESS },
     { day: "2026-10-11", plans: dia(11), run: runDo(2), progress: EMPTY_PROGRESS },
@@ -195,10 +195,10 @@ test("repetição: um run por dia, dias em ordem; falha num dia para os seguinte
   assert.deepEqual(Object.keys(out.outcomes), ["2026-10-10", "2026-10-11"]);
   assert.equal(out.outcomes["2026-10-10"].failure, null);
   const runs = chamadas.filter((c) => c.url.endsWith("/messages")).map((c) => c.body.funnelRunId);
-  assert.deepEqual(runs, [runDo(1).runId, runDo(1).runId, runDo(1).runId, runDo(2).runId, runDo(2).runId]);
+  assert.deepEqual(runs, [runDo(1).runId, runDo(1).runId, runDo(2).runId, runDo(2).runId]);
   // A grade do dia 11 é um disparo avulso no próprio dia.
-  assert.equal(chamadas[3].body.recurrence, "none");
-  assert.equal(new Date(String(chamadas[3].body.scheduledAt)).getTime(), new Date(2026, 9, 11, 6, 0).getTime());
+  assert.equal(chamadas[2].body.recurrence, "none");
+  assert.equal(new Date(String(chamadas[2].body.scheduledAt)).getTime(), new Date(2026, 9, 11, 6, 0).getTime());
 
   const antes = chamadas.length;
   const retomada = await confirmDays({
@@ -208,6 +208,6 @@ test("repetição: um run por dia, dias em ordem; falha num dia para os seguinte
   });
   assert.equal(retomada.failedDay, null);
   const novas = chamadas.slice(antes).filter((c) => c.url.endsWith("/messages")).map((c) => c.body.funnelRunId);
-  // Dia 11 retoma em "vagas" (a grade já existe), dia 12 inteiro.
-  assert.deepEqual(novas, [runDo(2).runId, runDo(2).runId, runDo(3).runId, runDo(3).runId, runDo(3).runId]);
+  // Dia 11 retoma em "últimas" (a grade já existe), dia 12 inteiro.
+  assert.deepEqual(novas, [runDo(2).runId, runDo(3).runId, runDo(3).runId]);
 });

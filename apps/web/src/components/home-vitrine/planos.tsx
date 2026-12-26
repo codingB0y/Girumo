@@ -128,6 +128,8 @@ function CartaoPlano({ cartao }: { cartao: Cartao }) {
       {/* No cartão escuro o anel de foco é acid: o volt sumiria no fundo. */}
       <a
         href={SIGNUP_URL}
+        data-outbound="signup_click"
+        data-onde={`planos-${cartao.estilo}`}
         className={cn(BOTAO, "mt-auto lg:w-full", escuro ? cn("bg-white hover:bg-white/90", FOCO_ESCURO) : FOCO)}
       >
         Quero o {cartao.nome}
@@ -139,7 +141,7 @@ function CartaoPlano({ cartao }: { cartao: Cartao }) {
 /** Os três planos, no preço mensal. */
 export function VitrinePlanos() {
   return (
-    <section id="planos" aria-labelledby="planos-titulo" className="scroll-mt-4 py-[60px] lg:py-24">
+    <section data-secao="planos" id="planos" aria-labelledby="planos-titulo" className="scroll-mt-4 py-[60px] lg:py-24">
       <div className={MIOLO}>
         <h2 id="planos-titulo" className={cn(H2, "text-center")}>
           Planos e preços pra sua loja

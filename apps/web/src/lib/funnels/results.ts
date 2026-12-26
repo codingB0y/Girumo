@@ -40,6 +40,22 @@ type Linha = {
   total: number;
 };
 
+/**
+ * Roteiros encurtados para caber no limite de posts por grupo. O que foi
+ * agendado antes continua com os nomes que tinha; o post que saiu do roteiro é
+ * reconhecido pelo começo do texto.
+ */
+const ANTIGOS: Readonly<Record<string, { readonly saiu: string; readonly labels: readonly string[] }>> = {
+  "grade-do-dia": {
+    saiu: "Pra quem ainda não entrou: o link de pedido",
+    labels: ["Grade de hoje", "Vagas de hoje", "Últimas da grade"],
+  },
+  "black-friday-atacado": {
+    saiu: "Metade do dia e metade da grade já foi.",
+    labels: ["Vem aí", "Prévia", "Véspera", "Abriu", "Reforço", "Última chamada", "Sobras"],
+  },
+};
+
 /** Primeira linha do texto, para a lista não virar um muro. */
 function primeiraLinha(body: string | undefined): string {
   return (body ?? "").split("\n")[0]?.trim() ?? "";
@@ -69,12 +85,17 @@ export function buildFunnelResults(linhas: ReadonlyArray<Linha>): FunnelResult[]
     // bate. O lojista pode desmarcar etapas antes de agendar, e aí a 2ª mensagem
     // não é a 2ª do roteiro: nomear pela posição poria "Entra agora" no lugar
     // errado. `broadcasts` não guarda qual etapa era, então sem casar fica genérico.
-    const nomeia = template !== undefined && template.steps.length === ordenadas.length;
+    const antigo = ANTIGOS[templateId];
+    const nomes =
+      antigo && ordenadas.some((l) => l.body?.startsWith(antigo.saiu))
+        ? antigo.labels
+        : (template?.steps.map((s) => s.label) ?? []);
+    const nomeia = nomes.length === ordenadas.length;
 
     const steps: FunnelResultStep[] = ordenadas.map((linha, i) => ({
       id: linha.id,
       index: i + 1,
-      label: nomeia ? (template as { steps: readonly { label: string }[] }).steps[i].label : `Etapa ${i + 1}`,
+      label: nomeia ? nomes[i] : `Etapa ${i + 1}`,
       body: primeiraLinha(linha.body),
       at: linha.dispatchedAt ?? linha.scheduledAt,
       status: linha.status,

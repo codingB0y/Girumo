@@ -93,6 +93,16 @@ export function FunnelStepCard(props: FunnelStepCardProps) {
           {plan.timeEdited && <span className={cn(CHIP, "bg-atencao/10 text-atencao")}>hora editada</span>}
         </div>
 
+        {plan.pushed && !props.locked && (
+          <p className="mt-2 pl-[52px] text-12 text-slate-600">
+            Ficou às {stepTime(plan.at)}: são 2 horas entre um post e outro.
+          </p>
+        )}
+        {plan.heldUntil && !props.locked && (
+          <p className="mt-2 pl-[52px] text-12 text-atencao">
+            Vai sair às {stepTime(plan.heldUntil)}: são 2 horas entre um post e outro.
+          </p>
+        )}
         {/* Travada já está na Agenda: "não será enviada" seria falso. */}
         {plan.isPast && !props.locked && <p className="mt-2 pl-[52px] text-12 text-slate-600">Já passou: esta etapa não será enviada.</p>}
         {props.locked && <p className="mt-2 pl-[52px] text-12 text-sucesso">Agendada. Está na Agenda.</p>}
