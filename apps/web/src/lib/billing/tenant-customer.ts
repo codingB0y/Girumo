@@ -2,7 +2,22 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 
+import { getSupabaseAdmin } from "@/lib/supabase/server";
+
 import { resolveCheckoutCustomerId } from "./checkout-customer";
+
+/**
+ * O cliente do Stripe que já existe para esta loja, ou `null`. O ponteiro é o de `organizations`; quem assinou antes dele só
+ * tem a cópia que o webhook deixou em `subscriptions`. Só lê: não cria cliente.
+ */
+export async function clienteDaCobranca(tenantId: string): Promise<string | null> {
+  const ler = async (tabela: "organizations" | "subscriptions", coluna: "id" | "tenant_id") => {
+    const { data, error } = await getSupabaseAdmin().from(tabela).select("stripe_customer_id").eq(coluna, tenantId).maybeSingle();
+    if (error) throw new Error(`${tabela}: ${error.message}`);
+    return (data?.stripe_customer_id as string | null | undefined) ?? null;
+  };
+  return (await ler("organizations", "id")) ?? (await ler("subscriptions", "tenant_id"));
+}
 
 /**
  * O Customer do Stripe do tenant: o que já existe, ou um novo, gravado em

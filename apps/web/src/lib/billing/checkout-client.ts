@@ -36,7 +36,7 @@ export async function comPrazo<T>(fazer: (sinal: AbortSignal) => Promise<T>, pra
  *
  * Lança com a mensagem do servidor: engolir aqui deixava o botão girar, parar, e
  * a tela idêntica a antes do clique (ver plan-paywall.tsx). Inclui o 409 de quem
- * já está em teste — trocar de plano no teste vai pelo portal.
+ * já está em teste — trocar de plano é em Configurações › Plano (`/api/billing/trocar`).
  */
 export async function abrirCheckout(planCode: string, opcoes: { semTeste?: boolean } = {}): Promise<void> {
   const url = await comPrazo(async (signal) => {

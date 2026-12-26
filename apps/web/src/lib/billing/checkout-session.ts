@@ -81,7 +81,7 @@ export type TrialCheckoutDecision = "sem_teste" | "com_teste" | "em_teste";
  *
  * - Flag desligada: o checkout de antes do teste — nem lê os fatos.
  * - Conta em teste (`trialing`): `em_teste`, boleto incluso. Uma segunda assinatura
- *   ao lado do teste cobraria em dobro; troca de plano no teste é pelo portal.
+ *   ao lado do teste cobraria em dobro; troca de plano é em `trocar-plano.ts`.
  *   `active`/`past_due` não são assunto do teste: quem os barra é `temPlanoVivo`.
  * - Senão, `trialApplies`.
  *
