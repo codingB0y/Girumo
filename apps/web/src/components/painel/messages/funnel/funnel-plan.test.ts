@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { getFunnelTemplate, type FunnelTemplate } from "@/lib/funnels/templates";
+import { FUNNEL_TEMPLATES, getFunnelTemplate, type FunnelTemplate } from "@/lib/funnels/templates";
 import {
   anchorFrom, blockerLabels, defaultAnchorDate, isBlocked, messagePayload,
   planFunnel, stepWhen, type FunnelContext, type StepDraft,
@@ -129,9 +129,10 @@ test("prévia mostra [chave] no lugar do que falta", () => {
   assert.match(previa.preview, /\[peça\] a partir de \[preço\]/);
 });
 
-test("mentionAll vem do roteiro e o lojista pode trocar", () => {
-  assert.equal(planFunnel(live, cheio, ctx)[1].mentionAll, true);
-  assert.equal(planFunnel(live, { ...cheio, "entra-agora": { ...cheio["entra-agora"], mentionAll: false } }, ctx)[1].mentionAll, false);
+test("nenhum post dos roteiros marca todos", () => {
+  for (const t of FUNNEL_TEMPLATES) {
+    for (const p of planFunnel(t, {}, ctx)) assert.equal(p.mentionAll, false, `${t.id}/${p.step.id}`);
+  }
 });
 
 test("payload da mensagem: agendada, sem recorrência, com o par do funil", () => {

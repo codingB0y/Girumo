@@ -3,7 +3,7 @@
 // React no escopo: o tsx do teste usa o runtime clássico de JSX (mesmo padrão de funnel-hero.tsx).
 import React from "react";
 
-import { AtSign, ChevronDown, ImagePlus, Link2, PencilLine, X } from "lucide-react";
+import { ChevronDown, ImagePlus, Link2, PencilLine, X } from "lucide-react";
 
 import { Bolha } from "@/components/painel/bolha";
 import type { FunnelField } from "@/lib/funnels/templates";
@@ -23,7 +23,6 @@ export type FunnelStepCardProps = {
   onToggleOpen: () => void;
   onIncludedChange: (included: boolean) => void;
   onFieldChange: (field: FunnelField, value: string) => void;
-  onMentionToggle: () => void;
   onTextChange: (text: string | undefined) => void;
   /** `undefined` volta para a hora do roteiro. */
   onTimeChange: (time: string | undefined) => void;
@@ -86,7 +85,6 @@ export function FunnelStepCard(props: FunnelStepCardProps) {
         </div>
 
         <div className="mt-2 flex flex-wrap gap-1.5 pl-[52px]">
-          {plan.mentionAll && <span className={cn(CHIP, "bg-cobalt-500/10 text-cobalt-700")}><AtSign aria-hidden className="h-3 w-3" />todos</span>}
           {step.kind === "link" && <span className={cn(CHIP, "bg-cobalt-500/10 text-cobalt-700")}><Link2 aria-hidden className="h-3 w-3" />link</span>}
           {step.wantsMedia && <span className={cn(CHIP, "bg-volt-950/[0.06] text-volt-950")}><ImagePlus aria-hidden className="h-3 w-3" />{plan.media ? "1 foto" : "foto"}</span>}
           {plan.edited && <span className={cn(CHIP, "bg-atencao/10 text-atencao")}>editado</span>}
@@ -194,19 +192,10 @@ export function FunnelStepCard(props: FunnelStepCardProps) {
               hora={stepTime(plan.at)}
               texto={plan.preview}
               foto={plan.media?.previewUrl}
-              mencaoTodos={plan.mentionAll}
               testId={`funil-previa-${step.id}`}
             />
 
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                aria-pressed={plan.mentionAll}
-                onClick={props.onMentionToggle}
-                className={cn(FERRAMENTA, plan.mentionAll ? "border-cobalt-500 bg-cobalt-500/10 text-cobalt-700" : "border-line-200 bg-paper-0 text-slate-600 hover:border-cobalt-500")}
-              >
-                <AtSign aria-hidden className="h-4 w-4" /> @Todos
-              </button>
               <button
                 type="button"
                 onClick={() => props.onTextChange(plan.edited ? undefined : (plan.text ?? plan.source))}

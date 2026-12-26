@@ -135,6 +135,10 @@ test("Live: 4 mensagens em série, um funnelRunId, chip na Agenda", async ({ pag
 
   await preencherLinkDaLive(page);
 
+  // Nenhum post marca todos: nem botão, nem selo, nem prévia.
+  await expect(page.getByRole("button", { name: "@Todos" })).toHaveCount(0);
+  await expect(page.getByTestId("funil-previa-entra-agora")).not.toContainText("@todos");
+
   const agendar = page.getByRole("button", { name: /^Agendar 4 mensagens/ });
   await expect(agendar).toBeEnabled();
   await agendar.click();
@@ -152,6 +156,7 @@ test("Live: 4 mensagens em série, um funnelRunId, chip na Agenda", async ({ pag
   expect(String([...runIds][0])).toMatch(UUID);
   for (const m of mensagens) {
     expect(m.funnelTemplateId).toBe("live");
+    expect(m.mentionAll).toBe(false);
     expect(m.recurrence).toBe("none");
     expect(typeof m.scheduledAt).toBe("string");
     expect(String(m.body)).not.toMatch(/\{[^}]+\}/);
