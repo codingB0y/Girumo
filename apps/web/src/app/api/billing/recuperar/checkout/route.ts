@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { addonNoStripe } from "@/lib/billing/instagram-contexto";
-import { checkoutRecuperarParams } from "@/lib/billing/recuperar-addon";
+import { checkoutRecuperarParams, precoRecuperar } from "@/lib/billing/recuperar-addon";
 import { contextoDoRecuperar } from "@/lib/billing/recuperar-contexto";
 import { getAppUrl, getStripe } from "@/lib/billing/stripe";
 import { resolveTenantCustomerId } from "@/lib/billing/tenant-customer";
@@ -24,6 +24,8 @@ export async function POST(req: Request) {
     assertBillingRole(ctx);
     const parsed = corpoSchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return Response.json({ error: "Confirme o aviso de privacidade para ativar." }, { status: 400 });
+    // Venda fechada: recusa antes de ler o banco, gravar o aviso ou chamar o Stripe.
+    if (!precoRecuperar()) return Response.json({ error: "O Recuperar ainda não está à venda." }, { status: 409 });
 
     const c = await contextoDoRecuperar(ctx.tenantId);
     if (c.bloqueio === "sem_plano") return Response.json({ error: "Assine um plano primeiro." }, { status: 409 });

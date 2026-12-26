@@ -7,8 +7,15 @@ import type Stripe from "stripe";
  */
 export const RECUPERAR_MENSAL_CENTS = 12_700;
 
+/**
+ * Fechada porque o módulo ainda não envia a mensagem de WhatsApp. Só reabrir quando o
+ * envio estiver no ar. Fechada, não há preço, mesmo com o STRIPE_PRICE_RECUPERAR preenchido.
+ */
+export const VENDA_DO_RECUPERAR_ABERTA = false;
+
 /** `trim`: valor colado no terminal pode trazer quebra de linha. Vazio = venda fechada. */
 export function precoRecuperar(): string | null {
+  if (!VENDA_DO_RECUPERAR_ABERTA) return null;
   return process.env.STRIPE_PRICE_RECUPERAR?.trim() || null;
 }
 
