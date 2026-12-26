@@ -51,7 +51,7 @@ before(async () => {
   ({ POST: webhook } = await import("@/app/api/billing/webhook/route"));
   stripe = (await import("./stripe")).getStripe();
   // O fim da assinatura procura add-on para cancelar junto.
-  stripe.subscriptions.list = (() => (async function* () {})()) as never;
+  stripe.subscriptions.list = stripe.checkout.sessions.list = (() => (async function* () {})()) as never;
   const anotar = <T>(nome: string, valor: T) => async (): Promise<T> => (efeitos.push(nome), valor);
   deps = {
     ...aplicar.DEPS,

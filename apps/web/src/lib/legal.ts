@@ -10,7 +10,7 @@
  * `LEGAL_EFFECTIVE_DATE` no mesmo commit.
  */
 
-export const LEGAL_VERSION = "2026-12-26.2";
+export const LEGAL_VERSION = "2026-12-26.3";
 export const LEGAL_EFFECTIVE_DATE = "26 de dezembro de 2026";
 
 /**

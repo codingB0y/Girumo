@@ -74,6 +74,7 @@ function world(start: { switches?: Partial<Record<Switch, boolean>>; row?: Saved
       await between?.();
       return { unknownCode: null, leftOn: c.features === null ? SWITCHES.filter((s) => state.switches[s]) : undefined, error: null };
     },
+    closePaidSetup: async () => ({ closed: false, error: null }),
     planGivesInstagram: async () => ({ gives: state.features?.includes("instagram") ?? false, error: state.fail === "read" ? "banco fora" : null }),
     async upsertSubscription(row: SubscriptionRow) {
       if (state.fail === "upsert") return { error: "banco fora" };

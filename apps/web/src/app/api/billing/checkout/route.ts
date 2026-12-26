@@ -1,6 +1,8 @@
 import { getAppUrl, getStripe } from "@/lib/billing/stripe";
 import { fechadoComAGente } from "@/lib/billing/plan-display";
 import { getStripePriceId, normalizePlanCode } from "@/lib/billing/plans";
+import { acertarNomeDoProduto } from "@/lib/billing/nome-do-produto";
+import { planByCode } from "@/lib/billing/plan-catalog";
 import { resolveTenantCustomerId } from "@/lib/billing/tenant-customer";
 import { checkoutSessionParams, temPlanoVivo, trialCheckoutDecision } from "@/lib/billing/checkout-session";
 import { trialEnabled } from "@/lib/billing/trial";
@@ -80,6 +82,8 @@ export async function POST(req: Request) {
         { status: 409 },
       );
     }
+
+    await acertarNomeDoProduto(stripe, priceId, planByCode(planCode));
 
     const appUrl = getAppUrl();
     // Sem idempotencyKey de proposito: uma chave estavel por tenant+plano
