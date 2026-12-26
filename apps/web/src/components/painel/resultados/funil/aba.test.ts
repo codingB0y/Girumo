@@ -14,8 +14,11 @@ const vitrine: PropsDaVitrine = {
   links: { cliques: 40, carga: "ok" },
   grupos: { lista: [], carga: "ok" },
   leads: { entradas: 8, clientes: 3, carga: "ok" },
-  pedidos: { lista: [{ value: 100 }], carga: "ok" },
   vendas: { dados: { total: 100, vendas: 1, campanhas: [{ id: null, total: 100 }] }, carga: "ok" },
+  porGrupo: {
+    dados: { mes: "2026-12", total: 100, vendas: 1, grupos: [], fora: { total: 100, vendas: 1 }, meses: ["2026-12"] },
+    carga: "ok", mes: "2026-12", agora: "2026-12", aoEscolherMes: () => {}, aoTentarDeNovo: () => {},
+  },
   campanhas: { lista: [], carga: "ok" },
   aoTentarDeNovo: () => {},
 };
@@ -43,7 +46,7 @@ test("ligada: a visão geral vai para o funil com todos os blocos, sem segundo c
     vitrine,
     funil: (_temVisita, visaoGeral) => React.createElement("div", null, visaoGeral),
   });
-  for (const bloco of ["Cliques", "Membros", "Clientes", "Vendas desde o início", "O caminho até a venda", "Quem mais juntou gente", "R\\$ por campanha", "De onde veio cada venda"]) {
+  for (const bloco of ["Cliques", "Membros", "Clientes", "Vendas desde o início", "O caminho até a venda", "Quem mais juntou gente", "R\\$ por campanha", "Quanto cada grupo vendeu"]) {
     assert.match(html, new RegExp(bloco));
   }
   assert.doesNotMatch(html, /<h1|Do clique ao cliente|Seções do Resultados/);

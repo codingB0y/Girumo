@@ -14,6 +14,7 @@ import {
   type SubscriptionRow,
   type WebhookStore,
 } from "./stripe-webhook";
+import type { PlanoDoPreco } from "./plano-da-assinatura";
 
 const TENANT = "11111111-1111-1111-1111-111111111111";
 const PLAN = "22222222-2222-2222-2222-222222222222";
@@ -75,6 +76,10 @@ type FakeOptions = {
   currentMetadata?: unknown;
   /** Falha do banco ao ler o metadata atual. */
   metadataError?: string | null;
+  /** Linhas de `plans` por `stripe_price_id` (padrão: preço fora do catálogo). */
+  plansByPrice?: Record<string, PlanoDoPreco[]>;
+  /** Falha do banco ao ler `plans`. */
+  plansError?: string | null;
 };
 
 /**
@@ -93,7 +98,9 @@ function makeStore(options: FakeOptions = {}) {
   const addonCancels: string[] = [];
   const addonStateCalls: AddonId[] = [];
   const invitesUsed: string[] = [];
+  const priceReads: string[] = [];
   let upsertError = options.upsertError ?? null;
+  let plansError = options.plansError ?? null;
   let trialHolder = options.trialHolder ?? null;
 
   const store: WebhookStore = {
@@ -114,6 +121,11 @@ function makeStore(options: FakeOptions = {}) {
     },
     async planGivesInstagram() {
       return { gives: false, error: null };
+    },
+    async planByPrice(priceId) {
+      priceReads.push(priceId);
+      if (plansError) return { plans: [], error: plansError };
+      return { plans: options.plansByPrice?.[priceId] ?? [], error: null };
     },
     async upsertSubscription(row): Promise<StoreResult> {
       if (upsertError) return { error: upsertError };
@@ -192,8 +204,10 @@ function makeStore(options: FakeOptions = {}) {
     addonStateCalls,
     invitesUsed,
     processedEvents,
+    priceReads,
     recuperaBanco: () => {
       upsertError = null;
+      plansError = null;
     },
   };
 }
@@ -1068,4 +1082,114 @@ test("addonDe reconhece só os add-ons conhecidos", () => {
   const desconhecidos: (Stripe.Metadata | null | undefined)[] = [{ addon: "outro" }, {}, null, undefined];
   for (const nao of desconhecidos) assert.equal(addonDe(nao), null);
   assert.equal(isAddon({ addon: "recuperar" }), true);
+});
+
+// ---------------------------------------------------------------------------
+// O plano é o do preço cobrado, não o do metadata
+// ---------------------------------------------------------------------------
+
+const NOVO: PlanoDoPreco = { id: "plano-novo", code: "NOVO", name: "Plano Novo", active: true, sort_order: 2 };
+const DO_PRECO = { price_novo: [NOVO] };
+
+function atualizada(over: { priceId?: string; unitAmount?: number | null; metadata?: Stripe.Metadata; id?: string } = {}) {
+  const price: Record<string, unknown> = { id: over.priceId ?? "price_novo" };
+  if (over.unitAmount !== null) price.unit_amount = over.unitAmount ?? 9900;
+  const sub = makeSubscription({
+    items: { data: [{ price }] } as unknown as Stripe.Subscription["items"],
+    ...(over.metadata ? { metadata: over.metadata } : {}),
+  });
+  return makeEvent({
+    id: over.id ?? "evt_troca",
+    type: "customer.subscription.updated",
+    data: { object: sub },
+  } as unknown as Partial<Stripe.Event>);
+}
+
+test("preço trocado no portal com metadata antigo: grava o plano do preço", async () => {
+  const f = makeStore({ plansByPrice: DO_PRECO });
+
+  await handleStripeEvent(atualizada(), f.store);
+
+  assert.equal(f.upserts[0].plan_id, "plano-novo");
+  assert.equal(f.upserts[0].metadata.plan_code, "NOVO");
+  assert.equal(f.upserts[0].stripe_price_id, "price_novo");
+  assert.equal(f.upserts[0].metadata.price_cents, 9900);
+});
+
+test("preço fora do catálogo: fica o plano do metadata", async () => {
+  const f = makeStore({ plansByPrice: DO_PRECO });
+
+  await handleStripeEvent(atualizada({ priceId: "price_avulso" }), f.store);
+
+  assert.equal(f.upserts[0].plan_id, PLAN);
+  assert.equal(f.upserts[0].metadata.plan_code, "GROWTH");
+});
+
+test("erro ao ler plans: 5xx, nada gravado, e o reenvio grava", async () => {
+  const f = makeStore({ plansByPrice: DO_PRECO, plansError: "plans fora do ar" });
+
+  const res = await handleStripeEvent(atualizada(), f.store);
+
+  assert.equal(res.status, 500);
+  assert.equal(f.upserts.length, 0);
+  assert.equal(f.processedEvents.size, 0);
+
+  f.recuperaBanco();
+  await handleStripeEvent(atualizada(), f.store);
+  assert.equal(f.upserts[0].plan_id, "plano-novo");
+});
+
+test("duas linhas com o mesmo preço: vale a do metadata; sem ela, a ativa", async () => {
+  const antiga = { ...NOVO, id: PLAN, code: "ANTIGA", active: false, sort_order: 1 };
+  const comDuas = { price_novo: [antiga, NOVO] };
+
+  const casada = makeStore({ plansByPrice: comDuas });
+  await handleStripeEvent(atualizada(), casada.store);
+  assert.equal(casada.upserts[0].plan_id, PLAN);
+
+  const solta = makeStore({ plansByPrice: comDuas });
+  await handleStripeEvent(atualizada({ metadata: { tenant_id: TENANT, plan_id: "outro" } }), solta.store);
+  assert.equal(solta.upserts[0].plan_id, "plano-novo", "a inativa tem sort_order menor e não pode ganhar");
+});
+
+test("metadata sem plan_id: preço conhecido grava; desconhecido é ignorado com aviso", async () => {
+  const metadata = { tenant_id: TENANT };
+  const conhecido = makeStore({ plansByPrice: DO_PRECO });
+  await handleStripeEvent(atualizada({ metadata }), conhecido.store);
+  assert.equal(conhecido.upserts[0].plan_id, "plano-novo");
+
+  const desconhecido = makeStore();
+  const res = await handleStripeEvent(atualizada({ metadata }), desconhecido.store);
+  assert.equal(res.status, 200);
+  assert.equal(desconhecido.upserts.length, 0);
+  assert.ok(desconhecido.logs.some((l) => l.event === "stripe.subscription.missing_metadata"));
+});
+
+test("sem tenant_id: ignora sem ler plans", async () => {
+  const f = makeStore({ plansError: "plans fora do ar" });
+
+  const res = await handleStripeEvent(atualizada({ metadata: { plan_id: PLAN } }), f.store);
+
+  assert.equal(res.status, 200);
+  assert.equal(f.upserts.length, 0);
+  assert.deepEqual(f.priceReads, []);
+  assert.ok(f.logs.some((l) => l.event === "stripe.subscription.missing_metadata"));
+});
+
+test("evento sem unit_amount grava price_cents null por cima do antigo", async () => {
+  const f = makeStore({ currentMetadata: { price_cents: 19700 } });
+
+  await handleStripeEvent(atualizada({ unitAmount: null }), f.store);
+
+  assert.equal(f.upserts[0].metadata.price_cents, null);
+});
+
+test("reentrega do mesmo evento de troca grava uma vez só", async () => {
+  const f = makeStore({ plansByPrice: DO_PRECO });
+
+  await handleStripeEvent(atualizada(), f.store);
+  const res = await handleStripeEvent(atualizada(), f.store);
+
+  assert.equal(res.body.duplicate, true);
+  assert.equal(f.upserts.length, 1);
 });

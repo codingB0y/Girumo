@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { TelaDeResultados } from "@/components/painel/resultados/tela-de-resultados";
 import { useJornada } from "@/components/painel/resultados/use-jornada";
+import { useVendasPorGrupo } from "@/components/painel/resultados/vitrine/use-vendas-por-grupo";
 import { buscar, buscarLista } from "@/lib/painel/carregar";
 import type { carregarContagemDeLeads } from "@/lib/painel/inicio-carga";
 import type { Group } from "@/lib/mock-data";
@@ -26,7 +27,6 @@ const FunilDaLoja = dynamic(
 type Campanha = { id: string; name: string; groupIds: string[]; slug?: string; createdAt: string };
 type TrackedLink = { campaignName?: string; clicks: number };
 type ContagemDeLeads = Awaited<ReturnType<typeof carregarContagemDeLeads>>;
-type Order = { id: string; value: number; group_name?: string | null };
 
 function ehContagemDeLeads(corpo: unknown): corpo is ContagemDeLeads {
   const c = corpo as Partial<ContagemDeLeads> | null;
@@ -35,22 +35,21 @@ function ehContagemDeLeads(corpo: unknown): corpo is ContagemDeLeads {
 
 export default function PainelResultados() {
   const { estado: jornada, perguntarDeNovo } = useJornada();
+  const porGrupo = useVendasPorGrupo();
   const [campanhas, setCampanhas] = useState<Campanha[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [links, setLinks] = useState<TrackedLink[]>([]);
   const [contagem, setContagem] = useState<ContagemDeLeads>({ total: 0, clientes: 0, novos: 0, ativos: 0 });
-  const [orders, setOrders] = useState<Order[]>([]);
   const [vendas, setVendas] = useState<VendasDaLoja>({ total: 0, vendas: 0, campanhas: [] });
   const [cargaDasCampanhas, setCargaDasCampanhas] = useState<Carga>("carregando");
   const [cargaDosGrupos, setCargaDosGrupos] = useState<Carga>("carregando");
   const [cargaDosLinks, setCargaDosLinks] = useState<Carga>("carregando");
   const [cargaDosLeads, setCargaDosLeads] = useState<Carga>("carregando");
-  const [cargaDosPedidos, setCargaDosPedidos] = useState<Carga>("carregando");
   const [cargaDasVendas, setCargaDasVendas] = useState<Carga>("carregando");
 
   /**
    * Uma carga por rota. Antes as consultas caíam num `.catch(() => [])`
-   * e o erro virava lista vazia — uma falha em /api/orders imprimia
+   * e o erro virava lista vazia — uma falha nas vendas imprimia
    * "R$ 0,00" em Vendas desde o início, com cara de caixa fechado.
    */
   const carregar = useCallback(() => {
@@ -60,7 +59,6 @@ export default function PainelResultados() {
     // Contados no servidor: a lista de /api/leads para em 1000 linhas, e contar
     // ela aqui subcontava a loja grande.
     void buscar("/api/leads/contagem", ehContagemDeLeads, setContagem, setCargaDosLeads);
-    void buscarLista<Order>("/api/orders", setOrders, setCargaDosPedidos);
     // Somadas no banco, pelo mesmo motivo dos leads.
     void buscar("/api/resultados/vendas", ehVendasDaLoja, setVendas, setCargaDasVendas);
   }, []);
@@ -80,11 +78,12 @@ export default function PainelResultados() {
         links: { cliques: totalClicks, carga: cargaDosLinks },
         grupos: { lista: groups, carga: cargaDosGrupos },
         leads: { entradas: contagem.total, clientes: contagem.clientes, carga: cargaDosLeads },
-        pedidos: { lista: orders, carga: cargaDosPedidos },
         vendas: { dados: vendas, carga: cargaDasVendas },
+        porGrupo,
         campanhas: { lista: campanhas, carga: cargaDasCampanhas },
         aoTentarDeNovo: () => {
           carregar();
+          porGrupo.aoTentarDeNovo();
           perguntarDeNovo();
         },
       }}

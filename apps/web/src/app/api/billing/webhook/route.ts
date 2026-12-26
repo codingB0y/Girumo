@@ -17,6 +17,7 @@ import {
   type DefaultCard,
   type WebhookStore,
 } from "@/lib/billing/stripe-webhook";
+import { nomeDoPlanoDaAssinatura, type PlanByPrice } from "@/lib/billing/plano-da-assinatura";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,7 +40,23 @@ function createStore(): WebhookStore {
     return { fingerprint: metodo.card?.fingerprint ?? null, last4: metodo.card?.last4 ?? null };
   }
 
+  // `plans` é catálogo global: sem filtro de tenant, de propósito (ver /api/plans).
+  const planByPrice: PlanByPrice = async (priceId) => {
+    const { data, error } = await supabase
+      .from("plans")
+      .select("id, code, name, active, sort_order")
+      .eq("stripe_price_id", priceId);
+    return { plans: data ?? [], error: error?.message ?? null };
+  };
+
+  async function nomeDoPlano(planId: string) {
+    const { data, error } = await supabase.from("plans").select("name").eq("id", planId).maybeSingle();
+    return { name: (data?.name as string | undefined) ?? null, error: error?.message ?? null };
+  }
+
   return {
+    planByPrice,
+
     async hasProcessedEvent(stripeEventId) {
       const { data, error } = await supabase
         .from("logs")
@@ -160,17 +177,12 @@ function createStore(): WebhookStore {
         const email = customer.deleted ? null : customer.email;
         if (!email) return { error: "customer sem e-mail" };
 
-        // `plans` é catálogo global: sem filtro de tenant, de propósito (ver /api/plans).
-        const { data: plano, error: planError } = await supabase
-          .from("plans")
-          .select("name")
-          .eq("id", subscription.metadata.plan_id)
-          .maybeSingle();
-        if (planError) return { error: planError.message };
+        const plano = await nomeDoPlanoDaAssinatura(subscription, planByPrice, nomeDoPlano);
+        if (plano.error) return { error: plano.error };
 
         const cartao = await lerCartao(subscription);
         const { subject, html } = trialEndingEmail({
-          planName: (plano?.name as string | undefined) ?? "seu plano",
+          planName: plano.name ?? "seu plano",
           amountCents,
           chargeAt: new Date(subscription.trial_end * 1000).toISOString(),
           cardLast4: cartao.last4,

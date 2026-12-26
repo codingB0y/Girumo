@@ -43,6 +43,12 @@ function world(start: { switches?: Partial<Record<Switch, boolean>>; row?: Saved
     hasProcessedEvent: async (id) => ({ found: processed.has(id), error: null }),
     markEventProcessed: async ({ stripeEventId }) => (processed.add(stripeEventId), ok),
     currentSubscription: async () => ({ metadata: null, saved: state.row && { ...state.row }, error: state.fail === "read" ? "banco fora" : null }),
+    // O preço diz o plano; o metadata fica no da compra, como no portal.
+    planByPrice: async (priceId) => {
+      const id = priceId.replace("price_", "");
+      const plan = PLANS.get(id);
+      return { plans: plan ? [{ id, code: plan.code, name: plan.name, active: true, sort_order: null }] : [], error: null };
+    },
     async applyPlan({ planId, keepOldStore, onlyIfChanged }) {
       if (state.fail === "apply") return { unknownCode: null, error: "banco fora" };
       const plan = planId === null ? null : PLANS.get(planId);
@@ -89,7 +95,7 @@ function world(start: { switches?: Partial<Record<Switch, boolean>>; row?: Saved
   let second = 1_798_000_000;
   let serial = 0;
   const subscription = ({ id, plan, status, metadata }: Sub): Stripe.Subscription =>
-    ({ id, customer: "cus_exemplo", status, cancel_at_period_end: false, canceled_at: null, metadata: { tenant_id: TENANT, plan_id: plan, ...metadata }, items: { data: [{ price: { id: `price_${plan}` } }] } }) as unknown as Stripe.Subscription;
+    ({ id, customer: "cus_exemplo", status, cancel_at_period_end: false, canceled_at: null, metadata: { tenant_id: TENANT, plan_id: PLANS.has(plan) ? "plan_p" : plan, ...metadata }, items: { data: [{ price: { id: `price_${plan}` } }] } }) as unknown as Stripe.Subscription;
   const send = (type: string, object: unknown, at = ++second, id = `evt_${++serial}`) =>
     handleStripeEvent({ id, type, created: at, data: { object } } as unknown as Stripe.Event, store);
   /** Evento de assinatura. */
