@@ -13,9 +13,9 @@ export type AcquisitionReport = {
   sources: ReportRow[];
 };
 
-/** Os números da página principal nos últimos `days` dias, contados no banco. */
-export async function getAcquisitionReport(days: number): Promise<AcquisitionReport> {
-  const { data, error } = await getSupabaseAdmin().rpc("acquisition_report", { p_days: days });
-  if (error) throw new Error(`acquisition_report: ${error.message}`);
+/** Os números de uma página de venda (`path`, sem a busca) nos últimos `days` dias, contados no banco. */
+export async function getAcquisitionReport(path: string, days: number): Promise<AcquisitionReport> {
+  const { data, error } = await getSupabaseAdmin().rpc("acquisition_page_report", { p_path: path, p_days: days });
+  if (error) throw new Error(`acquisition_page_report: ${error.message}`);
   return data as AcquisitionReport;
 }

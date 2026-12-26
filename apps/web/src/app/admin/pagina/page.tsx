@@ -1,42 +1,56 @@
-import { getAcquisitionReport, type AcquisitionReport, type ReportRow } from "@/lib/analytics/acquisition-report";
+import { ENDERECO } from "@/components/home/conteudo";
 import { requireAdmin } from "@/lib/admin-guard";
+import { getAcquisitionReport, type AcquisitionReport, type ReportRow } from "@/lib/analytics/acquisition-report";
 
 export const dynamic = "force-dynamic";
 
 const PERIODOS = [7, 30] as const;
 
+const PAGINAS = [
+  { rota: "/", nome: "Página principal" },
+  { rota: ENDERECO, nome: `Página em ${ENDERECO}` },
+] as const;
+
 const PLANOS: Record<string, string> = { p: "Plano P", m: "Plano M", g: "Plano G", "": "Sem plano escolhido" };
 
 export default async function AdminPaginaPage() {
   await requireAdmin();
-  const relatorios = await Promise.all(PERIODOS.map(getAcquisitionReport));
+  const relatorios = await Promise.all(
+    PAGINAS.map(({ rota }) => Promise.all(PERIODOS.map((dias) => getAcquisitionReport(rota, dias)))),
+  );
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-6">
       {/* No celular o botão do menu fica por cima do canto esquerdo. */}
       <div className="pl-12 lg:pl-0">
-        <h1 className="font-display text-2xl font-extrabold tracking-tight">Página principal</h1>
+        <h1 className="font-display text-2xl font-extrabold tracking-tight">Páginas de venda</h1>
         <p className="mt-1 text-sm text-aco/70">Quem abriu a página, onde tocou e de onde veio. Horário de Brasília.</p>
       </div>
-      <div className="grid gap-6 xl:grid-cols-2">
-        {relatorios.map((relatorio, i) => (
-          <Periodo key={PERIODOS[i]} dias={PERIODOS[i]} relatorio={relatorio} />
-        ))}
-      </div>
+      {PAGINAS.map(({ rota, nome }, i) => (
+        <section key={rota} aria-labelledby={`pagina-${i}`} className="space-y-4">
+          <h2 id={`pagina-${i}`} className="font-display text-lg font-bold">
+            {nome}
+          </h2>
+          <div className="grid gap-6 xl:grid-cols-2">
+            {PERIODOS.map((dias, j) => (
+              <Periodo key={dias} id={`pagina-${i}-${dias}`} dias={dias} relatorio={relatorios[i][j]} />
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }
 
-function Periodo({ dias, relatorio }: { dias: number; relatorio: AcquisitionReport }) {
-  const titulo = `periodo-${dias}`;
+function Periodo({ id, dias, relatorio }: { id: string; dias: number; relatorio: AcquisitionReport }) {
   return (
     <section
-      aria-labelledby={titulo}
+      aria-labelledby={id}
       className="min-w-0 rounded-2xl border border-volt-950/[0.06] bg-white p-5 shadow-sm"
     >
-      <h2 id={titulo} className="font-display text-base font-bold">
+      <h3 id={id} className="font-display text-base font-bold">
         Últimos {dias} dias
-      </h2>
+      </h3>
       {relatorio.visits === 0 ? (
         <p className="mt-4 text-sm text-aco/70">Ainda não teve visita.</p>
       ) : (
@@ -69,7 +83,7 @@ function Numero({ rotulo, valor }: { rotulo: string; valor: number }) {
 function Lista({ titulo, linhas, nome }: { titulo: string; linhas: ReportRow[]; nome: (bruto: string) => string }) {
   return (
     <div className="min-w-0">
-      <h3 className="text-sm font-bold">{titulo}</h3>
+      <h4 className="text-sm font-bold">{titulo}</h4>
       {linhas.length === 0 ? (
         <p className="mt-2 text-sm text-aco/55">Nenhum ainda.</p>
       ) : (

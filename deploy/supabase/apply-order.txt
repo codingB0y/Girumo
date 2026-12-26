@@ -853,3 +853,7 @@ apps/web/supabase/migrations/20261226120000_acquisition_report.sql
 # [Planos G]
 # 26/12: Montagem do G: setup_orders, o prazo e como a loja estava antes. Muda a baseline só pela tabela (ACL e regra: infra/tests/setup-orders-check.sql).
 apps/web/supabase/migrations/20261226150000_setup_orders.sql
+
+# [M1-C]
+# 26/12: acquisition_page_report, os numeros de cada pagina de venda (/ e /lp2) para /admin/pagina. acquisition_report passa a chamar ela. Muda a baseline so pela funcao nova (ACL e conta: infra/tests/medicao-relatorio-check.sql).
+apps/web/supabase/migrations/20261226160000_acquisition_page_report.sql

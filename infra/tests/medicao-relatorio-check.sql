@@ -1,4 +1,5 @@
--- Conferencia da migracao 20261226120000_acquisition_report.sql. Tudo entre begin e rollback.
+-- Conferencia das migracoes 20261226120000_acquisition_report.sql e 20261226160000_acquisition_page_report.sql.
+-- Tudo entre begin e rollback.
 -- As datas sao de 2001: nenhuma outra linha da tabela entra na conta.
 begin;
 
@@ -22,13 +23,23 @@ values
   ('page_view',      '/precos', null,     null, 'visita-f1', 'outra-porta', null, '2001-06-13 12:00Z'),
   ('page_view',      '/',       null,     null, 'visita-f1', null, null, '2001-06-13 12:01Z'),
   -- So outra pagina: nao entra.
-  ('page_view',      '/lp4',    null,     null, 'visita-e1', null, null, '2001-06-15 12:00Z');
+  ('page_view',      '/lp4',    null,     null, 'visita-e1', null, null, '2001-06-15 12:00Z'),
+  -- Visita G: so a /lp2, viu o preco e tocou no WhatsApp.
+  ('page_view',      '/lp2',    null,     null, 'visita-g1', null, null, '2001-06-15 12:00Z'),
+  ('section_view',   '/lp2',    'planos', null, 'visita-g1', null, null, '2001-06-15 12:01Z'),
+  ('whatsapp_click', '/lp2',    'topo',   null, 'visita-g1', null, null, '2001-06-15 12:02Z'),
+  -- Visita I: a busca junto do caminho, como nas linhas antigas.
+  ('page_view',      '/lp2?utm_source=x', null, null, 'visita-i1', null, null, '2001-06-15 12:00Z'),
+  -- Caminho que so comeca igual: nao e a /lp2.
+  ('page_view',      '/lp20',   null,     null, 'visita-h1', null, null, '2001-06-15 12:00Z');
 
 do $$
 declare
   sete   jsonb := public.acquisition_report(7,  '2001-06-15 18:00Z');
   trinta jsonb := public.acquisition_report(30, '2001-06-15 18:00Z');
   vazio  jsonb := public.acquisition_report(7,  '1999-01-01 00:00Z');
+  raiz   jsonb := public.acquisition_page_report('/', 7, '2001-06-15 18:00Z');
+  lp2    jsonb := public.acquisition_page_report('/lp2', 7, '2001-06-15 18:00Z');
   esperado jsonb := jsonb_build_object(
     'visits', 4,
     'reachedPrice', 1,
@@ -40,15 +51,25 @@ begin
   if sete <> esperado then
     raise exception 'FALHOU: 7 dias deu %', sete;
   end if;
+  if raiz <> esperado then
+    raise exception 'FALHOU: a principal pela funcao nova deu %', raiz;
+  end if;
+  if lp2 <> '{"visits":2,"reachedPrice":1,"whatsapp":[{"name":"topo","total":1}],"signups":[],"questions":[],"sources":[{"name":"Direto","total":2}]}'::jsonb then
+    raise exception 'FALHOU: a /lp2 deu %', lp2;
+  end if;
   if (trinta ->> 'visits')::int <> 5 then
     raise exception 'FALHOU: 30 dias deu %', trinta;
   end if;
   if vazio <> '{"visits":0,"reachedPrice":0,"whatsapp":[],"signups":[],"questions":[],"sources":[]}'::jsonb then
     raise exception 'FALHOU: janela vazia deu %', vazio;
   end if;
-  if has_function_privilege('anon', 'public.acquisition_report(integer, timestamptz)', 'execute')
-     or has_function_privilege('authenticated', 'public.acquisition_report(integer, timestamptz)', 'execute') then
-    raise exception 'FALHOU: acquisition_report executa fora do servidor';
+  if exists (
+    select 1
+      from unnest(array['public.acquisition_report(integer, timestamptz)',
+                        'public.acquisition_page_report(text, integer, timestamptz)']) as f(assinatura),
+           unnest(array['anon', 'authenticated']) as p(papel)
+     where has_function_privilege(p.papel, f.assinatura, 'execute')) then
+    raise exception 'FALHOU: o relatorio executa fora do servidor';
   end if;
 end $$;
 
