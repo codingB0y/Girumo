@@ -93,7 +93,9 @@ test("sources root metadata and social preview from the brand contract", () => {
   assert.match(pageSource, /title:\s*\{\s*absolute:\s*\S/);
   assert.match(pageSource, /Girumo/);
   assert.doesNotMatch(pageSource, /HubFlow/i);
-  assert.match(pageSource, /images:\s*\[BRAND\.ogAsset\]/);
+  // A home tem imagem própria no link: a pergunta da página, não a frase da marca.
+  const imagemDoLink = pageSource.match(/IMAGEM_DO_LINK = "([^"]+)"/)?.[1] ?? "sem imagem do link";
+  assert.equal(existsSync(path.join(appRoot, "public", imagemDoLink.replace(/^\/+/, ""))), true, imagemDoLink);
   assert.doesNotMatch(pageSource, /\/product\/painel-home\.png/);
 });
 
