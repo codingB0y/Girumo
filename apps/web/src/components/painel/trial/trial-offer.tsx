@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { abrirCheckout } from "@/lib/billing/checkout-client";
 import { formatarPreco, planosParaOferecer, type PlanoCatalogo } from "@/lib/billing/plan-display";
+import { guardarPlano, lerPlanoGuardado, planoInicial } from "@/lib/billing/plano-escolhido";
 import { datasDoTeste } from "@/lib/billing/trial-copy";
 
 import { useFocusTrap } from "../use-focus-trap";
@@ -42,8 +43,8 @@ export function TrialOffer({ onClose }: TrialOfferProps) {
       .then((d) => {
         const lista = planosParaOferecer(Array.isArray(d) ? d : []);
         setPlanos(lista);
-        // Começa no do meio, como no mockup aprovado.
-        setEscolhido(lista[Math.min(1, lista.length - 1)]?.code ?? null);
+        // O da letra com que ela chegou; sem isso, o do meio, como no mockup aprovado.
+        setEscolhido(planoInicial(lista, lerPlanoGuardado()));
       })
       .catch(() => setPlanos([]))
       .finally(() => setCarregando(false));
@@ -185,7 +186,11 @@ export function TrialOffer({ onClose }: TrialOfferProps) {
                       name="plano-teste"
                       value={p.code}
                       checked={marcado}
-                      onChange={() => setEscolhido(p.code)}
+                      onChange={() => {
+                        setEscolhido(p.code);
+                        // Quem volta do checkout encontra o que tinha marcado.
+                        guardarPlano(p.code);
+                      }}
                       className="sr-only"
                     />
                     {/* O plano escolhido não pode ser só a cor da borda (WCAG 1.4.1): o
