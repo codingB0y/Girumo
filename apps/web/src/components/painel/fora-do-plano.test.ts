@@ -16,15 +16,23 @@ test("diz o que faz, em que tamanho vem e o preço do catálogo", () => {
   assert.match(html({ recurso: "bling", podePedir: false }), /Vem no G, R\$ 697 por mês\./);
 });
 
-test("quem pode pedir ganha o link do WhatsApp, em nova aba, com a letra certa", () => {
-  const h = html({ recurso: "yampi", podePedir: true });
+test("o M ela assina sozinha: o botão leva à aba Plano, na mesma aba do navegador", () => {
+  for (const recurso of ["ads", "yampi", "full_site"] as const) {
+    const h = html({ recurso, podePedir: true });
+    assert.match(h, /<a href="\/painel\/configuracoes\?secao=plano"[^>]*>Quero o M<\/a>/, recurso);
+    assert.doesNotMatch(h, /wa\.me|_blank/, recurso);
+  }
+});
+
+test("o G é fechado com a gente: o link do WhatsApp, em nova aba, com a letra certa", () => {
+  const h = html({ recurso: "bling", podePedir: true });
   const link = h.match(/<a [^>]*>/)?.[0] ?? "";
   assert.match(link, /target="_blank"/);
   assert.match(link, /rel="noopener noreferrer"/);
   assert.match(link, /min-h-11/);
   const href = new URL(link.match(/href="([^"]+)"/)![1].replaceAll("&amp;", "&"));
-  assert.equal(href.searchParams.get("text"), "Oi, Igor. Uso a Girumo e quero passar para o M.");
-  assert.match(h, />Quero o M</);
+  assert.equal(href.searchParams.get("text"), "Oi, Igor. Uso a Girumo e quero passar para o G.");
+  assert.match(h, />Quero o G</);
 });
 
 test("sem moldura: dentro de um cartão que já tem título", () => {

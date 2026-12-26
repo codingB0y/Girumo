@@ -20,7 +20,7 @@
 >   reconectar); o `GET /api/integracoes/bling` traz `fora_do_plano: "g"` nesse mesmo caso.
 > - Site completo (`size: "m"`), só em página de modelo diferente de `grupo-vip`: `POST /api/site/paginas`,
 >   `POST /api/site/paginas/[id]/publicar` (também com a página já no ar) e `…/versoes/[versao]` (antes de trocar o
->   rascunho). Parar teste A/B, rascunho, situação, endereço, busca e apagar nunca travam. `GET /api/site` traz
+>   rascunho) e `…/teste` (começar). Parar teste A/B, rascunho, situação, endereço, busca e apagar nunca travam. `GET /api/site` traz
 >   `foraDoPlano: "m"` nesses modelos, com `grupo-vip` em primeiro; `GET /api/site/paginas/[id]`, na página deles; e
 >   `GET /api/site/status` só responde `enabled: true` se a loja tem uma delas no ar ou pausada.
 > - Domínio do site (`size: "m"`): `POST /api/dominio?uso=site` e `/verificar?uso=site` (domínio já ativo responde como
