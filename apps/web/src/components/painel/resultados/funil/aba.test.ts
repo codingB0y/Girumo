@@ -15,6 +15,7 @@ const vitrine: PropsDaVitrine = {
   grupos: { lista: [], carga: "ok" },
   leads: { entradas: 8, clientes: 3, carga: "ok" },
   pedidos: { lista: [{ value: 100 }], carga: "ok" },
+  vendas: { dados: { total: 100, vendas: 1, campanhas: [{ id: null, total: 100 }] }, carga: "ok" },
   campanhas: { lista: [], carga: "ok" },
   aoTentarDeNovo: () => {},
 };

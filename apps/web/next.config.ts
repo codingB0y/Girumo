@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 
 import { FIRST_PARTY_HOST_PATTERN, LINK_NA_CONFIG, RAIZ_DOMINIO, SITE_HOST_PATTERN } from "./src/lib/custom-domains/host";
-import { appDomainRedirects, bioDomainRedirects, chatDomainRedirects, PUBLIC_SITE_HOST, rastreioDomainRedirects, siteDomainRedirects } from "./src/lib/domain-redirects";
+import { appDomainRedirects, bioDomainRedirects, chatDomainRedirects, PUBLIC_SITE_HOST, rastreioDomainRedirects, retiredHomeRedirects, siteDomainRedirects } from "./src/lib/domain-redirects";
 import { SENTRY_CSP_HOST } from "./src/lib/observability/sentry-options";
 
 /**
@@ -207,6 +207,8 @@ const nextConfig: NextConfig = {
       ...chatDomainRedirects(),
       // Páginas-modelo das lojas só no www (Jornada, M2). Lista e teste em domain-redirects.ts.
       ...siteDomainRedirects(),
+      // Homes antigas aposentadas: vão para `/` guardando a query. Lista e teste em domain-redirects.ts.
+      ...retiredHomeRedirects(),
     ];
   },
   /**

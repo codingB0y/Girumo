@@ -15,16 +15,16 @@ próprio loader dele (`next@15.5.24`, 01/10/2026), só o subset **latin**, que e
 | `manrope`             | Manrope (variável)  | `manrope-latin.woff2`                   | `app/layout.tsx` |
 | `ibm-plex-sans`       | IBM Plex Sans (var.)| `ibm-plex-sans-latin.woff2`             | `app/layout.tsx` |
 | `ibm-plex-mono`       | IBM Plex Mono       | `ibm-plex-mono-latin-{400,500}.woff2`   | `app/layout.tsx` |
-| `archivo`             | Archivo (wght+wdth) | `archivo-latin.woff2`                   | painel, `/`, `/lp3` |
+| `archivo`             | Archivo (wght+wdth) | `archivo-latin.woff2`                   | painel, `/` |
 | `league-spartan`      | League Spartan      | `league-spartan-latin.woff2`            | `lp-atacado` |
-| `martian-mono`        | Martian Mono        | `martian-mono-latin.woff2`              | `/lp3` |
+| `martian-mono`        | Martian Mono        | `martian-mono-latin.woff2`              | nenhuma tela hoje |
 | `bricolage-grotesque` | Bricolage Grotesque | `bricolage-grotesque-latin.woff2`       | páginas v3 (impacto) |
 | `fraunces`            | Fraunces            | `fraunces-latin.woff2`                  | páginas v3 (editorial) |
 
 Cada `localFont()` usa `adjustFontFallback: false` e aponta para uma face de
 `fallbacks.css`, com as métricas que o `next/font/google` usava. Não é detalhe de swap:
 caractere que a fonte não tem (→, ✓, ★) é desenhado sempre pelo fallback, e as
-métricas que o `next/font/local` calcula sozinho alargavam a seta do letreiro da `/lp3`.
+métricas que o `next/font/local` calcula sozinho já alargaram a seta de um letreiro.
 Família nova: copiar as métricas de `calculateSizeAdjustValues` em
 `next/dist/server/font-utils`.
 

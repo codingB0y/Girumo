@@ -16,6 +16,8 @@
  * `app`, onde o cookie mora.
  */
 
+import { FIRST_PARTY_HOST_PATTERN } from "./custom-domains/host";
+
 export const PUBLIC_SITE_HOST = "www.girumo.com.br";
 export const APP_HOST = "app.girumo.com.br";
 export const APEX_HOST = "girumo.com.br";
@@ -103,6 +105,19 @@ export function chatDomainRedirects(): HostRedirect[] {
  */
 export function siteDomainRedirects(): HostRedirect[] {
   return soNoWww("/s", ":path+");
+}
+
+/**
+ * `/lp3` e `/lp4` foram aposentadas: quem chega por um endereço antigo vai para a home. O Next repassa a query, então o
+ * `utm_*` do anúncio não se perde. Só em host do Girumo: no domínio de uma loja o mesmo caminho pode ser um link dela.
+ */
+export function retiredHomeRedirects(): HostRedirect[] {
+  return ["/lp3", "/lp4"].map((source) => ({
+    source,
+    has: [{ type: "host" as const, value: FIRST_PARTY_HOST_PATTERN }],
+    destination: "/",
+    permanent: true as const,
+  }));
 }
 
 function soNoWww(prefixo: "/bio" | "/rastreio" | "/chat" | "/s", resto: ":path*" | ":path+" = ":path*"): HostRedirect[] {

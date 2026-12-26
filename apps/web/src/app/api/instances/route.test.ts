@@ -186,7 +186,7 @@ test("POST do número do atendimento sem Recuperar nem Rastreio: 403 e nada é c
   const res = await POST(pedir("POST", { purpose: "privado" }));
   assert.equal(res.status, 403);
   assert.deepEqual(await res.json(), {
-    error: "O número do atendimento vem com o Recuperar ou o Rastreio. Ative um deles primeiro.",
+    error: "O número do atendimento vem com o Recuperar ou o Rastreio.",
     code: "privado_sem_addon",
   });
   assert.equal(feitas("POST", "/rest/v1/instances").length, 0);
