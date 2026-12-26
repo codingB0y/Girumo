@@ -77,7 +77,7 @@ export function QuantoCadaGrupoVendeu({ dados, carga, mes, agora, aoEscolherMes,
           </div>
         ) : (
           <>
-            <p className="mt-1 max-w-[60ch] text-13 text-slate-600">
+            <p className="mt-1 text-13 text-slate-600">
               Se a cliente está em dois grupos, a venda vai para o primeiro em que a Girumo viu ela.
             </p>
             {grupos.length > 0 && (
