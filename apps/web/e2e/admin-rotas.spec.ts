@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
+
+import { ehBancoDeTeste } from "./banco-de-teste";
 import {
   CONTEUDO_ESPERADO_ADMIN,
   TEM_ACESSO_AO_BANCO,
@@ -114,3 +117,32 @@ async function provarQueMostraODado(
       "estado-vazio. E exatamente o defeito do B.1 — a tela renderizou sem o dado, sem erro nenhum.",
   ).toBeHidden();
 }
+
+/** A tela da página principal soma o que está no banco. Só grava em banco de teste. */
+test.describe("/admin/pagina mostra o que a página mediu", () => {
+  exigeCredenciaisAdmin();
+
+  test("visitas e toques aparecem nos dois períodos", async ({ page }) => {
+    const url = process.env.E2E_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "";
+    const chave = process.env.E2E_SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+    test.skip(!chave || !ehBancoDeTeste(url), "Precisa da service role do banco de teste, dev ou local.");
+
+    const marca = Date.now();
+    const botao = `e2e-${marca}`;
+    const visita = { source_path: "/", visit_id: `e2e-visita-${marca}` };
+    const banco = createClient(url, chave, { auth: { autoRefreshToken: false, persistSession: false } });
+    const { error } = await banco.from("acquisition_events").insert([
+      { ...visita, event_name: "page_view", placement: null },
+      { ...visita, event_name: "whatsapp_click", placement: botao },
+      { ...visita, event_name: "whatsapp_click", placement: botao },
+    ]);
+    expect(error).toBeNull();
+
+    await page.goto("/admin/pagina");
+    for (const dias of [7, 30]) {
+      const periodo = page.getByRole("region", { name: `Últimos ${dias} dias` });
+      await expect(periodo.getByRole("listitem").filter({ hasText: botao })).toHaveText(`${botao}2`);
+      await expect(periodo.getByText("Chegaram ao preço")).toBeVisible();
+    }
+  });
+});

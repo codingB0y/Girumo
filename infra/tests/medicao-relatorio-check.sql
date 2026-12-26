@@ -1,0 +1,52 @@
+-- Conferencia da migracao 20261226120000_acquisition_report.sql. Tudo entre begin e rollback.
+-- As datas sao de 2001: nenhuma outra linha da tabela entra na conta.
+begin;
+
+insert into public.acquisition_events
+  (event_name, source_path, placement, plan, visit_id, utm_source, referrer, created_at)
+values
+  -- Visita A: de anuncio, viu o preco, tocou no WhatsApp duas vezes.
+  ('page_view',      '/',       null,     null, 'visita-a1', 'anuncio', null, '2001-06-15 12:00Z'),
+  ('section_view',   '/',       'planos', null, 'visita-a1', 'anuncio', null, '2001-06-15 12:01Z'),
+  ('whatsapp_click', '/',       'rodape', null, 'visita-a1', 'anuncio', null, '2001-06-15 12:02Z'),
+  ('whatsapp_click', '/',       'rodape', null, 'visita-a1', 'anuncio', null, '2001-06-15 12:03Z'),
+  -- Visita B: veio do Google, abriu uma duvida e tocou no plano M.
+  ('page_view',      '/',       null,     null, 'visita-b1', null, 'https://www.google.com', '2001-06-14 12:00Z'),
+  ('faq_open',       '/',       'preco-alto', null, 'visita-b1', null, null, '2001-06-14 12:01Z'),
+  ('signup_click',   '/',       'planos-m', 'm', 'visita-b1', null, null, '2001-06-14 12:02Z'),
+  -- Visita C: direta, meia-noite e um de Brasilia no primeiro dia dos 7.
+  ('page_view',      '/',       null,     null, 'visita-c1', null, null, '2001-06-09 03:01Z'),
+  -- Visita D: um minuto antes da meia-noite, so entra nos 30 dias.
+  ('page_view',      '/',       null,     null, 'visita-d1', null, null, '2001-06-09 02:59Z'),
+  -- Outra pagina nao entra.
+  ('page_view',      '/lp4',    null,     null, 'visita-e1', null, null, '2001-06-15 12:00Z');
+
+do $$
+declare
+  sete   jsonb := public.acquisition_report(7,  '2001-06-15 18:00Z');
+  trinta jsonb := public.acquisition_report(30, '2001-06-15 18:00Z');
+  vazio  jsonb := public.acquisition_report(7,  '1999-01-01 00:00Z');
+  esperado jsonb := jsonb_build_object(
+    'visits', 3,
+    'reachedPrice', 1,
+    'whatsapp',  '[{"name":"rodape","total":2}]'::jsonb,
+    'signups',   '[{"name":"m","total":1}]'::jsonb,
+    'questions', '[{"name":"preco-alto","total":1}]'::jsonb,
+    'sources',   '[{"name":"Direto","total":1},{"name":"anuncio","total":1},{"name":"google.com","total":1}]'::jsonb);
+begin
+  if sete <> esperado then
+    raise exception 'FALHOU: 7 dias deu %', sete;
+  end if;
+  if (trinta ->> 'visits')::int <> 4 then
+    raise exception 'FALHOU: 30 dias deu %', trinta;
+  end if;
+  if vazio <> '{"visits":0,"reachedPrice":0,"whatsapp":[],"signups":[],"questions":[],"sources":[]}'::jsonb then
+    raise exception 'FALHOU: janela vazia deu %', vazio;
+  end if;
+  if has_function_privilege('anon', 'public.acquisition_report(integer, timestamptz)', 'execute')
+     or has_function_privilege('authenticated', 'public.acquisition_report(integer, timestamptz)', 'execute') then
+    raise exception 'FALHOU: acquisition_report executa fora do servidor';
+  end if;
+end $$;
+
+rollback;

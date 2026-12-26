@@ -20,6 +20,7 @@ import {
   Bell,
   KanbanSquare,
   Plug,
+  Globe,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
@@ -34,6 +35,7 @@ const SECTIONS = [
       { href: "/admin/instancias", label: "Instâncias", icon: Smartphone },
       { href: "/admin/agentes", label: "Agentes IA", icon: Bot },
       { href: "/admin/funil", label: "Funil", icon: Funnel },
+      { href: "/admin/pagina", label: "Página principal", icon: Globe },
     ],
   },
   {

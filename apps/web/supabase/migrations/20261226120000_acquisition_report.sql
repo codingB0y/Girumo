@@ -1,0 +1,60 @@
+-- Os numeros da pagina principal para /admin/pagina, contados no banco.
+--
+-- A janela e de dias inteiros no horario de Brasilia, contando hoje. "Chegou ao preco" e a secao
+-- `planos` (ou `preco`) vista. A origem e a da primeira linha de cada visita: utm_source, ou o site
+-- de onde veio, ou 'Direto'.
+create or replace function public.acquisition_report(p_days integer, p_now timestamptz default now())
+returns jsonb
+language sql
+stable
+set search_path = public
+as $$
+  with janela as (
+    select (date_trunc('day', p_now at time zone 'America/Sao_Paulo') - make_interval(days => p_days - 1))
+             at time zone 'America/Sao_Paulo' as desde
+  ), eventos as (
+    select e.id, e.event_name, e.placement, e.plan, e.visit_id, e.utm_source, e.referrer, e.created_at
+      from public.acquisition_events e, janela j
+     where e.created_at >= j.desde
+       and e.created_at <= p_now
+       -- Linhas antigas guardavam a busca junto do caminho.
+       and (e.source_path = '/' or e.source_path like '/?%')
+  ), origens as (
+    select distinct on (visit_id)
+           coalesce(utm_source,
+                    nullif(regexp_replace(referrer, '^[a-z-]+://(www\.)?([^/?#]*).*$', '\2'), ''),
+                    'Direto') as nome
+      from eventos
+     where visit_id is not null
+     order by visit_id, created_at, id
+  ), contagens as (
+    select 'whatsapp' as lista, coalesce(placement, '') as nome, count(*) as total
+      from eventos where event_name = 'whatsapp_click' group by 2
+    union all
+    select 'signups', coalesce(plan, ''), count(*) from eventos where event_name = 'signup_click' group by 2
+    union all
+    select 'questions', coalesce(placement, ''), count(*) from eventos where event_name = 'faq_open' group by 2
+    union all
+    select 'sources', nome, count(*) from origens group by 2
+  ), ordenadas as (
+    select lista, nome, total, row_number() over (partition by lista order by total desc, nome) as posicao
+      from contagens
+  )
+  select jsonb_build_object(
+           'visits', (select count(distinct visit_id) from eventos),
+           'reachedPrice', (select count(distinct visit_id) from eventos
+                             where event_name = 'section_view' and placement in ('planos', 'preco')),
+           'whatsapp', '[]'::jsonb, 'signups', '[]'::jsonb, 'questions', '[]'::jsonb, 'sources', '[]'::jsonb
+         )
+         || coalesce((
+              select jsonb_object_agg(lista, linhas)
+                from (select lista,
+                             jsonb_agg(jsonb_build_object('name', nome, 'total', total) order by posicao) as linhas
+                        from ordenadas
+                       where posicao <= 10
+                       group by lista) por_lista
+            ), '{}'::jsonb);
+$$;
+
+revoke all on function public.acquisition_report(integer, timestamptz) from public, anon, authenticated;
+grant execute on function public.acquisition_report(integer, timestamptz) to service_role;
