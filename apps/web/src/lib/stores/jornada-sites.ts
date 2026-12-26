@@ -7,9 +7,12 @@ import { ID_PUBLICO_RE } from "@/lib/chat/schema";
 import { getPublicSiteUrl } from "@/lib/brand";
 import { avisoDeLojaNova, politicaDaMarca } from "@/lib/jornada/aviso-inicial";
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
+import { lerMarca } from "@/lib/modelos/marca";
 import { enderecoPublico } from "@/lib/modelos/publicar";
 import { getCustomDomain } from "@/lib/stores/custom-domains";
 import { ajustesDoSite } from "@/lib/stores/site-ajustes";
+import { listarPaginas } from "@/lib/stores/site-paginas";
+import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /**
@@ -157,12 +160,22 @@ export async function paginasDaLoja(tenantId: string) {
   };
 }
 
-/** A política dos Dados da loja. Falha de leitura não impede a linha de nascer: nasce sem link. */
+/**
+ * A política dos Dados da loja. Falha de leitura não impede a linha de nascer: nasce sem link. Caminho da própria loja só
+ * vale com a página no ar: link para 404 ficaria gravado, e a tela não pediria outro.
+ */
 async function linkDaPoliticaDaLoja(tenantId: string): Promise<string | null> {
   try {
     const loja = await paginasDaLoja(tenantId);
-    return loja ? politicaDaMarca(loja.marca, loja.endereco) : null;
-  } catch {
+    if (!loja) return null;
+    const noAr = new Set<string>();
+    const temCaminho = lerMarca(loja.marca).politicas.some((p) => p.url.startsWith("/"));
+    if (temCaminho && (await getSiteEnabled(tenantId))) {
+      for (const p of await listarPaginas(tenantId)) if (p.situacao === "no_ar") noAr.add(p.caminho);
+    }
+    return politicaDaMarca(loja.marca, (caminho) => (noAr.has(caminho) ? loja.endereco(caminho) : ""));
+  } catch (e) {
+    console.warn(`[jornada] loja ${tenantId}: política não lida: ${e instanceof Error ? e.name : "erro"}`);
     return null;
   }
 }

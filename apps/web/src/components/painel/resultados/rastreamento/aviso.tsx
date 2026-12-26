@@ -107,9 +107,9 @@ export function AvisoDeCookies({ ajustes, aoSalvar }: { ajustes: AjustesDaJornad
         <input type="url" inputMode="url" placeholder="https://" value={link} onChange={(e) => setLink(e.target.value)} className={cn(CAMPO, "mt-1")} />
       </label>
       <Previa texto={texto} link={link} />
+      <p className={AJUDA}>{EFEITO}</p>
       {!aviso.ligado && (
         <>
-          <p className={AJUDA}>{EFEITO}</p>
           <label className={OPCAO}>
             <input type="checkbox" className="h-4 w-4 shrink-0" checked={politica} onChange={(e) => setPolitica(e.target.checked)} />
             {POLITICA}
