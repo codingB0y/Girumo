@@ -445,7 +445,11 @@ export default function PainelConfiguracoes() {
         email: inviteEmail,
         onEmail: setInviteEmail,
         funcao: inviteRole,
-        onFuncao: setInviteRole,
+        // Trocar de função zera o que foi marcado: Postar sempre começa desmarcado.
+        onFuncao: (f) => {
+          setInviteRole(f);
+          setInviteModules([]);
+        },
         modulos: inviteModules,
         onModulos: setInviteModules,
         convidando: inviteBusy,

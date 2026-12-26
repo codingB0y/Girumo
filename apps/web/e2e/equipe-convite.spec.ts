@@ -198,6 +198,12 @@ test.describe("convite de equipe", () => {
     await campoEmail.fill(convidada);
     await expect(botaoEnviar, "o React nao registrou o e-mail digitado").toBeEnabled();
     await equipe.getByRole("radio", { name: "Vendedora", exact: true }).check();
+    // Marcar, trocar de função e voltar: o Postar volta desmarcado.
+    const postar = equipe.getByRole("checkbox", { name: "Postar nos grupos", exact: true });
+    await postar.check();
+    await equipe.getByRole("radio", { name: "Atendimento", exact: true }).check();
+    await equipe.getByRole("radio", { name: "Vendedora", exact: true }).check();
+    await expect(postar).not.toBeChecked();
 
     const resposta = await enviarConvite(page, botaoEnviar);
     expect(resposta.request().postDataJSON()).toEqual({ email: convidada, role: "seller", modules: [] });
