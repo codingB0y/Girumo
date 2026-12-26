@@ -88,9 +88,10 @@ export async function entrar(page: Page, credenciais: { email: string; senha: st
   //
   // E quando ela reconhece o aparelho, o campo de e-mail nem existe: vira um
   // resumo com "Entrar com outra conta". Sem este ramo o helper esperava 2min
-  // por um campo que a tela decidiu nao mostrar.
-  const campoEmail = page.getByTestId("login-email");
-  if ((await campoEmail.count()) === 0) {
+  // por um campo que a tela decidiu nao mostrar. Quem diz qual das duas vem e o
+  // storage: a tela so le o aparelho depois de montar, e contar o campo logo
+  // apos o goto pegava o HTML do servidor quando a maquina estava lenta.
+  if (await page.evaluate(() => window.localStorage.getItem("girumo.aparelho") !== null)) {
     await page.getByRole("button", { name: "Entrar com outra conta" }).click();
   }
   await page.getByTestId("login-email").fill(credenciais.email);
