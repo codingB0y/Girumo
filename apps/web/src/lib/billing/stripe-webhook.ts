@@ -1,7 +1,8 @@
 import type Stripe from "stripe";
 import type { FunnelEvent } from "@/lib/analytics/funnel-summary";
 import { metadataBase } from "./manual-grant";
-import { planTransition, type SavedSubscription } from "./plan-transition";
+import type { ApplyPlanOptions } from "./apply-plan";
+import { isStale, planTransition, type SavedSubscription } from "./plan-transition";
 import type { TrialCancelReason } from "./trial";
 
 export const SYSTEM_TENANT_ID = "00000000-0000-0000-0000-000000000001";
@@ -73,7 +74,7 @@ export interface WebhookStore {
    * Liga e desliga o que o plano dá (`apply-plan.ts`); `planId: null` = a loja ficou sem plano.
    * `unknownCode` = plano que o catálogo do código não tem: nada foi aplicado.
    */
-  applyPlan(input: { tenantId: string; planId: string | null }): Promise<{ unknownCode: string | null } & StoreResult>;
+  applyPlan(input: { tenantId: string; planId: string | null } & ApplyPlanOptions): Promise<{ unknownCode: string | null } & StoreResult>;
   /** O plano da loja dá o Instagram? Loja de antes (lista nula) não: lá ele é só do add-on. */
   planGivesInstagram(tenantId: string): Promise<{ gives: boolean } & StoreResult>;
   upsertSubscription(row: SubscriptionRow): Promise<StoreResult>;
@@ -262,8 +263,8 @@ async function handleAddon(addon: AddonId, subscription: Stripe.Subscription, st
   return { error: null };
 }
 
-async function applyPlan(tenantId: string, planId: string | null, store: WebhookStore): Promise<StoreResult> {
-  const applied = await store.applyPlan({ tenantId, planId });
+async function applyPlan(tenantId: string, planId: string | null, store: WebhookStore, options: ApplyPlanOptions = {}): Promise<StoreResult> {
+  const applied = await store.applyPlan({ tenantId, planId, ...options });
   if (applied.error) return { error: applied.error };
   if (applied.unknownCode) {
     await store.insertLog({
@@ -278,16 +279,13 @@ async function applyPlan(tenantId: string, planId: string | null, store: Webhook
 }
 
 /**
- * Dois eventos ao mesmo tempo ("assinou" e "cancelou"): o que perdeu no banco pode ter ligado as funções por último. Vale a
- * linha que ficou.
+ * Dois eventos ao mesmo tempo ("trocou" e "cancelou"): o que grava a linha por último nem sempre é o que aplicou por último.
+ * Vale a linha que ficou.
  */
-async function followTheRow(row: SubscriptionRow, store: WebhookStore): Promise<StoreResult> {
-  const { saved, error } = await store.currentSubscription(row.tenant_id);
-  if (error) return { error };
-  if (!saved) return { error: null };
-  const canceled = saved.status === "canceled";
-  if (canceled === (row.status === "canceled") && (canceled || saved.planId === row.plan_id)) return { error: null };
-  return applyPlan(row.tenant_id, canceled ? null : saved.planId, store);
+async function followTheRow(tenantId: string, store: WebhookStore): Promise<StoreResult> {
+  const { saved, error } = await store.currentSubscription(tenantId);
+  if (error || !saved) return { error };
+  return applyPlan(tenantId, saved.status === "canceled" ? null : saved.planId, store, { keepOldStore: true, onlyIfChanged: true });
 }
 
 async function upsertSubscription(
@@ -366,11 +364,14 @@ async function upsertSubscription(
   // ANTES de gravar: se falhar aqui ou no upsert, a linha segue a de antes, e o reenvio vê a mudança de novo.
   const transition = planTransition(
     current.saved,
-    { planId: row.plan_id, stripeSubscriptionId: row.stripe_subscription_id, status: row.status, stripeEventCreatedAt: eventCreatedAt },
+    { planId: row.plan_id, stripeSubscriptionId: row.stripe_subscription_id, stripePriceId: row.stripe_price_id, status: row.status, stripeEventCreatedAt: eventCreatedAt },
     options,
   );
   if (transition) {
-    const applied = await applyPlan(tenantId, transition.apply === "plan" ? transition.planId : null, store);
+    const applied =
+      transition.apply === "plan"
+        ? await applyPlan(tenantId, transition.planId, store, { keepOldStore: transition.rowFix })
+        : await applyPlan(tenantId, null, store);
     if (applied.error) return applied;
   }
 
@@ -380,8 +381,9 @@ async function upsertSubscription(
   // assinatura nao foi gravada" num 200 alegre para o Stripe.
   if (upserted.error) return upserted;
 
-  if (transition) {
-    const followed = await followTheRow(row, store);
+  // O atrasado também confere, se a loja já cancelou: ele pode ser o reenvio de quem ligou as funções e caiu antes desta linha.
+  if (transition || (current.saved?.status === "canceled" && isStale(current.saved, { stripeEventCreatedAt: eventCreatedAt }))) {
+    const followed = await followTheRow(tenantId, store);
     if (followed.error) return followed;
   }
 

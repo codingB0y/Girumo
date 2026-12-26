@@ -74,7 +74,7 @@ function createStore(): WebhookStore {
     async currentSubscription(tenantId) {
       const { data, error } = await supabase
         .from("subscriptions")
-        .select("metadata, plan_id, stripe_subscription_id, status, stripe_event_created_at")
+        .select("metadata, plan_id, stripe_subscription_id, stripe_price_id, status, stripe_event_created_at")
         .eq("tenant_id", tenantId)
         .maybeSingle();
       return {
@@ -82,6 +82,7 @@ function createStore(): WebhookStore {
         saved: data && {
           planId: data.plan_id,
           stripeSubscriptionId: data.stripe_subscription_id,
+          stripePriceId: data.stripe_price_id,
           status: data.status,
           stripeEventCreatedAt: data.stripe_event_created_at,
         },
@@ -89,10 +90,10 @@ function createStore(): WebhookStore {
       };
     },
 
-    async applyPlan({ tenantId, planId }) {
+    async applyPlan({ tenantId, planId, ...options }) {
       try {
-        if (planId) return { ...(await applyPlanById(tenantId, planId)), error: null };
-        await applyPlan(tenantId, null);
+        if (planId) return { ...(await applyPlanById(tenantId, planId, undefined, options)), error: null };
+        await applyPlan(tenantId, null, undefined, options);
         return { unknownCode: null, error: null };
       } catch (err) {
         return { unknownCode: null, error: err instanceof Error ? err.message : String(err) };

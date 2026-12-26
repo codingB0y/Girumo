@@ -108,8 +108,11 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (planError) return NextResponse.json({ error: planError.message }, { status: 500 });
   if (!plan) return NextResponse.json({ error: "Plano não encontrado." }, { status: 404 });
 
-  // Antes de gravar, como no webhook: se falhar, nada foi concedido, e repetir é seguro. Plano fora do catálogo não liga nada.
-  const failed = await planNotApplied(() => applyPlanById(id, plan.id));
+  // Antes de gravar, como no webhook. Se algo falhar daqui para baixo, repetir é seguro e completa.
+  let outOfCatalog = false;
+  const failed = await planNotApplied(async () => {
+    outOfCatalog = (await applyPlanById(id, plan.id)).unknownCode !== null;
+  });
   if (failed) return failed;
 
   const row = buildManualGrant({
@@ -132,7 +135,7 @@ export async function POST(req: NextRequest, { params }: Params) {
 
   return NextResponse.json({
     success: true,
-    message: `"${org.name}" agora está no plano ${plan.name} (concessão manual, sem cobrança).`,
+    message: `"${org.name}" agora está no plano ${plan.name} (concessão manual, sem cobrança).${outOfCatalog ? " Este plano não liga nem desliga funções: confira a Jornada, o chat e o Instagram." : ""}`,
   });
 }
 

@@ -43,11 +43,13 @@ function world(start: { switches?: Partial<Record<Switch, boolean>>; row?: Saved
     hasProcessedEvent: async (id) => ({ found: processed.has(id), error: null }),
     markEventProcessed: async ({ stripeEventId }) => (processed.add(stripeEventId), ok),
     currentSubscription: async () => ({ metadata: null, saved: state.row && { ...state.row }, error: state.fail === "read" ? "banco fora" : null }),
-    async applyPlan({ planId }) {
+    async applyPlan({ planId, keepOldStore, onlyIfChanged }) {
       if (state.fail === "apply") return { unknownCode: null, error: "banco fora" };
       const plan = planId === null ? null : PLANS.get(planId);
       if (plan === undefined) return { unknownCode: "FREE", error: null };
+      if (keepOldStore && state.features === null) return { unknownCode: null, error: null };
       const c = planFeaturesChange({ plan, switches: state.switches, current: state.features, instagramAddonLive: state.addonLive });
+      if (onlyIfChanged && !c.turnOn.length && !c.turnOff.length && String(c.features) === String(state.features)) return { unknownCode: null, error: null };
       for (const s of c.turnOn) state.switches[s] = true;
       for (const s of c.turnOff) state.switches[s] = false;
       state.features = c.features;
@@ -61,7 +63,7 @@ function world(start: { switches?: Partial<Record<Switch, boolean>>; row?: Saved
     async upsertSubscription(row: SubscriptionRow) {
       if (state.fail === "upsert") return { error: "banco fora" };
       if (state.row?.stripeEventCreatedAt && row.stripe_event_created_at < state.row.stripeEventCreatedAt) return ok;
-      state.row = { planId: row.plan_id, stripeSubscriptionId: row.stripe_subscription_id, status: row.status, stripeEventCreatedAt: row.stripe_event_created_at };
+      state.row = { planId: row.plan_id, stripeSubscriptionId: row.stripe_subscription_id, stripePriceId: row.stripe_price_id, status: row.status, stripeEventCreatedAt: row.stripe_event_created_at };
       return ok;
     },
     insertLog: async (row) => (state.logs.push(row), ok),
@@ -186,6 +188,49 @@ test("cancelou enquanto o plano era aplicado: vale a linha que ficou", async () 
   assert.deepEqual([w.state.switches, w.state.features], [OFF, []]);
 });
 
+test("trocou enquanto o cancelamento era aplicado: a linha final é a cancelada, e o M não fica ligado", async () => {
+  const w = world();
+  await w.event("plan_p");
+  const at = w.now() + 1;
+  w.state.between = () => w.event("plan_m", "active", { at });
+  await w.event("plan_p", "canceled", { at: at + 1 });
+  assert.deepEqual([w.state.row?.status, w.state.switches, w.state.features], ["canceled", OFF, []]);
+});
+
+test("ligou, o cancelamento passou na frente e a conferência falhou: o reenvio atrasado desliga", async () => {
+  const w = world();
+  await w.event("plan_p");
+  const at = w.now() + 1;
+  w.state.between = async () => {
+    await w.event("plan_p", "canceled", { at: at + 1 });
+    w.state.switches = { ...M_ON };
+    w.state.features = [...M_LIST];
+    w.state.fail = "read";
+  };
+  assert.equal((await w.event("plan_m", "active", { at, eventId: "evt_x" })).status, 500);
+  w.state.fail = null;
+  assert.equal((await w.event("plan_m", "active", { at, eventId: "evt_x" })).status, 200);
+  assert.deepEqual([w.state.switches, w.state.features], [OFF, []]);
+});
+
+test("ligou e não gravou, e o cancelamento chegou antes do reenvio: desliga", async () => {
+  const w = world();
+  w.state.fail = "upsert";
+  await w.event("plan_m", "active", { eventId: "evt_x", at: 1_798_000_001 });
+  w.state.fail = null;
+  await w.event("plan_m", "canceled", { at: 1_798_000_009 });
+  await w.event("plan_m", "active", { eventId: "evt_x", at: 1_798_000_001 });
+  assert.deepEqual([w.state.row?.status, w.state.switches, w.state.features], ["canceled", OFF, []]);
+});
+
+test("loja de antes que tinha trocado de preço no portal: a renovação acerta o plano da linha e não muda mais nada", async () => {
+  for (const plan of ["plan_p", "plan_m"]) {
+    const w = world({ switches: { chat: true }, row: { planId: "plan_g", stripeSubscriptionId: "sub_1", stripePriceId: `price_${plan}`, status: "active", stripeEventCreatedAt: "2026-12-01T00:00:00+00:00" } });
+    await w.event(plan);
+    assert.deepEqual([w.state.row?.planId, w.state.switches, w.state.features, w.state.applied], [plan, { ...OFF, chat: true }, null, []]);
+  }
+});
+
 test("teste que perde a trava do cartão: liga, é cancelado e desliga", async () => {
   const w = world();
   w.state.cardTaken = true;
@@ -220,7 +265,7 @@ test("Jornada ligada à mão atravessa tudo sem desligar", async () => {
 });
 
 test("loja de antes: renovação, past_due e a volta dele não aplicam nada, e cancelar também não a muda", async () => {
-  const w = world({ switches: ALL_ON, row: { planId: "plan_m", stripeSubscriptionId: "sub_1", status: "active", stripeEventCreatedAt: "2026-12-01T00:00:00+00:00" } });
+  const w = world({ switches: ALL_ON, row: { planId: "plan_m", stripeSubscriptionId: "sub_1", stripePriceId: "price_plan_m", status: "active", stripeEventCreatedAt: "2026-12-01T00:00:00+00:00" } });
   for (const status of ["active", "past_due", "active", "unpaid", "active"] as const) await w.event("plan_m", status);
   assert.deepEqual(w.state.applied, []);
   await w.event("plan_m", "canceled");

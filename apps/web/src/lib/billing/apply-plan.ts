@@ -56,8 +56,14 @@ async function logMetaLeftBehind(tenantId: string): Promise<void> {
 export const DEPS = {
   instagramAddonLive,
   forgetJourney: esquecerJornada,
-  /** `revalidateTag` lança fora de uma requisição do Next. */
-  invalidateSite: (tenantId: string): void => invalidarSiteDaLoja(tenantId),
+  /** `revalidateTag` lança fora de uma requisição do Next. O plano já valeu, e o cache vence sozinho em 5 min. */
+  invalidateSite: (tenantId: string): void => {
+    try {
+      invalidarSiteDaLoja(tenantId);
+    } catch (e) {
+      console.error(`[billing/plano] ${tenantId}: o cache do site ficou: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  },
   clearSourceAlerts: apagarAvisosDeFonte,
   disconnectMeta: desligarMeta,
   logMetaLeftBehind,
@@ -69,6 +75,12 @@ export const DEPS = {
   zernioWaitMs: ZERNIO_WAIT_MS,
 };
 export type ApplyPlanDeps = typeof DEPS;
+export type ApplyPlanOptions = {
+  /** Loja de antes (lista nula) fica como está. */
+  keepOldStore?: boolean;
+  /** Se a loja já está como o plano manda, não grava nem repete os efeitos: é a conferência depois de gravar a assinatura. */
+  onlyIfChanged?: boolean;
+};
 
 /**
  * Liga o que o plano promete e desliga só o que o plano anterior tinha ligado (`plan-features.ts`). `null` = a loja ficou sem
@@ -76,7 +88,12 @@ export type ApplyPlanDeps = typeof DEPS;
  *
  * Pode rodar de novo com o mesmo plano: a segunda vez não muda a lista nem as chaves, e refaz o que ficou no meio.
  */
-export async function applyPlan(tenantId: string, plan: CatalogPlan | null, deps: ApplyPlanDeps = DEPS): Promise<PlanFeaturesChange> {
+export async function applyPlan(
+  tenantId: string,
+  plan: CatalogPlan | null,
+  deps: ApplyPlanDeps = DEPS,
+  { keepOldStore = false, onlyIfChanged = false }: ApplyPlanOptions = {},
+): Promise<PlanFeaturesChange> {
   const { data, error } = await getSupabaseAdmin()
     .from("tenant_settings")
     .select("journey_enabled, chat_enabled, instagram_enabled, instagram_disabled_at, plan_features")
@@ -85,6 +102,7 @@ export async function applyPlan(tenantId: string, plan: CatalogPlan | null, deps
   if (error) throw new Error(error.message);
   const row = data as SettingsRow | null;
   const current = row?.plan_features ?? null;
+  if (keepOldStore && current === null) return { features: null, turnOn: [], turnOff: [] };
   const switches: Record<Switch, boolean> = {
     journey: row?.journey_enabled === true,
     chat: row?.chat_enabled === true,
@@ -100,6 +118,7 @@ export async function applyPlan(tenantId: string, plan: CatalogPlan | null, deps
     instagramAddonLive: losesInstagram && (await deps.instagramAddonLive(tenantId)),
   });
   if (change.features === null) return change;
+  if (onlyIfChanged && !change.turnOn.length && !change.turnOff.length && String(change.features) === String(current)) return change;
 
   // Um upsert só: a chave ligada sem o nome na lista viraria "à mão" para sempre. E só as chaves que mudam, para não desfazer
   // o que o admin mexeu entre a leitura e aqui.
@@ -137,13 +156,13 @@ export async function applyPlan(tenantId: string, plan: CatalogPlan | null, deps
  * O mesmo, a partir da linha de `plans`. Plano que o catálogo do código não tem (o antigo FREE) não aplica nada, e nunca vira
  * `null`, que tiraria o que a loja tem. Devolve o código não aplicado, para o aviso no log.
  */
-export async function applyPlanById(tenantId: string, planId: string, deps: ApplyPlanDeps = DEPS): Promise<{ unknownCode: string | null }> {
+export async function applyPlanById(tenantId: string, planId: string, deps: ApplyPlanDeps = DEPS, options: ApplyPlanOptions = {}): Promise<{ unknownCode: string | null }> {
   const { data, error } = await getSupabaseAdmin().from("plans").select("code").eq("id", planId).maybeSingle();
   if (error) throw new Error(error.message);
   const code = (data as { code?: string } | null)?.code ?? "";
   const plan = planByCode(code);
   if (!plan) return { unknownCode: code || "sem código" };
-  await applyPlan(tenantId, plan, deps);
+  await applyPlan(tenantId, plan, deps, options);
   return { unknownCode: null };
 }
 
