@@ -6,6 +6,10 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 
+// Cria conta e não apaga: só no banco local, que some com o job. A suíte também roda todo dia contra o de dev.
+const URL_SUPABASE = process.env.E2E_SUPABASE_URL ?? "";
+const LOCAL = URL.canParse(URL_SUPABASE) && new URL(URL_SUPABASE).hostname === "127.0.0.1";
+
 test.use({ storageState: { cookies: [], origins: [] } });
 
 async function semStripe(page: Page) {
@@ -40,6 +44,7 @@ async function abrirPainel(page: Page) {
 }
 
 test("a letra da página marca o plano na oferta do teste", async ({ page }) => {
+  test.skip(!LOCAL, "Só no Supabase local: o teste cria uma conta nova.");
   test.slow();
   const erros: string[] = [];
   page.on("pageerror", (erro) => erros.push(erro.message));
