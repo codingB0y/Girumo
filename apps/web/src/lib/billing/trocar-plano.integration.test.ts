@@ -56,6 +56,9 @@ async function trocarPara(alvo: string): Promise<void> {
   assert.deepEqual(feita, { ok: true, corpo: { mudou: true } });
   assert.deepEqual([await linha(), await funcoes()], antes, "a troca não escreve na loja: só o evento escreve");
   await entregar();
+  // Os dois minutos entre uma troca e outra já passaram.
+  const { error } = await db().from("logs").delete().eq("tenant_id", loja).eq("event", "stripe.plano.troca_pedida");
+  if (error) throw new Error(error.message);
 }
 
 before(async () => {
@@ -70,7 +73,7 @@ before(async () => {
   mock.method(getStripe().prices, "retrieve", (async (id: string) => preco(id)) as never);
   mock.method(getStripe().invoices, "createPreview", (async (p: Stripe.InvoiceCreatePreviewParams) => {
     const amount = preco(String(p.subscription_details?.items?.[0].price)).unit_amount;
-    return { amount_due: amount, lines: { data: [{ amount, parent: { subscription_item_details: { proration: false } } }] } };
+    return { amount_due: amount, lines: { data: [{ amount, period: { start: 0 }, parent: { subscription_item_details: { proration: false } } }] } };
   }) as never);
   mock.method(getStripe().subscriptions, "update", (async (_id: string, p: Stripe.SubscriptionUpdateParams) => {
     sub.items.data[0].price = preco(String(p.items?.[0].price));

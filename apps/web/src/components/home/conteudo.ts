@@ -195,7 +195,7 @@ export const ROMANEIO: readonly { nome: string; itens: readonly ItemDoRomaneio[]
       { texto: "Pedido do Bling entra sozinho", em: SO_G },
       { texto: "Ficha da cliente, do anúncio ao pedido", em: MG, recurso: "journey", novo: true },
       { texto: "Funil: visitou, deixou o contato, pediu, pagou", em: MG, recurso: "journey", novo: true },
-      { texto: "Venda e origem no e-mail de segunda", em: MG, novo: true },
+      { texto: "Venda e origem no e-mail de segunda", em: MG, recurso: "journey", novo: true },
     ],
   },
   {
@@ -203,18 +203,18 @@ export const ROMANEIO: readonly { nome: string; itens: readonly ItemDoRomaneio[]
     itens: [
       { texto: "11 modelos: loja, produto, catálogo, quiz, oferta, blog", em: MG, recurso: "full_site", novo: true },
       { texto: "Chat que pergunta antes da vendedora", em: MG, recurso: "chat" },
-      { texto: "Com a Yampi: sacola, aviso de esgotado e, depois de um pedido de teste, o frete", em: MG, novo: true },
-      { texto: "Teste de dois títulos ou botões", em: MG, novo: true },
-      { texto: "Seu domínio, seu ícone e seu título no Google", em: MG, novo: true },
+      { texto: "Com a Yampi: sacola, aviso de esgotado e, depois de um pedido de teste, o frete", em: MG, recurso: "full_site", novo: true },
+      { texto: "Teste de dois títulos ou botões", em: MG, recurso: "full_site", novo: true },
+      { texto: "Seu domínio, seu ícone e seu título no Google", em: MG, recurso: "full_site", novo: true },
     ],
   },
   {
     nome: "Anúncio",
     itens: [
       { texto: "Quanto cada anúncio gastou, vendeu e voltou", em: MG, recurso: "ads" },
-      { texto: "Google Ads ligado na sua conta, com o gasto entrando sozinho", em: MG, novo: true },
-      { texto: "A palavra do Google que trouxe contato e pedido", em: MG, novo: true },
-      { texto: "Aviso quando o anúncio do Google gasta e não vende", em: MG, novo: true },
+      { texto: "Google Ads ligado na sua conta, com o gasto entrando sozinho", em: MG, recurso: "ads", novo: true },
+      { texto: "A palavra do Google que trouxe contato e pedido", em: MG, recurso: "journey", novo: true },
+      { texto: "Aviso quando o anúncio do Google gasta e não vende", em: MG, recurso: "ads", novo: true },
       { texto: "Avisa a Meta das vendas do Bling", em: SO_G },
       { texto: "Lista de compradoras no seu Google Ads. Para a Meta, sai em arquivo", em: SO_G },
     ],

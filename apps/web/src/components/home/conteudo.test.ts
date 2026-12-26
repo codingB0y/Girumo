@@ -77,7 +77,11 @@ test("o que muda entre P e M tem frase no romaneio, e só nos tamanhos que o pla
   const doM = PLAN_CATALOG[1].features.filter((f) => !PLAN_CATALOG[0].features.includes(f));
   for (const recurso of doM) assert.ok(linhasDosRecursos([recurso]).length > 0, recurso);
   for (const { texto, em, recurso } of ROMANEIO.flatMap(({ itens }) => itens)) {
-    if (!recurso) continue;
+    // Linha do M sem recurso sumiria da lista do que para ao descer.
+    if (!recurso) {
+      assert.notDeepEqual(em, ["m", "g"], texto);
+      continue;
+    }
     assert.deepEqual(em, PLAN_CATALOG.filter(({ features }) => features.includes(recurso)).map(({ size }) => size), texto);
   }
   assert.deepEqual(linhasDosRecursos(["yampi"]), [{ grupo: "Vendas", texto: "Pedido da Yampi entra sozinho" }]);

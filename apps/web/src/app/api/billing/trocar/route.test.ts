@@ -29,8 +29,8 @@ let papel: string;
 let escritas: { tabela: string; corpo: Linha }[] = [];
 let sub: Record<string, unknown> & { status: string; metadata: Record<string, string>; items: { data: { id: string; price: unknown; current_period_start: number; current_period_end: number }[] } };
 let assinaturas: (typeof sub)[];
-/** Quanto a prévia de mentira cobra na próxima fatura. */
-let conta: number;
+/** A próxima fatura de quem sobe do P para o M. */
+const conta = 34_500;
 
 const supabase = createServer((req, res) => {
   let bruto = "";
@@ -46,7 +46,9 @@ const supabase = createServer((req, res) => {
       res.statusCode = 500;
       saida = { message: `${tabela} fora do ar` };
     } else if (req.method !== "GET") {
-      escritas.push({ tabela, corpo: JSON.parse(bruto) as Linha });
+      const corpo = JSON.parse(bruto) as Linha;
+      escritas.push({ tabela, corpo });
+      banco[tabela].push({ created_at: new Date().toISOString(), ...corpo });
       saida = [];
     } else {
       saida = filtrar(banco[tabela], url);
@@ -59,13 +61,20 @@ const supabase = createServer((req, res) => {
 
 const listar = mock.fn((_p: { customer: string }) => assinaturas);
 const lerPreco = mock.fn(async (id: string) => PRECOS[id]);
-const prever = mock.fn(async (_p: { subscription: string; subscription_details: Record<string, unknown> }) => ({
-  amount_due: conta,
-  lines: { data: [
-    { amount: conta - 29_700, parent: { subscription_item_details: { proration: true } } },
-    { amount: 29_700, parent: { subscription_item_details: { proration: false } } },
-  ] },
-}));
+/** A conta sai do pedido, como no Stripe: sem rateio ou em teste não há acerto, e o cupom de 100% zera. */
+const prever = mock.fn(async (p: { subscription: string; subscription_details: { items: { price: string }[]; proration_behavior: string; proration_date?: number } }) => {
+  const { items, proration_behavior, proration_date } = p.subscription_details;
+  const novo = PRECOS[items[0].price].unit_amount;
+  const velho = (sub.items.data[0].price as { unit_amount: number }).unit_amount;
+  const acerto = proration_behavior === "none" || sub.status === "trialing" ? 0 : Math.round((novo - velho) * 0.48);
+  return {
+    amount_due: (sub.discounts as unknown[]).length ? 0 : novo + acerto,
+    lines: { data: [
+      { amount: acerto, period: { start: proration_date }, parent: { subscription_item_details: { proration: true } } },
+      { amount: novo, period: { start: 0 }, parent: { subscription_item_details: { proration: false } } },
+    ] },
+  };
+});
 /** A mesma chave responde a mesma coisa e troca uma vez só, como no Stripe. */
 const chaves = new Set<string>();
 let trocas = 0;
@@ -100,7 +109,6 @@ after(() => {
 beforeEach(() => {
   papel = "owner";
   caiu = null;
-  conta = 34_500;
   escritas = [];
   chaves.clear();
   trocas = 0;
@@ -173,6 +181,10 @@ test("M para P: a prévia diz o que para e o que solta", async () => {
   estarNoM();
   const { vista, feita } = await verEConfirmar("ESSENCIAL");
   assert.equal(vista.sentido, "descer");
+  assert.deepEqual([vista.previa.diferencaCents, vista.previa.totalCents], [-4_800, 14_900]);
+  // O que está no ar continua: os modelos não entram em "para de funcionar".
+  assert.ok(!(vista.perde as { grupo: string; texto: string }[]).some((l) => /modelos/.test(l.texto)));
+  assert.ok((vista.semCriar as unknown[]).length > 0);
   assert.equal(vista.soltaConexoes, true);
   assert.deepEqual(vista.ganha, []);
   assert.ok((vista.perde as { texto: string }[]).some((l) => /^Quanto cada anúncio/.test(l.texto)));
@@ -184,18 +196,17 @@ test("em teste: a data do fim não é mandada, e a prévia cai nela", async () =
   const fim = agora() + 3 * DIA;
   Object.assign(sub, { status: "trialing", trial_end: fim });
   const { vista, feita } = await verEConfirmar("GROWTH");
-  assert.equal(vista.previa.fase, "teste");
+  assert.deepEqual([vista.previa.fase, vista.previa.totalCents], ["teste", 29_700]);
   assert.equal(vista.previa.quando, new Date(fim * 1000).toISOString());
   assert.equal(feita.status, 200);
   assert.ok(!("trial_end" in atualizar.mock.calls[0].arguments[1]));
 });
 
 test("em cortesia: sem rateio, e o cupom e os dados da cortesia não são tocados", async () => {
-  conta = 0;
   sub.metadata.courtesy_until = new Date((agora() + 90 * DIA) * 1000).toISOString();
   Object.assign(sub, { discounts: [{ end: agora() + 80 * DIA, source: { type: "coupon", coupon: { percent_off: 100 } } }] });
   const { vista, feita } = await verEConfirmar("GROWTH");
-  assert.equal(vista.previa.fase, "cortesia");
+  assert.deepEqual([vista.previa.fase, vista.previa.totalCents], ["cortesia", 0]);
   assert.equal(feita.status, 200);
   assert.deepEqual(atualizar.mock.calls[0].arguments[1], {
     items: [{ id: "si_1", price: "price_m" }], proration_behavior: "none", metadata: { plan_id: "id-m", plan_code: "GROWTH" },
@@ -218,6 +229,7 @@ test("cada recusa: 409 com motivo e saída, na prévia e na troca, sem chamar a 
     ["plano_dado", "whatsapp", "GROWTH", () => { assinaturas = []; banco.subscriptions[0] = linha({ metadata: { manual_grant: MANUAL } }); }],
     ["cobranca_pendente", "portal", "GROWTH", () => { sub.status = "past_due"; }],
     ["cobranca_pendente", "portal", "GROWTH", () => { sub.latest_invoice = { status: "open", amount_remaining: 19_700 }; }],
+    ["cobranca_saindo", "previa", "GROWTH", () => { sub.latest_invoice = { status: "draft", amount_remaining: 19_700 }; }],
     ["cancelamento_marcado", "portal", "GROWTH", () => { sub.cancel_at_period_end = true; }],
     ["sem_assinatura", "assinar", "GROWTH", () => { assinaturas = []; }],
   ];
@@ -260,6 +272,23 @@ test("dois cliques fazem uma troca só, juntos ou um depois do outro", async () 
   const depois = await troca(pedido);
   assert.deepEqual(depois, { status: 200, corpo: { mudou: false } });
   assert.equal(trocas, 1);
+});
+
+test("ida e volta em menos de dois minutos: a volta espera, e o pedido de outra loja não conta", async () => {
+  banco.logs = [{ tenant_id: "outra", event: "stripe.plano.troca_pedida", created_at: new Date().toISOString(), metadata: { chave: "x" } }];
+  assert.equal((await verEConfirmar("GROWTH")).feita.status, 200);
+  const { feita } = await verEConfirmar("ESSENCIAL");
+  assert.deepEqual([feita.status, feita.corpo.code], [409, "acabou_de_trocar"]);
+  assert.equal(trocas, 1);
+  for (const l of banco.logs) l.created_at = new Date(Date.now() - 121_000).toISOString();
+  assert.equal((await verEConfirmar("ESSENCIAL")).feita.status, 200);
+  assert.equal(trocas, 2);
+});
+
+test("sem conseguir registrar o pedido, o Stripe não é tocado", async () => {
+  caiu = "logs";
+  assert.equal((await troca({ plano: "GROWTH", prorationDate: agora(), totalCents: conta })).status, 500);
+  assert.equal(atualizar.mock.callCount(), 0);
 });
 
 test("pedir o plano que já é o dela: nada muda, e vale o Stripe, não a linha atrasada do banco", async () => {

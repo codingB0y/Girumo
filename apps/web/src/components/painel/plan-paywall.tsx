@@ -252,11 +252,13 @@ export function PlanPaywall({ motivo, onClose }: PlanPaywallProps) {
           // layout, um 402 na própria Configurações) o deixaria aberto por cima.
           <div className="mt-5 space-y-3">
             <p className="text-sm text-volt-950/70">
-              Quer outro plano? Você troca entre o P e o M sem sair do teste, e hoje não paga nada.
+              {view?.emTeste?.semCobranca
+                ? "Você cancelou o teste. Para trocar de plano, desfaça o cancelamento em Gerenciar cobrança antes."
+                : "Quer outro plano? Você troca entre o P e o M sem sair do teste, e hoje não paga nada."}
             </p>
             {/* "aba Plano", não "› Plano": o leitor de tela lê o "›" como sinal. */}
             <a href="/painel/configuracoes?secao=plano" className={`inline-flex items-center ${BOTAO_COBALTO}`}>
-              Trocar de plano em Configurações, aba Plano
+              Abrir Configurações, aba Plano
             </a>
           </div>
         ) : noFechado ? (

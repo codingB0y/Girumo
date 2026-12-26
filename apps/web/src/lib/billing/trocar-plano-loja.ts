@@ -25,7 +25,7 @@ import {
   type FatosDaTroca,
   type Troca,
 } from "./trocar-plano";
-import { PREVIA_VENCIDA, type RecusaDaTroca, type RespostaDaPrevia } from "./trocar-plano-texto";
+import { ACABOU_DE_TROCAR, PREVIA_VENCIDA, type RecusaDaTroca, type RespostaDaPrevia } from "./trocar-plano-texto";
 import { planShortLabel } from "./plan-catalog";
 
 /**
@@ -118,11 +118,38 @@ export async function preverTroca(tenantId: string, alvo: string, agora = new Da
       prorationDate: troca.prorationDate,
       previa: previaDaFatura(fatura, troca),
       ganha: linhasDosRecursos(ganha),
-      perde: linhasDosRecursos(perde),
+      perde: linhasDosRecursos(perde.filter((f) => f !== "full_site")),
+      semCriar: linhasDosRecursos(perde.filter((f) => f === "full_site")),
       fica: linhasDosRecursos(fica),
       soltaConexoes: perde.includes("journey"),
     },
   };
+}
+
+const PEDIDO = "stripe.plano.troca_pedida";
+const INTERVALO_MS = 2 * 60_000;
+
+/**
+ * Outra troca nos últimos dois minutos? O evento do Stripe só tem a hora em segundos: ida e volta no mesmo segundo podem
+ * chegar trocadas, e a loja ficaria num plano e a cobrança no outro. O segundo clique leva a mesma chave e não conta.
+ */
+async function acabouDeTrocar(tenantId: string, chave: string, agora: Date): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("logs")
+    .select("metadata")
+    .eq("tenant_id", tenantId)
+    .eq("event", PEDIDO)
+    .gte("created_at", new Date(agora.getTime() - INTERVALO_MS).toISOString())
+    .limit(20);
+  if (error) throw new Error(`logs: ${error.message}`);
+  return data.some((l) => (l.metadata as { chave?: string } | null)?.chave !== chave);
+}
+
+async function registrarPedido(tenantId: string, autor: string | null, oQue: string, metadata: Record<string, string>): Promise<void> {
+  const { error } = await getSupabaseAdmin()
+    .from("logs")
+    .insert({ tenant_id: tenantId, actor_user_id: autor, level: "info", event: PEDIDO, message: `Troca de plano pedida no painel: ${oQue}.`, metadata });
+  if (error) throw new Error(`logs: ${error.message}`);
 }
 
 /** Troca, com a prévia que ela viu na mão. `totalCents` é o da tela: se a conta de agora é outra, ela confere de novo. */
@@ -143,17 +170,10 @@ export async function trocarPlano(
   const conta = await getStripe().invoices.createPreview(paramsDaPrevia(troca));
   if (conta.amount_due !== pedido.totalCents) return { ok: false, recusa: PREVIA_VENCIDA };
 
-  await getStripe().subscriptions.update(sub.id, paramsDaTroca(troca), { idempotencyKey: chaveDaTroca(troca) });
-
-  const { error } = await getSupabaseAdmin().from("logs").insert({
-    tenant_id: tenantId,
-    actor_user_id: autor,
-    level: "info",
-    event: "stripe.plano.trocado",
-    message: `Plano trocado no painel: do ${planShortLabel(de)} para o ${planShortLabel(para)}.`,
-    metadata: { stripe_subscription_id: sub.id, de: de.code, para: para.code },
-  });
-  // O Stripe já mudou: falhar aqui faria ela trocar de novo.
-  if (error) console.error(`[billing/trocar] ${tenantId}: o registro da troca falhou: ${error.message}`);
+  // Nesta ordem: quem lê o plano novo no Stripe para voltar atrás já encontra o registro.
+  const chave = chaveDaTroca(troca);
+  if (await acabouDeTrocar(tenantId, chave, agora)) return { ok: false, recusa: ACABOU_DE_TROCAR };
+  await registrarPedido(tenantId, autor, `do ${planShortLabel(de)} para o ${planShortLabel(para)}`, { stripe_subscription_id: sub.id, de: de.code, para: para.code, chave });
+  await getStripe().subscriptions.update(sub.id, paramsDaTroca(troca), { idempotencyKey: chave });
   return { ok: true, corpo: { mudou: true } };
 }

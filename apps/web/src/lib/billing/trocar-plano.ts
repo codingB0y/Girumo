@@ -15,17 +15,18 @@ import { isAddon } from "./stripe-webhook";
 /** Quanto a prévia vale: passou disso, a tela pede outra. */
 const VALIDADE_S = 15 * 60;
 /** Folga entre o relógio de quem calculou e o de quem confere. */
-const FOLGA_S = 60;
+const FOLGA_S = 5;
 
 export type MotivoDaRecusa =
   | "com_o_g"
   | "montagem"
   | "plano_dado"
   | "cobranca_pendente"
+  | "cobranca_saindo"
   | "cancelamento_marcado"
   | "sem_assinatura"
   | "caso_especial";
-export type Saida = "whatsapp" | "portal" | "assinar";
+export type Saida = "whatsapp" | "portal" | "assinar" | "previa";
 export type Recusa = { tipo: "recusa"; code: MotivoDaRecusa; saida: Saida; error: string };
 
 export type FatosDaTroca = {
@@ -54,6 +55,7 @@ const FRASE: Record<MotivoDaRecusa, { saida: Saida; error: string }> = {
   montagem: { saida: "whatsapp", error: "A montagem do G está em andamento. Para mudar de plano, fale com o Igor." },
   plano_dado: { saida: "whatsapp", error: "Seu plano foi liberado pela gente. Para mudar, fale com o Igor." },
   cobranca_pendente: { saida: "portal", error: "Tem uma cobrança em aberto. Acerte em Gerenciar cobrança e troque depois." },
+  cobranca_saindo: { saida: "previa", error: "A cobrança deste mês está saindo agora. Confira de novo daqui a duas horas." },
   cancelamento_marcado: { saida: "portal", error: "Você marcou o cancelamento. Desfaça em Gerenciar cobrança e troque depois." },
   sem_assinatura: { saida: "assinar", error: "Você ainda não tem uma assinatura. Assine o plano que quer." },
   caso_especial: { saida: "whatsapp", error: "Sua assinatura tem um combinado à parte. Para mudar de plano, fale com o Igor." },
@@ -71,10 +73,13 @@ export function planosVivos(assinaturas: readonly Stripe.Subscription[]): Stripe
   return assinaturas.filter((s) => !isAddon(s.metadata) && hasLiveSubscription([s.status]));
 }
 
-/** Boleto da renovação emitido e não pago: a assinatura segue `active`, e a conta é a do plano de antes. */
-function temFaturaAberta(sub: Stripe.Subscription): boolean {
+/**
+ * A fatura deste ciclo ainda não foi paga, com a assinatura já `active`: `open` é o boleto emitido; `draft`, a renovação que o
+ * Stripe fecha e cobra em cerca de uma hora. Trocar agora prometeria "hoje não cobra nada" em cima dela.
+ */
+function faturaDoCiclo(sub: Stripe.Subscription, status: "open" | "draft"): boolean {
   const fatura = sub.latest_invoice;
-  return !!fatura && typeof fatura === "object" && fatura.status === "open" && fatura.amount_remaining > 0;
+  return !!fatura && typeof fatura === "object" && fatura.status === status && fatura.amount_remaining > 0;
 }
 
 /** Trocar de ciclo ou sair de preço zero cobra na hora, e a tela promete que hoje não cobra nada. */
@@ -113,8 +118,9 @@ export function decidirTroca(f: FatosDaTroca): DecisaoDaTroca {
   if (!de) return recusa("caso_especial");
   if (de.code === para.code) return { tipo: "nada_muda" };
 
-  if ((sub.status !== "active" && sub.status !== "trialing") || temFaturaAberta(sub)) return recusa("cobranca_pendente");
+  if ((sub.status !== "active" && sub.status !== "trialing") || faturaDoCiclo(sub, "open")) return recusa("cobranca_pendente");
   if (sub.cancel_at_period_end || sub.cancel_at != null) return recusa("cancelamento_marcado");
+  if (faturaDoCiclo(sub, "draft")) return recusa("cobranca_saindo");
 
   const item = sub.items.data[0];
   if (sub.items.data.length !== 1 || sub.schedule || sub.pause_collection || !f.precoNovo || !precosCombinam(item.price, f.precoNovo)) {
@@ -186,17 +192,17 @@ export type Previa = {
   /** A próxima cobrança. */
   quando: string;
   mensalCents: number;
-  /** O acerto dos dias: positivo soma, negativo desconta. */
+  /** O acerto dos dias DESTA troca: positivo soma, negativo desconta. O de uma troca anterior só entra no total. */
   diferencaCents: number;
   /** Quanto essa fatura cobra, com desconto e crédito que a loja já tinha. */
   totalCents: number;
   cortesiaAte: string | null;
 };
 
-const ehAcerto = (l: Stripe.InvoiceLineItem): boolean =>
-  (l.parent?.subscription_item_details ?? l.parent?.invoice_item_details)?.proration === true;
+const ehAcertoDe = (data: number) => (l: Stripe.InvoiceLineItem): boolean =>
+  l.period.start === data && (l.parent?.subscription_item_details ?? l.parent?.invoice_item_details)?.proration === true;
 
-export function previaDaFatura(fatura: Stripe.Invoice, { sub, precoNovo, agora }: Troca): Previa {
+export function previaDaFatura(fatura: Stripe.Invoice, { sub, precoNovo, prorationDate, agora }: Troca): Previa {
   const cortesia = emCortesia(sub, agora);
   const volta = voltaDaCobranca(sub);
   const fim = sub.status === "trialing" && sub.trial_end ? sub.trial_end : sub.items.data[0].current_period_end;
@@ -204,7 +210,7 @@ export function previaDaFatura(fatura: Stripe.Invoice, { sub, precoNovo, agora }
     fase: cortesia ? "cortesia" : sub.status === "trialing" ? "teste" : "ativa",
     quando: new Date(fim * 1000).toISOString(),
     mensalCents: precoNovo.unit_amount ?? 0,
-    diferencaCents: fatura.lines.data.filter(ehAcerto).reduce((soma, l) => soma + l.amount, 0),
+    diferencaCents: fatura.lines.data.filter(ehAcertoDe(prorationDate)).reduce((soma, l) => soma + l.amount, 0),
     totalCents: fatura.amount_due,
     cortesiaAte: cortesia && volta && volta > agora.getTime() ? new Date(volta).toISOString() : null,
   };

@@ -70,7 +70,9 @@ test("cada recusa tem motivo e saída", () => {
 
 test("boleto da renovação ainda aberto é cobrança pendente, mesmo com a assinatura ativa", () => {
   assert.equal(motivo({ assinaturas: [assinatura({ latest_invoice: { status: "open", amount_remaining: 19_700 } })] }), "cobranca_pendente/portal");
-  assert.equal(motivo({ assinaturas: [assinatura({ latest_invoice: { status: "draft", amount_remaining: 19_700 } })] }), "troca");
+  assert.equal(motivo({ assinaturas: [assinatura({ latest_invoice: { status: "draft", amount_remaining: 19_700 } })] }), "cobranca_saindo/previa");
+  // A fatura zerada da cortesia não cobra ninguém.
+  assert.equal(motivo({ assinaturas: [assinatura({ latest_invoice: { status: "draft", amount_remaining: 0 } })] }), "troca");
 });
 
 test("plano dado à mão: sem assinatura, ou por cima de uma que cobra outro plano", () => {
@@ -154,7 +156,7 @@ test("a data da prévia vale 15 minutos, e só dentro do ciclo de agora", () => 
   assert.equal(vale(DATA), true);
   assert.equal(vale(DATA - 15 * 60), true);
   assert.equal(vale(DATA - 15 * 60 - 1), false);
-  assert.equal(vale(DATA + 61), false);
+  assert.equal(vale(DATA + 6), false);
   for (const torto of [undefined, null, "1", 1.5, Number.NaN]) assert.equal(vale(torto), false);
   // Renovou entre a prévia e o clique.
   const renovada = assinatura();
@@ -162,13 +164,18 @@ test("a data da prévia vale 15 minutos, e só dentro do ciclo de agora", () => 
   assert.equal(vale(DATA - 60, renovada), false);
 });
 
-const linha = (amount: number, proration: boolean) =>
-  ({ amount, parent: { type: "subscription_item_details", subscription_item_details: { proration }, invoice_item_details: null } });
+const linha = (amount: number, proration: boolean, start = DATA) =>
+  ({ amount, period: { start, end: FIM }, parent: { type: "subscription_item_details", subscription_item_details: { proration }, invoice_item_details: null } });
 const fatura = (amount_due: number, ...data: object[]) => ({ amount_due, lines: { data } }) as unknown as Stripe.Invoice;
 
 test("a prévia separa a mensalidade do acerto dos dias", () => {
   const p = previaDaFatura(fatura(34_500, linha(-6_300, true), linha(11_100, true), linha(29_700, false)), troca());
   assert.deepEqual(p, { fase: "ativa", quando: "2027-01-05T15:00:00.000Z", mensalCents: 29_700, diferencaCents: 4_800, totalCents: 34_500, cortesiaAte: null });
+});
+
+test("o acerto de uma troca anterior entra no total, e não na conta dos dias desta", () => {
+  const p = previaDaFatura(fatura(42_500, linha(8_000, true, DATA - 86_400), linha(4_800, true), linha(29_700, false)), troca());
+  assert.deepEqual([p.diferencaCents, p.totalCents], [4_800, 42_500]);
 });
 
 test("a prévia do teste cai no fim do teste, e a da cortesia diz quando a cobrança volta", () => {

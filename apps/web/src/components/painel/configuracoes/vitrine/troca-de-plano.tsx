@@ -30,6 +30,8 @@ export type EtapaDaTroca =
   /** O Stripe trocou; falta o aviso dele chegar ao painel. */
   | { etapa: "esperando" }
   | { etapa: "pronto" }
+  /** O Stripe já cobra este plano e a tela ainda não sabia: ela não trocou nada. */
+  | { etapa: "ja_e_dela" }
   | { etapa: "demorando" };
 
 const PRAZO_MS = 30_000;
@@ -50,18 +52,17 @@ function Lista({ titulo, linhas }: { titulo: string; linhas: readonly (LinhaDaTr
     <div>
       <h3 className="text-15 font-semibold text-volt-950">{titulo}</h3>
       <ul className="mt-1">
-        {linhas.map((l) => (
-          <li key={typeof l === "string" ? l : l.texto} className="border-b border-line-200 py-2 text-15 text-volt-950 last:border-b-0">
-            {typeof l === "string" ? (
-              l
-            ) : (
-              <>
-                <span className="block text-12 text-slate-600">{l.grupo}</span>
-                {l.texto}
-              </>
-            )}
-          </li>
-        ))}
+        {linhas.map((l, i) => {
+          if (typeof l === "string") return <li key={l} className="py-1 text-15 text-volt-950">{l}</li>;
+          const anterior = linhas[i - 1];
+          const mesmoGrupo = typeof anterior === "object" && anterior.grupo === l.grupo;
+          return (
+            <li key={l.texto} className="py-1 text-15 text-volt-950">
+              {!mesmoGrupo && <span className="mt-1 block text-12 text-slate-600">{l.grupo}</span>}
+              {l.texto}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -77,13 +78,15 @@ export function CorpoDaTroca({ para, estado, onFechar, onAssinar, onPortal, onCo
       </p>
     );
   }
-  if (estado.etapa === "pronto" || estado.etapa === "demorando") {
+  if (estado.etapa === "pronto" || estado.etapa === "demorando" || estado.etapa === "ja_e_dela") {
     return (
       <div className="space-y-4">
         <p role="status" className="text-15 text-volt-950">
           {estado.etapa === "pronto"
             ? `Pronto. Você está no ${planShortLabel(para)}.`
-            : "A troca foi feita. O painel mostra o plano novo em alguns minutos."}
+            : estado.etapa === "ja_e_dela"
+              ? `Você já está no ${planShortLabel(para)}. Nada mudou agora.`
+              : "A troca foi feita. O painel mostra o plano novo em alguns minutos."}
         </p>
         <button type="button" onClick={onFechar} className={PRINCIPAL}>
           Voltar ao painel
@@ -139,6 +142,7 @@ export function CorpoDaTroca({ para, estado, onFechar, onAssinar, onPortal, onCo
       ) : (
         <>
           <Lista titulo="Para de funcionar" linhas={previa.perde} />
+          <Lista titulo="Página nova, só no M" linhas={previa.semCriar} />
           {previa.soltaConexoes && <p className="text-13 text-slate-600">{SOLTA_CONEXOES}</p>}
           <Lista titulo="Continua com você" linhas={[...oQueContinua(para), ...previa.fica]} />
         </>
@@ -204,7 +208,7 @@ export function TrocaDePlano({ codigo, onFechar, onAssinar, onPortal }: { codigo
         if (!vivo) return;
         if (res.ok) {
           const r = corpo as RespostaDaPrevia;
-          return setEstado(r.mudou ? { etapa: "previa", previa: r, trocando: false } : { etapa: "esperando" });
+          return setEstado(r.mudou ? { etapa: "previa", previa: r, trocando: false } : { etapa: "ja_e_dela" });
         }
         if (ehRecusaDaTroca(corpo)) return setEstado({ etapa: "recusa", recusa: corpo });
         throw new Error((corpo as { error?: string } | null)?.error);
@@ -276,7 +280,7 @@ export function TrocaDePlano({ codigo, onFechar, onAssinar, onPortal }: { codigo
     else corpoRef.current?.focus();
   }, [estado.etapa]);
 
-  const trocou = estado.etapa === "esperando" || estado.etapa === "pronto" || estado.etapa === "demorando";
+  const trocou = estado.etapa === "esperando" || estado.etapa === "pronto" || estado.etapa === "demorando" || estado.etapa === "ja_e_dela";
   const fechar = () => {
     if (enviando.current) return;
     // A faixa do teste e o resto do painel leram o plano de antes.

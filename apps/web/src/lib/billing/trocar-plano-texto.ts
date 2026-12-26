@@ -21,16 +21,24 @@ export type RespostaDaPrevia =
       ganha: LinhaDaTroca[];
       perde: LinhaDaTroca[];
       fica: LinhaDaTroca[];
+      /** Modelos que ela não cria mais. O que está no ar continua, então não vai em `perde`. */
+      semCriar: LinhaDaTroca[];
       /** A Jornada desliga, e com ela as contas ligadas a ela. */
       soltaConexoes: boolean;
     };
 
-export type RecusaDaTroca = { code: MotivoDaRecusa | "previa_vencida"; saida: Saida | "previa"; error: string };
+export type RecusaDaTroca = { code: MotivoDaRecusa | "previa_vencida" | "acabou_de_trocar"; saida: Saida; error: string };
 
 export const PREVIA_VENCIDA: RecusaDaTroca = {
   code: "previa_vencida",
   saida: "previa",
   error: "O valor pode ter mudado. Confira de novo antes de confirmar.",
+};
+
+export const ACABOU_DE_TROCAR: RecusaDaTroca = {
+  code: "acabou_de_trocar",
+  saida: "previa",
+  error: "Você pediu uma troca agora há pouco. Espere dois minutos e confira de novo.",
 };
 
 export function ehRecusaDaTroca(corpo: unknown): corpo is RecusaDaTroca {
@@ -77,7 +85,7 @@ export function oQueContinua({ limits }: CatalogPlan): string[] {
   ];
 }
 
-export const SOLTA_CONEXOES = "Se você ligou a conta da Meta ou o WhatsApp do atendimento, eles desligam. Voltou para o M, é só ligar de novo.";
+export const SOLTA_CONEXOES = "Se você ligou a Meta, o Google Ads ou o WhatsApp do atendimento, eles param. Se voltar para o M, confira se precisa ligar de novo.";
 
 export const tituloDaTroca = (para: CatalogPlan): string => `Mudar para o ${planLabel(para)}`;
 export const botaoDaTroca = (para: CatalogPlan): string => `Mudar para o ${planShortLabel(para)}`;

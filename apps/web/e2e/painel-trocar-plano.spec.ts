@@ -20,16 +20,16 @@ const DO_M = [
   { grupo: "Vendas", texto: "Pedido da Yampi entra sozinho" },
   { grupo: "Vendas", texto: "Ficha da cliente, do anúncio ao pedido" },
   { grupo: "Vendas", texto: "Funil: visitou, deixou o contato, pediu, pagou" },
-  { grupo: "Site", texto: "11 modelos: loja, produto, catálogo, quiz, oferta, blog" },
   { grupo: "Site", texto: "Chat que pergunta antes da vendedora" },
   { grupo: "Anúncio", texto: "Quanto cada anúncio gastou, vendeu e voltou" },
 ];
+const MODELOS = [{ grupo: "Site", texto: "11 modelos: loja, produto, catálogo, quiz, oferta, blog" }];
 const SUBIR = {
-  mudou: true, sentido: "subir", de: "ESSENCIAL", para: "GROWTH", prorationDate: 1_800_000_000, ganha: DO_M, perde: [], fica: [], soltaConexoes: false,
+  mudou: true, sentido: "subir", de: "ESSENCIAL", para: "GROWTH", prorationDate: 1_800_000_000, ganha: [...DO_M, ...MODELOS], perde: [], semCriar: [], fica: [], soltaConexoes: false,
   previa: { fase: "ativa", quando: FIM, mensalCents: 29700, diferencaCents: 4800, totalCents: 34500, cortesiaAte: null },
 };
 const DESCER = {
-  ...SUBIR, sentido: "descer", de: "GROWTH", para: "ESSENCIAL", ganha: [], perde: DO_M, soltaConexoes: true,
+  ...SUBIR, sentido: "descer", de: "GROWTH", para: "ESSENCIAL", ganha: [], perde: DO_M, semCriar: MODELOS, soltaConexoes: true,
   previa: { ...SUBIR.previa, mensalCents: 19700, diferencaCents: -4800, totalCents: 14900 },
 };
 
@@ -94,6 +94,7 @@ test("do P para o M: vê o que ganha e a conta, confirma, e o painel espera o pl
 test("do M para o P: antes de confirmar, diz o que para e o que continua", async ({ page }) => {
   const { loja, folha } = await abrir(page, "GROWTH", { get: { json: DESCER } });
   await expect(folha).toContainText("Para de funcionar");
+  await expect(folha).toContainText("Página nova, só no M");
   await expect(folha).toContainText("Continua com você");
   await expect(folha).toContainText("A página que está no ar");
   await expect(folha).toContainText("mesmo se passar de 3 pessoas");
