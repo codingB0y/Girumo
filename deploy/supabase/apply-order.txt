@@ -837,3 +837,7 @@ apps/web/supabase/migrations/20261226100000_sales_by_group.sql
 # [M1-A]
 # 26/12: medicao da pagina principal: placement, plan e visit_id em acquisition_events, com check e indice. Muda a baseline so por essa tabela (checks: infra/tests/medicao-da-pagina-check.sql).
 apps/web/supabase/migrations/20261226110000_acquisition_detail.sql
+
+# [Planos C2]
+# 26/12: Planos P, M e G: plan_features em tenant_settings, com o gatilho que só deixa o servidor escrever. Muda a baseline pela tabela e pela função (ACL e gatilho: infra/tests/plan-features-check.sql).
+apps/web/supabase/migrations/20261226130000_plan_features.sql
