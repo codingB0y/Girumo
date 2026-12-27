@@ -837,3 +837,9 @@ resposta mudou: sem registro, a rota responde igual e o motivo vai para o log.
 - O cookie `dz_session` leva em `imp` o código do admin da Girumo que usa no lugar da pessoa (`impersonatedBy`, em `SessionClaims` e
   `TenantContext`): o registro é dele, e não dela. Quem assina a sessão de novo repassa a marca. Com ela, `getAdminContext`
   recusa (`401`), mesmo que a pessoa também seja admin: é preciso encerrar a troca antes.
+- A sessão com `imp` é dos dois: cai quando a pessoa encerra as sessões dela e quando o admin encerra as dele (`isSessionEnded`,
+  em `lib/auth/session-revocation-store.ts`; leitor novo do `dz_session` passa por ele).
+- `POST /api/auth/logout` responde `200` e apaga `dz_session` e `dz_impersonate`, com ou sem sessão. Com `imp`, encerra as sessões
+  do admin, e não as da pessoa.
+- `DELETE /api/admin/impersonate` responde `403 { error, redirectTo: "/login" }` e apaga os dois cookies quando quem começou a troca
+  não é mais admin ou encerrou as sessões dele depois do início.

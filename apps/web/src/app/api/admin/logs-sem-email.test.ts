@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, sep } from "node:path";
-import { before, mock, test, type TestContext } from "node:test";
+import { before, beforeEach, mock, test, type TestContext } from "node:test";
 
 import type { NextResponse } from "next/server";
 
@@ -13,11 +13,15 @@ import { ADMIN, servirAdmin, type Conta } from "@/test/admin-falso";
  */
 
 const LOJA = "11111111-1111-4111-8111-111111111111";
+const DONA = "33333333-3333-4333-8333-333333333333";
 const PLANO = "22222222-2222-4222-8222-222222222222";
+/** Os cortes de `session_revocations`: quem encerrou as sessões, e quando. */
+const cortes: { auth_user_id: string; revoked_before: string }[] = [];
 const mundo = servirAdmin({
+  session_revocations: cortes,
   // O nome é texto livre do cadastro: pode ser um e-mail.
   organizations: [{ id: LOJA, name: "loja@exemplo.test", stripe_customer_id: null }],
-  memberships: [{ tenant_id: LOJA, user_id: "33333333-3333-4333-8333-333333333333", role: "owner", accepted_at: "2026-10-01T00:00:00Z" }],
+  memberships: [{ tenant_id: LOJA, user_id: DONA, role: "owner", accepted_at: "2026-10-01T00:00:00Z" }],
   plans: [{ id: PLANO, code: "GROWTH", name: "Growth", stripe_price_id: "price_falso", price_cents: 19900, active: true }, { id: "22222222-2222-4222-8222-333333333333", code: "PERFORMANCE_MAX" }],
   subscriptions: [{ tenant_id: LOJA, stripe_subscription_id: "sub_falsa", plan_id: PLANO, status: "active", metadata: { stripe_status: "active" } }],
   setup_orders: [],
@@ -44,6 +48,10 @@ before(async () => {
   mock.method(getStripe().coupons, "create", (async () => ({})) as never);
   mock.method(getStripe().subscriptions, "retrieve", (async () => assinatura) as never);
   mock.method(getStripe().subscriptions, "update", (async () => assinatura) as never);
+});
+
+beforeEach(() => {
+  cortes.length = 0;
 });
 
 const comCaso = new Set<string>();
@@ -85,14 +93,17 @@ caso("tenants/[id]/instagram-invite/route.ts", "admin.instagram.invite", (rota) 
 
 const iniciar = (rota: Rota) => rota.POST(pedir({ tenantId: LOJA }));
 /** Encerra com o cookie que a rota acabou de assinar: ele leva o e-mail do admin. */
-async function encerrar(rota: Rota, conta: Conta = "admin"): Promise<Response> {
+async function encerrar(rota: Rota, conta: Conta = "admin", saiu?: string): Promise<Response> {
   const { cookies } = (await iniciar(rota)) as NextResponse;
   mundo.conta = conta;
+  // Um minuto depois do início da troca: o corte tem 1 s de folga.
+  if (saiu) cortes.push({ auth_user_id: saiu, revoked_before: new Date(Date.now() + 60_000).toISOString() });
   return rota.DELETE(pedir(undefined, `dz_impersonate=${cookies.get("dz_impersonate")?.value}`));
 }
 caso("impersonate/route.ts", "admin.impersonate.start", (rota) => iniciar(rota));
 caso("impersonate/route.ts", "admin.impersonate.end", (rota) => encerrar(rota));
 caso("impersonate/route.ts", "admin.impersonate.revoked", (rota) => encerrar(rota, "comum"), 403);
+caso("impersonate/route.ts", "admin.impersonate.revoked", (rota) => encerrar(rota, "admin", ADMIN.id), 403);
 
 caso("seed/route.ts", "user.login", (rota) => rota.POST());
 caso("seed/dev/route.ts", "user.login", (rota) => rota.POST());
@@ -115,8 +126,31 @@ test("impersonate/route.ts: a sessão no lugar da dona diz quem é o admin, e a 
     const claims = await parseSession(cookies.get(SESSION_COOKIE)?.value);
     return [claims?.authUserId, claims?.impersonatedBy];
   };
-  assert.deepEqual(await sessao(() => iniciar(rota)), ["33333333-3333-4333-8333-333333333333", ADMIN.id]);
+  assert.deepEqual(await sessao(() => iniciar(rota)), [DONA, ADMIN.id]);
   assert.deepEqual(await sessao(() => encerrar(rota)), [ADMIN.id, null]);
+});
+
+test("impersonate/route.ts: a volta recusada apaga os dois cookies, manda para o login e diz o motivo no log", async () => {
+  const rota = (await import("./impersonate/route")) as unknown as Rota;
+  for (const [conta, saiu, motivo] of [["comum", undefined, /não é mais admin/], ["admin", ADMIN.id, /sessões .* encerradas/]] as const) {
+    const res = (await mundo.comoAdmin(() => encerrar(rota, conta, saiu))) as NextResponse;
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).redirectTo, "/login");
+    for (const nome of ["dz_session", "dz_impersonate"]) {
+      assert.match(res.headers.getSetCookie().find((c) => c.startsWith(`${nome}=`)) ?? "", /^\w+=;.*Expires=Thu, 01 Jan 1970/);
+    }
+    assert.match(String(mundo.logs.at(-1)?.message), motivo);
+    cortes.length = 0;
+    mundo.conta = "admin";
+  }
+});
+
+test("impersonate/route.ts: a dona trocou a senha no meio da troca, e o admin volta do mesmo jeito", async () => {
+  const { parseSession } = await import("@/lib/auth");
+  const rota = (await import("./impersonate/route")) as unknown as Rota;
+  const res = (await mundo.comoAdmin(() => encerrar(rota, "admin", DONA))) as NextResponse;
+  assert.equal(res.status, 200);
+  assert.equal((await parseSession(res.cookies.get("dz_session")?.value))?.authUserId, ADMIN.id);
 });
 
 test("toda rota de admin que grava em logs tem caso aqui", () => {

@@ -2,11 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { getAdminContext, isPlatformAdmin } from "@/lib/admin-guard";
 import { isImpersonateFresh } from "@/lib/admin/impersonate-session";
-import { signSession, signImpersonate, verifyImpersonate, SESSION_COOKIE, sessionCookieOptions } from "@/lib/auth";
+import {
+  IMPERSONATE_COOKIE,
+  SESSION_COOKIE,
+  sessionCookieOptions,
+  signImpersonate,
+  signSession,
+  verifyImpersonate,
+} from "@/lib/auth";
+import { isRevoked } from "@/lib/auth/session-revocation-store";
 
 export const dynamic = "force-dynamic";
-
-const IMPERSONATE_COOKIE = "dz_impersonate";
 
 /**
  * POST — iniciar impersonation
@@ -144,7 +150,7 @@ export async function DELETE(req: NextRequest) {
   // usuário forjaria este cookie e assumiria a sessão de outro (account takeover).
   // A assinatura não expira, então o `startedAt` do payload é cobrado logo abaixo:
   // um cookie copiado não pode virar sessão de super-admin meses depois.
-  const adminData = await verifyImpersonate<{ adminAuthUserId: string; startedAt?: string }>(
+  const adminData = await verifyImpersonate<{ adminAuthUserId: string; startedAt: string }>(
     impersonateCookie,
   );
   if (!adminData?.adminAuthUserId || !isImpersonateFresh(adminData.startedAt)) {
@@ -153,9 +159,15 @@ export async function DELETE(req: NextRequest) {
 
   // O cookie prova QUEM iniciou a impersonation, não que essa pessoa AINDA é
   // admin. Se a linha saiu de `platform_admins` no meio da sessão, emitir
-  // signSession aqui devolveria o super-admin já revogado.
-  const stillAdmin = await isPlatformAdmin(adminData.adminAuthUserId);
-  if (!stillAdmin) {
+  // signSession aqui devolveria o super-admin já revogado. O mesmo vale para quem
+  // encerrou as próprias sessões depois do início da troca. `isRevoked` deixa passar
+  // se o banco falhar, e aqui pode: `isPlatformAdmin` lê o mesmo banco antes, e recusa.
+  const recusa = !(await isPlatformAdmin(adminData.adminAuthUserId))
+    ? { error: "Admin access revoked", motivo: `${adminData.adminAuthUserId} não é mais admin` }
+    : (await isRevoked(adminData.adminAuthUserId, Date.parse(adminData.startedAt)))
+      ? { error: "Admin sessions ended", motivo: `as sessões de ${adminData.adminAuthUserId} foram encerradas depois do início` }
+      : null;
+  if (recusa) {
     // Derruba as duas pontas: sem isto o acesso revogado seguiria como o lojista.
     // `isPlatformAdmin` também falha fechada em erro do Supabase, então um blip de
     // rede custa um novo login — barato num caminho raro como este.
@@ -165,7 +177,7 @@ export async function DELETE(req: NextRequest) {
       actor_user_id: adminData.adminAuthUserId,
       level: "warn",
       event: "admin.impersonate.revoked",
-      message: `Encerramento de impersonation recusado: ${adminData.adminAuthUserId} não é mais admin`,
+      message: `Encerramento de impersonation recusado: ${recusa.motivo}`,
       metadata: { admin_user_id: adminData.adminAuthUserId },
     };
     const { error } = await supabase.from("logs").insert(linha);
@@ -173,7 +185,7 @@ export async function DELETE(req: NextRequest) {
     // Grava sem o autor na coluna: ele continua no metadata.
     if (error?.code === "23503") await supabase.from("logs").insert({ ...linha, actor_user_id: null });
 
-    const denied = NextResponse.json({ error: "Admin access revoked" }, { status: 403 });
+    const denied = NextResponse.json({ error: recusa.error, redirectTo: "/login" }, { status: 403 });
     denied.cookies.delete(IMPERSONATE_COOKIE);
     denied.cookies.delete(SESSION_COOKIE);
     return denied;

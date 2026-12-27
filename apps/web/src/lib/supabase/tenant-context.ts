@@ -4,7 +4,7 @@ import { getSupabaseAdmin, getSupabaseAnonForToken } from "@/lib/supabase/server
 import { SESSION_COOKIE, parseSession } from "@/lib/auth";
 import { MENSAGEM_BLOQUEIO, parseModulos, podeAcessar, type ModuloOpcional } from "@/lib/auth/modulos";
 import { registrarUso } from "@/lib/auth/registro-de-acesso";
-import { isRevoked } from "@/lib/auth/session-revocation-store";
+import { isSessionEnded } from "@/lib/auth/session-revocation-store";
 import type { TenantRole } from "@/lib/permissions";
 
 export type TenantContext = {
@@ -87,7 +87,7 @@ export async function getTenantContext(req: Request): Promise<TenantContext> {
     // que os dados são servidos, então é aqui que a recusa importa.
     const claims = await parseSession(getCookie(req, SESSION_COOKIE));
     if (!claims) throw await sessionExpired("Nao autenticado.");
-    if (await isRevoked(claims.authUserId, claims.issuedAt)) {
+    if (await isSessionEnded(claims)) {
       throw await sessionExpired("Sessao encerrada. Entre de novo.");
     }
 

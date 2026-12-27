@@ -45,9 +45,10 @@ export function ImpersonateBanner() {
     try {
       const res = await fetch("/api/admin/impersonate", { method: "DELETE" });
       const result = await res.json();
-      if (result.redirectTo) {
-        window.location.href = result.redirectTo;
-      }
+      // Recusa sem destino: a sessão já tinha caído (401 do middleware) ou a troca passou das 2 h. Só entrando de novo.
+      const destino = result.redirectTo ?? (res.status < 500 ? "/login" : null);
+      if (destino) window.location.href = destino;
+      else setEnding(false);
     } catch {
       setEnding(false);
     }

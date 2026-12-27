@@ -1,7 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { SESSION_COOKIE, parseSession, type SessionClaims } from "@/lib/auth";
-import { isRevoked } from "@/lib/auth/session-revocation-store";
+import { isSessionEnded } from "@/lib/auth/session-revocation-store";
 
 // Le a sessao do cookie legado dentro de route handlers Node.
 // Rotas novas devem preferir Supabase Auth + tenant_id explicito.
@@ -18,6 +18,6 @@ export async function getSessionClaims(): Promise<SessionClaims | null> {
 export async function claimsFromSessionToken(token: string | undefined | null): Promise<SessionClaims | null> {
   const claims = await parseSession(token);
   if (!claims) return null;
-  if (await isRevoked(claims.authUserId, claims.issuedAt)) return null;
+  if (await isSessionEnded(claims)) return null;
   return claims;
 }

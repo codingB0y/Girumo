@@ -1,4 +1,5 @@
 import "server-only";
+import type { SessionClaims } from "@/lib/auth";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { isSessionRevoked } from "./session-revocation";
 
@@ -46,4 +47,14 @@ export async function isRevoked(authUserId: string, issuedAt: number): Promise<b
   }
 
   return isSessionRevoked(issuedAt, data?.revoked_before ?? null);
+}
+
+/**
+ * A sessão deste cookie foi encerrada? Todo leitor do `dz_session` com banco passa por aqui.
+ *
+ * No lugar de outra pessoa ela é dos dois: cai quando a pessoa encerra as sessões dela e quando o admin encerra as dele.
+ */
+export async function isSessionEnded({ authUserId, impersonatedBy, issuedAt }: SessionClaims): Promise<boolean> {
+  const donos = impersonatedBy ? [authUserId, impersonatedBy] : [authUserId];
+  return (await Promise.all(donos.map((dono) => isRevoked(dono, issuedAt)))).includes(true);
 }
