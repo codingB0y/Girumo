@@ -203,6 +203,7 @@ export type Mudancas = {
   pagina?: Partial<Pick<PaginaDoEditor, "situacao" | "versao" | "caminho" | "busca" | "confirmadas">>;
   publicada?: FotoPublicada | null;
   endereco?: string | null;
+  dominioDoSite?: string | null;
 };
 
 export function aplicarNaPagina(r: RespostaDoEditor, rev: number, m: Mudancas): RespostaDoEditor {
@@ -212,6 +213,7 @@ export function aplicarNaPagina(r: RespostaDoEditor, rev: number, m: Mudancas): 
     pagina: { ...r.pagina, ...m.pagina, rev },
     publicada: m.publicada === undefined ? r.publicada : m.publicada,
     endereco: m.endereco === undefined ? r.endereco : m.endereco,
+    dominioDoSite: m.dominioDoSite === undefined ? r.dominioDoSite : m.dominioDoSite,
     paginas: caminho ? r.paginas.map((p) => (p.caminho === r.pagina.caminho ? { ...p, caminho } : p)) : r.paginas,
   };
 }

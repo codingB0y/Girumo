@@ -849,10 +849,22 @@ test("endereço: com o site da loja na frente, o novo entra na lista antes do fu
   await POSTPublicar();
   chamadas.length = 0;
   const r = await PUTEndereco("/natal");
-  assert.deepEqual(await r.json(), { rev: 5, caminho: "/natal", url: "https://loja-exemplo.com.br/natal" });
+  assert.deepEqual(await r.json(), {
+    rev: 5, caminho: "/natal", url: "https://loja-exemplo.com.br/natal", dominioDoSite: "loja-exemplo.com.br",
+  });
   assert.deepEqual(naLista(), ["/grupo-vip", "/natal"]);
   assert.ok(banco.journey_pages.some((p) => p.host === "loja-exemplo.com.br" && p.path === "/natal"));
   soDaLoja();
+});
+
+test("endereço: com site na frente, a resposta diz se o domínio dela vale no caminho novo", async () => {
+  // Rascunho não estende a lista: o que o site não busca fica sem o domínio dela.
+  siteNaFrente(["/grupo-vip"]);
+  assert.deepEqual(await (await PUTEndereco("/natal")).json(), { rev: 4, caminho: "/natal", url: null, dominioDoSite: null });
+  siteNaFrente(["/inverno"]);
+  assert.deepEqual(await (await PUTEndereco("/inverno")).json(), {
+    rev: 5, caminho: "/inverno", url: null, dominioDoSite: "loja-exemplo.com.br",
+  });
 });
 
 test("endereço: sem a frente cobrir o antigo, em rascunho ou sem site na frente, a lista não muda", async () => {

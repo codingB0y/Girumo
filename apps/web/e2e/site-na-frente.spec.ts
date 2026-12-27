@@ -211,6 +211,10 @@ test("a página publicada muda de endereço e o site continua buscando o antigo 
       .select("id, rev").single()) as { id: string; rev: number };
     pagina = criada.id;
     ok(await banco.rpc("site_publish", { p_tenant: loja, p_page: pagina, p_rev: criada.rev, p_por: null }));
+    // A semente vai direto no banco: religar pelo painel avisa o cache do mapa, que outro spec da mesma loja pode ter enchido.
+    const semeada = ok(await banco.from("site_pages").select("rev").eq("id", pagina).single()) as { rev: number };
+    const religada = await api.post(`/api/site/paginas/${pagina}/situacao`, { data: { rev: semeada.rev, situacao: "no_ar" } });
+    expect(religada.status(), await religada.text()).toBe(200);
 
     const lista = async () => JSON.parse((await abrir(GIRUMO, "/api/p/site/frente", { cabecalhos: { authorization: `Bearer ${chave.chave}` } })).corpo);
     expect(await lista()).toEqual({ paginas: [de], outras: [] });
@@ -218,7 +222,7 @@ test("a página publicada muda de endereço e o site continua buscando o antigo 
     const { rev } = ok(await banco.from("site_pages").select("rev").eq("id", pagina).single()) as { rev: number };
     const r = await api.put(`/api/site/paginas/${pagina}/endereco`, { data: { rev, caminho: para } });
     expect(r.status(), await r.text()).toBe(200);
-    expect(await r.json()).toMatchObject({ caminho: para, url: `https://e2e-frente-endereco.test${para}` });
+    expect(await r.json()).toMatchObject({ caminho: para, url: `https://e2e-frente-endereco.test${para}`, dominioDoSite: "e2e-frente-endereco.test" });
     // A gravação compara a lista lida com a do banco: aqui, contra o PostgREST de verdade.
     expect(ok(await banco.from("custom_domains").select("front_paths").eq("tenant_id", loja).eq("purpose", "site").single())).toEqual({ front_paths: [de, para] });
     expect(await lista()).toEqual({ paginas: [de, para].sort(), outras: [] });

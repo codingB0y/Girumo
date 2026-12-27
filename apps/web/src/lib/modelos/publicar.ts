@@ -371,11 +371,15 @@ const noDeLinks = (o: Endereco): string | null =>
     ? `https://${o.dominios.links}${enderecoNoLugar({ uso: "links", loja: o.loja }, o.caminho)}`
     : null;
 
+/** O domínio do site nesta página: null sem ele, ou quando o site da loja, na frente, não a busca. */
+export const dominioDoSiteEm = (d: DominiosAtivos, caminho: string): string | null =>
+  d.frente && !naFrente(d.frente, caminho) ? null : d.site;
+
 /** No domínio do site toda página tem endereço, a inicial também; com o site da loja na frente, só a que ele busca. */
-const noDoSite = (o: Endereco): string | null =>
-  o.dominios.site && caminhoValido(o.caminho) && (!o.dominios.frente || naFrente(o.dominios.frente, o.caminho))
-    ? `https://${o.dominios.site}${enderecoNoLugar({ uso: "principal", loja: o.loja }, o.caminho)}`
-    : null;
+const noDoSite = (o: Endereco): string | null => {
+  const site = dominioDoSiteEm(o.dominios, o.caminho);
+  return site && caminhoValido(o.caminho) ? `https://${site}${enderecoNoLugar({ uso: "principal", loja: o.loja }, o.caminho)}` : null;
+};
 
 /** O endereço para mostrar e copiar: o do site, que é o que vai para a busca; senão o de links; senão o da Girumo. */
 export const enderecoPublico = (o: Endereco): string => noDoSite(o) ?? noDeLinks(o) ?? naGirumo(o);

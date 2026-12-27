@@ -3,7 +3,6 @@ import { z } from "zod";
 
 import { campanhasDaLoja, falhou, limiteDaLoja, resposta } from "@/lib/bio/painel-api";
 import { textoAte } from "@/lib/chat/api-publica";
-import { naFrente } from "@/lib/custom-domains/frente";
 import { midiasPublicasDaLoja } from "@/lib/media-store";
 import {
   camposDoModelo, escondidasDoModelo, esquemaDoModelo, fotosDoConteudo, midiasGravadas, UUID_RE,
@@ -13,7 +12,7 @@ import { lerMarca } from "@/lib/modelos/marca";
 import { lojaDoSite, naoAchou, recusa, type RespostaDoEditor } from "@/lib/modelos/painel-api";
 import { faltaParaOModelo } from "@/lib/modelos/plano";
 import { dominiosAtivos } from "@/lib/modelos/publicacao";
-import { frasesDaPromessa } from "@/lib/modelos/publicar";
+import { dominioDoSiteEm, frasesDaPromessa } from "@/lib/modelos/publicar";
 import { modeloPronto } from "@/lib/modelos/registro";
 import type { Conteudo } from "@/lib/modelos/tipos";
 import { listarChats } from "@/lib/stores/chat-flows";
@@ -94,7 +93,7 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
       publicada,
       dominio: dominios.links,
       // Com o site da loja na frente, o endereço dela só é o desta página se o site a busca.
-      dominioDoSite: dominios.frente && !naFrente(dominios.frente, pagina.caminho) ? null : dominios.site,
+      dominioDoSite: dominioDoSiteEm(dominios, pagina.caminho),
       ...(blog ? { blog } : {}),
       ...(lojaNoAr ? { loja: lojaNoAr } : {}),
       ...(foraDoPlano ? { foraDoPlano } : {}),

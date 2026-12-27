@@ -5,7 +5,7 @@ import { falhou, resposta } from "@/lib/bio/painel-api";
 import { getPublicSiteUrl } from "@/lib/brand";
 import { conflito, naoAchou, pedidoDeEscrita, recusa, REV_MAX, type RespostaDoEndereco } from "@/lib/modelos/painel-api";
 import { dominiosAtivos, invalidar, registrarNoFunil } from "@/lib/modelos/publicacao";
-import { conferirCaminho, enderecoPublico } from "@/lib/modelos/publicar";
+import { conferirCaminho, dominioDoSiteEm, enderecoPublico } from "@/lib/modelos/publicar";
 import { levarTesteAoEndereco } from "@/lib/modelos/teste-ab/no-painel";
 import { levarEnderecoNaFrente } from "@/lib/stores/custom-domains";
 import { ajustesDoSite } from "@/lib/stores/site-ajustes";
@@ -133,12 +133,16 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       await levarTesteAoEndereco(tenantId, id, caminho);
     }
 
+    // A mudança já foi feita: em rascunho, domínio que não se lê não vira erro.
+    const dominios = await (publicada ? dominiosAtivos(tenantId) : dominiosAtivos(tenantId).catch(() => null));
     let url: string | null = null;
-    if (publicada) {
-      const [ajustes, dominios] = await Promise.all([ajustesDoSite(tenantId), dominiosAtivos(tenantId)]);
+    if (publicada && dominios) {
+      const ajustes = await ajustesDoSite(tenantId);
       if (ajustes) url = enderecoPublico({ site: getPublicSiteUrl(), loja: ajustes.endereco, dominios, caminho });
     }
-    return resposta({ rev, caminho, url } satisfies RespostaDoEndereco, 200);
+    // Só com site na frente o domínio dela depende do caminho: o editor aberto precisa saber o do novo.
+    const doSite = dominios?.frente ? { dominioDoSite: dominioDoSiteEm(dominios, caminho) } : {};
+    return resposta({ rev, caminho, url, ...doSite } satisfies RespostaDoEndereco, 200);
   } catch (e) {
     return falhou("api/site/paginas/[id]/endereco PUT", tenantId, e, "Não deu pra mudar o endereço.");
   }
