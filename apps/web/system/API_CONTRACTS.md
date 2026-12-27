@@ -225,10 +225,12 @@ Escopo fase 1 = híbrido: cadastro/pagamento MANUAL; checkout/recorrência Asaas
 Body `{ name, email, password(≥6) }` → cria `Account` (passwordHash bcrypt) + assina cookie de sessão (`sub=accountId`).
 → `201 { id, name, email }` | `409` e-mail já existe | `400` inválido.
 Grava o registro de acesso (abaixo, em "Registros de acesso").
+Pedido que o navegador diz ter vindo de outro site → `403 { error }`, antes de ler o corpo (`lib/security/outro-site.ts`). Sem
+`Sec-Fetch-Site` nem `Origin` (servidor, curl), passa.
 
 ### POST /api/auth/login  ✅ (público) — substituiu o login por senha única
 Body `{ email, password }` → valida hash, assina sessão. → `200 { id, name, email }` | `401` | `403` conta CANCELED.
-Grava o registro de acesso.
+Grava o registro de acesso. Pedido de outro site → `403 { error }`, como no cadastro.
 
 ### GET /api/plans  ✅ (navegador, sessão)
 → `{ id, code, name, limits, price_cents, stripe_price_id, sort_order }[]`, os ativos, por `sort_order`. `stripe_price_id` nulo = não

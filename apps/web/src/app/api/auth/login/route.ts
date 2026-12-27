@@ -2,12 +2,16 @@ import { cookies } from "next/headers";
 import { SESSION_COOKIE, signSession, sessionCookieOptions } from "@/lib/auth";
 import { MENSAGEM_DE_LIMITE, tipoDaFalhaDeLogin } from "@/lib/auth/erros-do-auth";
 import { registrarEntrada } from "@/lib/auth/registro-de-acesso";
+import { recusarOutroSite } from "@/lib/security/outro-site";
 import { createSupabaseAnonClient, getSupabaseAdmin } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
+  const recusa = recusarOutroSite(req, "login");
+  if (recusa) return recusa;
+
   let body: { email?: string; password?: string };
   try {
     body = await req.json();

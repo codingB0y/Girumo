@@ -25,6 +25,7 @@ import { horaDaResposta, respostaDoAviso } from "@/lib/jornada/servidor";
 import { whatsappSendLinks } from "@/lib/links/deep-link";
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
 import { hashIp } from "@/lib/pages/analytics";
+import { motivoDeOutroSite } from "@/lib/security/outro-site";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { chatDaSessao, chatParaTeste, chatPublicado, roteiroDaVersao, type ChatPublicado } from "@/lib/stores/chat-flows";
 import {
@@ -153,21 +154,11 @@ function falha(rota: string, e: unknown): Response {
 }
 
 /**
- * O pedido tem de vir da própria origem: é a conversa, servida pelo mesmo host, quem chama. `Origin` é
- * obrigatório (todo POST de navegador manda, inclusive `sendBeacon`) e o host dele tem de ser o `Host`
- * do pedido; `Sec-Fetch-Site`, se vier, só `same-origin`. Página de outro site não consegue forjar
- * nenhum dos dois. Mesma comparação de `deOutroSite` em `lib/rastreio/rota-publica.ts`, com a porta.
+ * O pedido tem de vir da própria origem: é a conversa, servida pelo mesmo host, quem chama. Além da regra comum
+ * (`lib/security/outro-site.ts`), aqui o `Origin` é obrigatório: todo POST de navegador manda, inclusive `sendBeacon`.
  */
 function deOutraOrigem(req: Request): boolean {
-  const site = req.headers.get("sec-fetch-site");
-  if (site && site !== "same-origin") return true;
-  const origem = req.headers.get("origin");
-  if (!origem) return true;
-  try {
-    return new URL(origem).host !== (req.headers.get("host") ?? "").trim().toLowerCase();
-  } catch {
-    return true; // `null` (iframe em sandbox) e lixo
-  }
+  return !req.headers.get("origin") || motivoDeOutroSite(req) !== null;
 }
 
 /** O que as três rotas conferem antes de ler o corpo. */

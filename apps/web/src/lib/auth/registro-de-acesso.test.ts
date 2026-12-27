@@ -28,6 +28,8 @@ const convite = { ...membro, id: CONVITE, user_id: null, role: "seller", accepte
 
 /** O que chegou em `record_access`, na ordem. */
 const gravados: unknown[] = [];
+/** Quantas vezes o Supabase foi chamado, para qualquer coisa. */
+let chamadas = 0;
 let banco: Record<string, Linha[]>;
 let contaExiste: boolean;
 /** A tabela que o banco não consegue ler. */
@@ -55,6 +57,7 @@ function responder(metodo: string, url: URL, corpo: unknown): { status: number; 
 }
 
 const supabase = createServer((req, res) => {
+  chamadas += 1;
   let bruto = "";
   req.on("data", (parte: Buffer) => (bruto += parte));
   req.on("end", () => {
@@ -103,6 +106,7 @@ after(() => {
 });
 beforeEach(() => {
   gravados.length = 0;
+  chamadas = 0;
   banco = { memberships: [membro] };
   contaExiste = true;
   foraDoAr = "";
@@ -115,8 +119,8 @@ const novoIp = () => `203.0.113.${(ultimoIp += 1)}`;
 const doLog = (erros: { mock: { calls: { arguments: unknown[] }[] } }) => erros.mock.calls.map((c) => c.arguments.join(" ")).filter((linha) => linha.startsWith("[acesso]"));
 const calar = (t: TestContext) => t.mock.method(console, "error", () => {});
 
-async function entrar(porta: keyof typeof rotas, corpo: object, ip: string | null): Promise<Response> {
-  const headers = new Headers({ authorization: "Bearer token-do-google", "user-agent": "O navegador da pessoa" });
+async function entrar(porta: keyof typeof rotas, corpo: object, ip: string | null, origem: Record<string, string> = {}): Promise<Response> {
+  const headers = new Headers({ authorization: "Bearer token-do-google", "user-agent": "O navegador da pessoa", ...origem });
   // Como a Vercel manda: o de quem pediu vem primeiro.
   if (ip) headers.set("x-forwarded-for", `${ip}, 10.0.0.1`);
   const req = new Request(`http://girumo.test/api/auth/${porta}`, { method: "POST", headers, body: JSON.stringify(corpo) });
@@ -166,6 +170,31 @@ test("senha errada não é entrada", async () => {
   assert.equal((await entrar("login", { email: EMAIL, password: "outra" }, novoIp())).status, 401);
   assert.deepEqual(gravados, []);
 });
+
+for (const [porta, corpo, memberships, status] of [
+  ["login", { email: EMAIL, password: SENHA }, [membro], 200],
+  ["signup", cadastro, [], 201],
+] as const) {
+  test(`${porta}: pedido de outro site é 403, sem falar com o Supabase, sem sessão e sem registro; do próprio site ou sem cabeçalho, entra`, async (t) => {
+    t.mock.method(console, "warn", () => {});
+    const sessoes = t.mock.method(crypto.subtle, "sign");
+    banco = { memberships: [...memberships] };
+    for (const origem of [{ "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "same-site" }, { origin: "https://outro.test" }, { origin: "null" }] as Record<string, string>[]) {
+      const r = await entrar(porta, corpo, novoIp(), { host: "girumo.test", ...origem });
+      assert.equal(r.status, 403, JSON.stringify(origem));
+      assert.match(((await r.json()) as { error: string }).error, /outro site/);
+    }
+    assert.deepEqual([chamadas, sessoes.mock.callCount(), gravados], [0, 0, []]);
+
+    for (const origem of [{ "sec-fetch-site": "same-origin", origin: "https://girumo.test" }, { origin: "https://girumo.test" }, {}] as Record<string, string>[]) {
+      banco = { memberships: [...memberships] };
+      gravados.length = 0;
+      assert.equal((await entrar(porta, corpo, novoIp(), { host: "girumo.test", ...origem })).status, status, JSON.stringify(origem));
+      assert.equal(gravados.length, 1);
+    }
+    assert.equal(sessoes.mock.callCount(), 3);
+  });
+}
 
 test("toda rota que abre uma sessão grava a entrada", () => {
   const raiz = join(process.cwd(), "src");
