@@ -290,6 +290,24 @@ test.describe("com uma página por produto", () => {
     await expect(video).toBeFocused();
   });
 
+  test("a foto ampliada fecha no toque em volta, sem acionar o que está atrás", async ({ page }) => {
+    await page.goto(`${CATALOGO}/kit-praia`);
+    const abre = page.getByRole("button", { name: "Ampliar a foto 2" });
+    const janela = page.getByRole("dialog", { name: "Foto ampliada" });
+    await abre.click();
+    await page.evaluate(() => {
+      Object.assign(window, { atras: 0 });
+      document.addEventListener("click", (e) => { if (!(e.target as Element).closest("[popover]")) (window as unknown as { atras: number }).atras++; }, true);
+    });
+    await page.mouse.click(6, 6);
+    await expect(janela).toBeHidden();
+    await expect(abre).toBeFocused();
+    expect(await page.evaluate(() => (window as unknown as { atras: number }).atras)).toBe(0);
+    await abre.click();
+    await janela.getByRole("img").click();
+    await expect(janela).toBeVisible();
+  });
+
   test.describe("sem JavaScript", () => {
     test.use({ javaScriptEnabled: false });
 

@@ -545,7 +545,7 @@ function janelasDasFotos(p: Produto, todas: readonly string[]): string {
   return todas
     .map((url, n) => {
       const img = fotoDe(descrita(p, porUrl.get(url)!, n), { carregamento: "lazy", sizes: "(min-width:600px) 560px, 92vw" });
-      return img ? `<div class="lb" id="f-${n}" popover role="dialog" aria-label="Foto ampliada">${img}${fechar(`f-${n}`, "Fechar a foto")}</div>` : "";
+      return img ? `<div class="lb" id="f-${n}" popover role="dialog" aria-label="Foto ampliada" data-toque-fecha>${img}${fechar(`f-${n}`, "Fechar a foto")}</div>` : "";
     })
     .join("");
 }
