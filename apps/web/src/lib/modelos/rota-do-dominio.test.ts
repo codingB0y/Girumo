@@ -268,3 +268,15 @@ test("endereço mantido no domínio do site: 200 e indexável com a canônica de
     "https://loja-a.test/", "https://loja-a.test/comprar/kit-exemplo", "https://loja-a.test/produto/kit-2",
   ]);
 });
+
+test("mantido de um pedaço só vence o link de campanha de mesmo nome; sem produto por trás, o mapa não o repete", async () => {
+  const m = mundo({ mantidos: { "/pausada-nao": "/produto/kit-2", "/da-loja": "/produto/kit-1" } });
+  LINKS["da-loja"] = A;
+  assert.equal((await m.abrir("loja-a.test", "/da-loja")).status, 200);
+  assert.deepEqual(m.abertos, []);
+  assert.equal((await mundo().abrir("loja-a.test", "/da-loja")).status, 302, "sem o mantido é a campanha");
+  delete LINKS["da-loja"];
+
+  const troca = await mundo({ busca: ["/produto"], mantidos: { "/produto/kit-2": "/produto/kit-1" } }).abrir("loja-a.test", "/sitemap.xml");
+  assert.deepEqual((await enderecos(troca)).map(([u]) => u), ["https://loja-a.test/", "https://loja-a.test/produto/kit-2"]);
+});

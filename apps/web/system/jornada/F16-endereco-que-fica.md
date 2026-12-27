@@ -33,14 +33,15 @@ Por SQL o cache não é avisado: vale em até 5 minutos. Publicar qualquer pági
 
 ## Passagem
 
-- Antes de ligar, confira que `/<caminho>` de um pedaço só não é link de campanha da loja: no domínio do site o link responde antes, como
-  já respondia antes do endereço antigo.
+- No domínio do site o mantido vence o link de campanha de mesmo nome (`/kit`), como a página já vencia: o de dentro leva a ele, e o
+  produto ficaria sem endereço. O link continua em `/r/kit`. Não ligue `/demo`: o sistema responde ali antes.
 - **Medição:** o funil de um endereço novo é o palpite de `funilDoCaminho`, pelas palavras do caminho. `/comprar/…` cai em `loja`, o mesmo
   de `/produto/…`. Caminho sem palavra conhecida (`/kits/kit-exemplo`) fica sem funil, e a loja escolhe na tela.
 - `listarRedirecionamentos` só devolve os que redirecionam. Quem precisa dos dois usa `listarEnderecosAntigos`. As leituras de
   `site_redirects` usam `select("*")`: o código pode chegar ao ar antes da coluna.
 - Para quem cola a lista de endereços, o mantido é como página no ar: não se redireciona, e quem aponta para ele para ali.
-- Mudar uma página para o caminho de um mantido apaga a linha dele, como já acontecia com o redirecionamento: a página passa a ser dona.
+- Mudar uma página para o caminho de um mantido apaga a linha dele, como já acontecia com o redirecionamento: a página passa a ser dona. Se
+  ela sai de lá depois, o endereço vira redirecionamento comum para onde ela foi.
 - Categoria não entra no `sitemap.xml` hoje, então a mantida também não.
 - Link que a loja escreve à mão **para** o mantido (num artigo, `/comprar/kit-exemplo`) continua virando texto, como o de qualquer endereço
   que não é página: escreva `/produto/<slug>`, que sai com o mantido.

@@ -550,12 +550,10 @@ export type ResultadoDoRedirecionamento =
  */
 export async function gravarRedirecionamento(tenantId: string, de: string, para: string): Promise<ResultadoDoRedirecionamento> {
   if (de === para) return { ok: false, motivo: "mesmo_caminho" };
-  // O teto do banco é 500 por loja: cabe numa leitura.
-  const antigos = await getSupabaseAdmin().from(REDIRECIONAMENTOS).select("from_path").eq("tenant_id", tenantId).eq("to_path", de);
-  if (antigos.error) throw new Error(antigos.error.message);
-  const apagado = await getSupabaseAdmin().from(REDIRECIONAMENTOS).delete().eq("tenant_id", tenantId).eq("from_path", para);
-  if (apagado.error) throw new Error(apagado.error.message);
-
-  const origens = ((antigos.data ?? []) as { from_path: string }[]).map((r) => r.from_path).filter((o) => o !== para);
-  return gravarRedirecionamentos(tenantId, [...origens, de].map((origem) => ({ de: origem, para })));
+  const { redirecionamentos, mantidos } = await listarEnderecosAntigos(tenantId);
+  const levam = Object.entries({ ...redirecionamentos, ...mantidos }).flatMap(([o, destino]) => (destino === de && o !== para ? [o] : []));
+  const origens = [...levam, de];
+  // A linha mantida que passa a levar a uma página vira redirecionamento comum: o upsert deixaria `keep` como estava.
+  const deixam = origens.filter((o) => Object.hasOwn(mantidos, o));
+  return gravarRedirecionamentos(tenantId, origens.map((origem) => ({ de: origem, para })), [para, ...deixam]);
 }

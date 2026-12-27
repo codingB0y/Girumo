@@ -9,6 +9,7 @@ import { activeDomainsAt, type ActiveDomain } from "@/lib/stores/custom-domains"
 import { getTrackedLinkBySlug } from "@/lib/stores/tracked-links";
 
 import { paginasDaBusca, produtosDaBusca } from "./cache";
+import { enderecosMantidos } from "./endereco-mantido";
 import { iconeDoSite } from "./icone-do-site";
 import {
   caminhoPedido, DEPS as DEPS_DA_PAGINA, doMapa, FILHOS, foraDoAr, lerLoja, pagina, PEDIDO_MAX, seco,
@@ -19,7 +20,7 @@ import {
  * O domínio próprio cujo uso só o banco sabe (`/s/_raiz/<caminho>`, Jornada M14b): o middleware manda para cá todo host com
  * formato de site (`podeSerDoSite`), e o next.config, o que tem ponto. Aqui se acha a loja e o uso pelo host:
  *
- * - `site`: página no ar → link de campanha → endereço antigo → página de cima → 404 com a cara da loja;
+ * - `site`: página no ar → endereço mantido → link de campanha → endereço antigo → página de cima → 404 com a cara da loja;
  * - `links` (só em `www.loja.com.br`, ou `links.loja.io`): o link da bio na raiz e o de campanha em `/<slug>`, como nos
  *   outros domínios de links, que nem passam por aqui;
  * - sem dono, não verificado ou com as páginas prontas desligadas: 404 seco.
@@ -86,7 +87,9 @@ async function noSite(req: Request, loja: Loja, caminho: string, slug: string | 
   const propria = doMapa(loja.mapa.paginas, caminho) === "no_ar" ? await deps.pagina(loja.tenantId, caminho) : null;
   if (propria) return doSite(await pagina(req, loja, caminho, propria, null, deps));
   // O slug é único no banco inteiro: o link de outra loja não abre neste endereço.
-  if (slug && (await deps.donoDoLink(slug)) === loja.tenantId) return { resposta: await deps.abrirLink(req, slug), superficie: "click-redirect" };
+  // O mantido vence o link, como a página: o endereço de dentro leva a ele, e o produto ficaria sem nenhum.
+  const mantido = enderecosMantidos(loja.mapa, deps.modelo).abre.has(caminho);
+  if (slug && !mantido && (await deps.donoDoLink(slug)) === loja.tenantId) return { resposta: await deps.abrirLink(req, slug), superficie: "click-redirect" };
   return doSite(await semPaginaPropria(req, loja, caminho, deps));
 }
 

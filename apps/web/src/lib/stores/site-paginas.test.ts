@@ -184,13 +184,13 @@ test("excluir só o que nunca foi ao ar", async () => {
 
 test("redirecionar: quem apontava para o endereço velho passa a apontar para o novo, num comando só", async () => {
   tabelas = {
-    [`GET ${REDIRECIONAMENTOS}`]: [{ from_path: "/primeiro" }, { from_path: "/c" }],
+    [`GET ${REDIRECIONAMENTOS}`]: [{ from_path: "/primeiro", to_path: "/b" }, { from_path: "/c", to_path: "/b" }, { from_path: "/outro", to_path: "/x" }],
     [`DELETE ${REDIRECIONAMENTOS}`]: () => ({ status: 204 }),
     [`POST ${REDIRECIONAMENTOS}`]: () => ({ status: 201 }),
   };
   assert.deepEqual(await gravarRedirecionamento(LOJA, "/b", "/c"), { ok: true });
   const de = (m: string) => chamadas.find((c) => c.metodo === m) as Chamada;
-  assert.deepEqual(["tenant_id", "to_path"].map((n) => filtro(de("GET"), n)), ["eq.loja-a", "eq./b"]);
+  assert.equal(filtro(de("GET"), "tenant_id"), "eq.loja-a");
   // O endereço novo é página no ar: o que saía dele (a loja voltou a um endereço antigo) sai antes.
   assert.deepEqual(["tenant_id", "from_path"].map((n) => filtro(de("DELETE"), n)), ["eq.loja-a", "eq./c"]);
   assert.equal(filtro(de("POST"), "on_conflict"), "tenant_id,from_path");
@@ -285,4 +285,18 @@ test("endereços antigos: o mantido sai à parte, e o banco ainda sem a coluna `
     assert.equal(c.url.search.includes("keep"), false, "citar a coluna derrubaria as páginas antes da migração");
     assert.equal(filtro(c, "select"), "*");
   }
+});
+
+test("redirecionar: linha mantida que passa a levar a uma página sai antes, e volta como redirecionamento comum", async () => {
+  tabelas = {
+    [`GET ${REDIRECIONAMENTOS}`]: [
+      { from_path: "/b", to_path: "/produto/x", keep: true }, { from_path: "/k1", to_path: "/b", keep: true },
+      { from_path: "/k2", to_path: "/produto/y", keep: true }, { from_path: "/a", to_path: "/b", keep: false },
+    ],
+    [`DELETE ${REDIRECIONAMENTOS}`]: () => ({ status: 204 }),
+    [`POST ${REDIRECIONAMENTOS}`]: () => ({ status: 201 }),
+  };
+  assert.deepEqual(await gravarRedirecionamento(LOJA, "/b", "/c"), { ok: true });
+  assert.deepEqual(chamadas.filter((c) => c.metodo === "DELETE").map((c) => filtro(c, "from_path")), ["eq./c", "eq./k1", "eq./b"]);
+  assert.deepEqual((chamadas.at(-1)!.corpo as { from_path: string; to_path: string }[]).map((l) => [l.from_path, l.to_path]), [["/a", "/c"], ["/k1", "/c"], ["/b", "/c"]]);
 });

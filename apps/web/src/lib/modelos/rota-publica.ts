@@ -302,10 +302,12 @@ export const FILHOS: Readonly<Record<NonNullable<Modelo["filhos"]>, Filhos>> = {
         console.error("[site] produtos do sitemap não lidos");
         return [];
       });
-      const { visto } = enderecosMantidos(loja.mapa, deps.modelo);
-      return produtos.map((p) => {
-        const caminho = `${deCima}/${p.slug}`;
-        return { caminho: visto.get(caminho) ?? caminho, publicadaEm: p.atualizadoEm };
+      const { abre, visto } = enderecosMantidos(loja.mapa, deps.modelo);
+      return produtos.flatMap((p) => {
+        const deDentro = `${deCima}/${p.slug}`;
+        const caminho = visto.get(deDentro) ?? deDentro;
+        // O endereço deste abre outro produto, que já está na lista.
+        return caminho === deDentro && abre.has(caminho) ? [] : [{ caminho, publicadaEm: p.atualizadoEm }];
       });
     },
   },

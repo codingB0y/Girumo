@@ -929,3 +929,15 @@ test("mantido: nenhum caminho dá dois saltos", async () => {
 test("mantido de uma loja não abre em outra", async () => {
   assert.equal((await cenario(COM_MANTIDO).abrir(`/s/loja-b${MANTIDO}`)).status, 404);
 });
+
+test("mantido: redirecionamento para ele no caminho novo do produto não faz laço nem 404", async () => {
+  const c = cenario({ ...COM_MANTIDO, paginas: { "/kits": paginaDeProduto() }, redirecionamentos: { "/produto": "/kits", "/kits/kit-lua": MANTIDO } });
+  assert.equal((await c.abrir(`/s/loja-a${MANTIDO}`)).status, 200);
+  for (const de of ["/produto/kit-lua", "/kits/kit-lua"]) assert.deepEqual(await levaA(c, `/s/loja-a${de}`), [301, `/s/loja-a${MANTIDO}`], de);
+  const volta = cenario({
+    ...COM_MANTIDO, paginas: { "/kits": paginaDeProduto() }, mantidos: { "/k1": "/produto/a", "/k2": "/produto/b" },
+    redirecionamentos: { "/produto": "/kits", "/kits/a": "/k2", "/kits/b": "/k1" },
+  });
+  assert.deepEqual(await levaA(volta, "/s/loja-a/k2"), [301, "/s/loja-a/k1"]);
+  assert.deepEqual(await levaA(volta, "/s/loja-a/k1"), [404, null]);
+});

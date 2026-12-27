@@ -39,8 +39,11 @@ export function enderecosMantidos(
   if (!mantidos.length) return SEM_MANTIDOS;
   const deUmMantido = new Set(mantidos.map(([m]) => m));
 
-  /** Onde `caminho` mora hoje, seguindo o que mudou de endereço: ele mesmo ou a página de cima. */
-  function morada(caminho: string): Morada {
+  /**
+   * Onde `caminho` mora hoje, seguindo o que mudou de endereço: ele mesmo ou a página de cima. `mantido` = de quem se quer saber:
+   * redirecionar para ele é o que ele já faz, e não o que muda o destino dele.
+   */
+  function morada(caminho: string, mantido: string | null = null): Morada {
     const vistos = new Set<string>();
     let onde = caminho;
     let saltou = false;
@@ -49,7 +52,7 @@ export function enderecosMantidos(
       vistos.add(onde);
       if (Object.hasOwn(mapa.paginas, onde)) return { onde, tipo: "pagina", saltou };
       const novo = de(mapa.redirecionamentos, onde);
-      if (caminhoValido(novo)) {
+      if (caminhoValido(novo) && novo !== mantido) {
         onde = novo;
         saltou = true;
         // Já é o endereço que a visita vê.
@@ -75,7 +78,7 @@ export function enderecosMantidos(
   const visto = new Map<string, string>();
   const leva = new Map<string, string>();
   // Dois mantidos podem chegar ao mesmo filho (um pelo caminho velho da página de cima): vale o que diz o de hoje.
-  const lidos = mantidos.map(([m, para]) => ({ m, para, ...morada(para) }));
+  const lidos = mantidos.map(([m, para]) => ({ m, para, ...morada(para, m) }));
   for (const { m, para, onde, tipo, saltou } of [...lidos.filter((l) => l.onde === l.para), ...lidos.filter((l) => l.onde !== l.para)]) {
     // A página de cima mudou justamente para lá: ele já é o endereço de verdade.
     if (onde === m) continue;
@@ -97,12 +100,23 @@ export function enderecosMantidos(
       vistos.add(fim);
       fim = leva.get(fim) as string;
     }
-    leva.set(m, abre.has(fim) ? fim : (visto.get(fim) ?? fim));
+    if (leva.has(fim)) {
+      // Um leva ao outro e volta. O banco não vê a volta que passa pela página de cima: 404 no lugar do laço.
+      leva.delete(m);
+      abre.set(m, m);
+    } else {
+      leva.set(m, abre.has(fim) ? fim : (visto.get(fim) ?? fim));
+    }
   }
   return {
     abre,
     visto,
     leva,
-    destino: (para) => visto.get(para) ?? leva.get(para) ?? (abre.has(para) ? para : (visto.get(morada(para).onde) ?? para)),
+    destino(para) {
+      const pronto = visto.get(para) ?? leva.get(para);
+      if (pronto || abre.has(para)) return pronto ?? para;
+      const { onde } = morada(para);
+      return visto.get(onde) ?? leva.get(onde) ?? (abre.has(onde) ? onde : para);
+    },
   };
 }

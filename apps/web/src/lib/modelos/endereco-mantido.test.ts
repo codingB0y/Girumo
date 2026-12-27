@@ -121,3 +121,22 @@ test("o link sai com o mantido nos três lugares; sem o mapa (prévia, galeria, 
     assert.equal(montarContexto({ ...base, lugar }).endereco("/produto/x"), `${prefixo}/produto/x`);
   }
 });
+
+test("o caminho novo do produto redireciona para o próprio mantido: ele continua abrindo", () => {
+  const r = ler({ paginas: { "/kits": "no_ar" }, redirecionamentos: { "/produto": "/kits", "/kits/x": KIT } });
+  assert.deepEqual([r.abre, r.leva], [{ [KIT]: "/kits/x" }, {}]);
+  for (const c of ["/kits/x", "/produto/x"]) assert.equal(r.destino(c), KIT, c);
+});
+
+test("dois mantidos que levam um ao outro pela página de cima, volta que o banco não vê: nenhum leva a si mesmo", () => {
+  const r = ler({
+    paginas: { "/kits": "no_ar" }, redirecionamentos: { "/produto": "/kits", "/kits/a": "/k2", "/kits/b": "/k1" },
+    mantidos: { "/k1": "/produto/a", "/k2": "/produto/b" },
+  });
+  assert.deepEqual([r.leva, Object.keys(r.abre)], [{ "/k2": "/k1" }, ["/k1"]]);
+  assert.equal(r.destino("/k2"), "/k1");
+});
+
+test("cadeia comum que termina no mantido vai direto a ele", () => {
+  assert.equal(ler({ redirecionamentos: { "/a": "/b", "/b": KIT } }).destino("/b"), KIT);
+});
