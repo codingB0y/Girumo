@@ -861,3 +861,7 @@ apps/web/supabase/migrations/20261226160000_acquisition_page_report.sql
 # [Registros de acesso]
 # 26/12: O registro de acesso passa a nascer na hora (record_access) e o que as sessoes abertas ainda guardam e copiado uma vez. Muda a baseline so por essa funcao (ACL e regra: infra/tests/registros-de-acesso-check.sql).
 apps/web/supabase/migrations/20261226170000_record_access.sql
+
+# [F16]
+# 27/12: endereco que fica: coluna keep em site_redirects, com CHECK e indice unico parcial. Muda a baseline so por essa tabela (CHECK e indice: infra/tests/jornada-modelos-check.sql).
+apps/web/supabase/migrations/20261227050000_endereco_que_fica.sql
