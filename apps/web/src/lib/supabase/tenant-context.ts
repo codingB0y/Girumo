@@ -1,7 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { getSupabaseAdmin, getSupabaseAnonForToken } from "@/lib/supabase/server";
-import { SESSION_COOKIE, parseSession } from "@/lib/auth";
+import { IMPERSONATE_COOKIE, SESSION_COOKIE, parseSession } from "@/lib/auth";
 import { MENSAGEM_BLOQUEIO, parseModulos, podeAcessar, type ModuloOpcional } from "@/lib/auth/modulos";
 import { registrarUso } from "@/lib/auth/registro-de-acesso";
 import { isSessionEnded } from "@/lib/auth/session-revocation-store";
@@ -51,10 +51,15 @@ function getCookie(req: Request, name: string): string | null {
  * Vale para o cookie legado apenas. O 401 de Bearer invalido nao passa por aqui:
  * derrubar a sessao de cookie por causa de um access token vencido tiraria o
  * usuario de uma sessao que ainda e valida.
+ *
+ * O `dz_impersonate` sai junto: sem sessao ele nao volta ao admin, e sobrando
+ * mostraria o aviso da troca a quem entrasse depois neste navegador.
  */
 async function sessionExpired(message: string): Promise<Response> {
   try {
-    (await cookies()).delete(SESSION_COOKIE);
+    const jar = await cookies();
+    jar.delete(SESSION_COOKIE);
+    jar.delete(IMPERSONATE_COOKIE);
   } catch {
     // `cookies()` so e mutavel em route handler. Fora dele o 401 ja basta —
     // e virar 500 aqui seria pior que nao apagar.

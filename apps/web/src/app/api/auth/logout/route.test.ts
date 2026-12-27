@@ -114,3 +114,31 @@ test("sair sem sessão válida apaga os dois cookies e não encerra a sessão de
   }
   assert.deepEqual(cortes, []);
 });
+
+test("sair com um cookie já encerrado não derruba quem entrou de novo depois", async () => {
+  for (const [velho, dono] of [[await sessaoDe(DONA), DONA], [await sessaoDe(DONA, ADMIN), ADMIN]] as const) {
+    const corte = { auth_user_id: dono, revoked_before: new Date(Date.now() - 30_000).toISOString() };
+    cortes = [corte];
+    assert.deepEqual(await tocarEmSair(`dz_session=${velho}`), []);
+    assert.deepEqual(cortes, [corte]);
+  }
+});
+
+test("a dona trocou a senha no meio da troca: o sair do admin ainda encerra as sessões dele", async () => {
+  const troca = await sessaoDe(DONA, ADMIN);
+  cortes = [{ auth_user_id: DONA, revoked_before: new Date().toISOString() }];
+  await tocarEmSair(`dz_session=${troca}`);
+  assert.deepEqual(cortes.map((c) => c.auth_user_id), [DONA, ADMIN]);
+});
+
+test("a troca encerrada em outro aparelho some inteira deste navegador na próxima chamada", async () => {
+  const { cookies } = await import("next/headers");
+  const { getTenantContext } = await import("@/lib/supabase/tenant-context");
+  const headers = new Headers({ cookie: `dz_session=${await sessaoDe(DONA, ADMIN)}; dz_impersonate=qualquer` });
+  cortes = [{ auth_user_id: ADMIN, revoked_before: new Date().toISOString() }];
+  const { r } = await noPedido(headers, async () => {
+    await assert.rejects(getTenantContext(new Request("http://girumo.test/api/groups", { headers })));
+    return (await cookies()).getAll();
+  });
+  assert.deepEqual(r, []);
+});

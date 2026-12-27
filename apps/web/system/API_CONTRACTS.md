@@ -840,6 +840,7 @@ resposta mudou: sem registro, a rota responde igual e o motivo vai para o log.
 - A sessão com `imp` é dos dois: cai quando a pessoa encerra as sessões dela e quando o admin encerra as dele (`isSessionEnded`,
   em `lib/auth/session-revocation-store.ts`; leitor novo do `dz_session` passa por ele).
 - `POST /api/auth/logout` responde `200` e apaga `dz_session` e `dz_impersonate`, com ou sem sessão. Com `imp`, encerra as sessões
-  do admin, e não as da pessoa.
+  do admin, e não as da pessoa. Um cookie já encerrado só é apagado: não encerra as sessões abertas depois.
+- O `401` de `getTenantContext` por sessão encerrada também apaga os dois cookies.
 - `DELETE /api/admin/impersonate` responde `403 { error, redirectTo: "/login" }` e apaga os dois cookies quando quem começou a troca
   não é mais admin ou encerrou as sessões dele depois do início.

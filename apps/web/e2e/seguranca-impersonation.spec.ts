@@ -184,7 +184,7 @@ test.describe("Sair no lugar da loja", () => {
     const troca = `${SESSAO}=${assinar({ sub: pessoa, iat, imp: admin }, SEGREDO as string)}`;
     const daPessoa = `${SESSAO}=${assinar({ sub: pessoa, iat }, SEGREDO as string)}`;
     // Sem loja, a sessão que vale responde 403; a encerrada, 401.
-    const usar = async (cookie: string) => (await request.get("/api/auth/me", { headers: { cookie } })).status();
+    const usar = async (cookie: string) => (await request.get("/api/members", { headers: { cookie } })).status();
 
     expect([await usar(troca), await usar(daPessoa)]).toEqual([403, 403]);
     expect((await request.post("/api/auth/logout", { headers: { cookie: troca } })).status()).toBe(200);

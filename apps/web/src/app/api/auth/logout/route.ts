@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { IMPERSONATE_COOKIE, SESSION_COOKIE, parseSession } from "@/lib/auth";
-import { revokeSessions } from "@/lib/auth/session-revocation-store";
+import { isRevoked, revokeSessions } from "@/lib/auth/session-revocation-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,8 +25,10 @@ export async function POST() {
   const claims = await parseSession(jar.get(SESSION_COOKIE)?.value);
 
   if (claims) {
+    const quemSai = claims.impersonatedBy ?? claims.authUserId;
     try {
-      await revokeSessions(claims.impersonatedBy ?? claims.authUserId);
+      // Um cookie já encerrado só some deste navegador: o corte novo derrubaria quem entrou de novo depois.
+      if (!(await isRevoked(quemSai, claims.issuedAt))) await revokeSessions(quemSai);
     } catch (error) {
       console.error("[auth] logout: falha ao revogar sessoes:", error);
     }
