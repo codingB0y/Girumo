@@ -122,6 +122,15 @@ test("o limite da loja só é gasto quando vai ao banco", async () => {
   assert.equal(chavesDeLimite.filter((c) => c === `vistos:${LOJA}`).length, 1);
 });
 
+test("o limite por IP é de cada endereço, sem a porta", async () => {
+  const { d, chavesDeLimite } = deps();
+  for (const host of ["loja-a.com.br", "loja-a.com.br:8443", "outra.com.br"]) await pedir(d, undefined, { host });
+  const [um, comPorta, outro] = chavesDeLimite;
+  assert.match(um, /^vistos-ip:loja-a\.com\.br:/);
+  assert.equal(comPorta, um);
+  assert.notEqual(outro, um);
+});
+
 test("no endereço mantido conta o produto que ele abre", async () => {
   const { d, chamadas } = deps();
   d.mapa = async () => ({ paginas: { "/produto": "no_ar" }, redirecionamentos: {}, modelos: { "/produto": "produto" }, mantidos: { "/comprar/kit-exemplo": "/produto/kit" } });

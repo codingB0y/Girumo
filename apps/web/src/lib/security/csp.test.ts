@@ -239,7 +239,7 @@ test("o middleware roda em toda /bio/* (entrada própria no matcher, como /p/ /r
 });
 
 test("as fontes têm cache de 30 dias, sem immutable (o nome não tem versão), e abrem de outra origem", () => {
-  const bloco = /source:\s*"\/fonts\/:path\*",\s*headers:\s*\[([\s\S]*?)\],\s*\}/.exec(NEXT_CONFIG)?.[1] ?? "";
+  const bloco = /source:\s*"\/fonts\/:path\+",\s*headers:\s*\[([\s\S]*?)\],\s*\}/.exec(NEXT_CONFIG)?.[1] ?? "";
   assert.match(bloco, /key:\s*"Cache-Control",\s*value:\s*"public, max-age=2592000"\s*\}/);
   // A prévia (iframe srcdoc sandbox="") tem origem opaca, e a página pode ser entregue pelo site da loja (Jornada, F15).
   assert.match(bloco, /key:\s*"Access-Control-Allow-Origin",\s*value:\s*"\*"\s*\}/);

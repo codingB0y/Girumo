@@ -246,6 +246,8 @@ test("tetos: por IP, por loja e por telefone, com o número em hash", async () =
   await receberCadastro(pedido(), m.rota);
   assert.deepEqual(chaves.map(([, max, ms]) => [max, ms]), [[30, 60_000], [10, 60_000], [300, 60_000], [5, 3_600_000]]);
   assert.equal(chaves.some(([id]) => id.includes("11900000000") || id.includes("203.0.113.7")), false);
+  // O primeiro vem antes de saber a loja: é por endereço, para o de uma não gastar o de outra.
+  assert.match(chaves[0][0], /^cadastro-ip-geral:[a-z0-9.-]+\.[a-z]+:[^:]+$/);
   const cheio = mundo({ rota: { limitar: async () => true } });
   assert.equal((await receberCadastro(pedido(), cheio.rota)).status, 429);
   assert.equal(cheio.linhas.length, 0);

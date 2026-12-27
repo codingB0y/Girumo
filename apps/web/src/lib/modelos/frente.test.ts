@@ -85,6 +85,17 @@ test("sem o cabeçalho da frente, o pedido e a resposta são os mesmos objetos, 
   assert.deepEqual(m.lidos, []);
 });
 
+test("no domínio de uma loja o cabeçalho não quer dizer nada: a chave da outra não abre o endereço dela", async () => {
+  const m = mundo();
+  for (const host of ["outra-loja.com.br", "links.outra-loja.com.br", `${SITE}:443`, "www.girumo.com.br.outra-loja.com.br"]) {
+    const req = pedido("/favicon.ico", { cabecalhos: { host } });
+    const resposta = new Response("x");
+    assert.equal(await m.pedir(req, resposta), resposta, host);
+    assert.equal(m.recebidos.at(-1), req, host);
+  }
+  assert.deepEqual(m.lidos, []);
+});
+
 test("sem chave, com chave torta ou desconhecida: 401, e quem responde a página nem é chamado", async () => {
   const m = mundo();
   for (const chave of [null, "x", "gk_live_curta", `${CHAVE_A.chave}x`]) assert.deepEqual(await erro(await m.pedir(pedido("/s/_raiz/", { chave }))), [401, "chave"], String(chave));
@@ -196,6 +207,14 @@ test("situação, cabeçalhos e cada cookie continuam; redirecionamento da loja 
   for (const [de, para] of [["/comprar?a=1", "/comprar?a=1"], ["/r/vip", `https://links.${SITE}/vip`]]) {
     const ida = await mundo().pedir(pedido("/s/_raiz/x"), new Response(null, { status: 302, headers: { location: de } }));
     assert.deepEqual([ida.status, ida.headers.get("location")], [302, para]);
+  }
+});
+
+test("nada do que sai para o site da loja pode ficar num cache comum: a URL na Girumo é a mesma para todas as lojas", async () => {
+  for (const [de, para] of [
+    ["public, max-age=3600, s-maxage=3600", "private, max-age=3600"], ["public, max-age=0, must-revalidate", "private, max-age=0, must-revalidate"], ["private, no-store", "private, no-store"], ["no-store", "no-store"],
+  ]) {
+    assert.equal((await mundo().pedir(pedido("/s/_raiz/favicon.ico"), new Response("x", { headers: { "cache-control": de } }))).headers.get("cache-control"), para);
   }
 });
 

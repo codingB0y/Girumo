@@ -23,7 +23,7 @@ export const SENTRY_CSP_HOST = "https://*.sentry.io";
 
 /** Campos que nunca podem sair da nossa infraestrutura. */
 const CHAVES_SENSIVEIS =
-  /^(authorization|cookie|set-cookie|x-engine-token|password|senha|token|secret|apikey|api_key|access_token|refresh_token|.*secret.*|.*token.*)$/i;
+  /^(authorization|x-girumo-ip|cookie|set-cookie|x-engine-token|password|senha|token|secret|apikey|api_key|access_token|refresh_token|.*secret.*|.*token.*)$/i;
 
 /**
  * Endereços cujo corpo é a conversa de uma cliente. O SDK guarda o começo do corpo de toda request no relatório de erro, e

@@ -385,8 +385,21 @@ async function lerDoProduto(
   return { produtos, itens };
 }
 
+/** As mesmas leituras, anotando se alguma falhou: a página abre assim mesmo, mas saiu pela metade. */
+function anotarFalhas(deps: DepsDaPagina): { deps: DepsDaPagina; falhou: () => boolean } {
+  let falhou = false;
+  const anotada = (ler: (...a: unknown[]) => unknown) => (...a: unknown[]) => {
+    const lido = ler(...a);
+    if (lido instanceof Promise) lido.catch(() => (falhou = true));
+    return lido;
+  };
+  const anotadas = Object.fromEntries(Object.entries(deps).map(([nome, ler]) => [nome, anotada(ler as (...a: unknown[]) => unknown)]));
+  return { deps: anotadas as DepsDaPagina, falhou: () => falhou };
+}
+
 /** Desenha a página lida. `caminho` é o do pedido, o que a visita vê; `deBaixo` = é um filho dela, more onde morar. */
-export async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, deBaixo: DeBaixo | null, deps: DepsDaPagina): Promise<Response> {
+export async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, deBaixo: DeBaixo | null, leituras: DepsDaPagina): Promise<Response> {
+  const { deps, falhou } = anotarFalhas(leituras);
   const filho = deBaixo?.filho ?? null;
   const pronto = deps.modelo(p.modelo);
   const conteudo = pronto && conteudoNaVersao(pronto, p.publicada.conteudo, p.publicada.versaoDoModelo);
@@ -484,9 +497,11 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
   );
   const headers = new Headers(busca.indexar ? semNoindex(HTML) : HTML);
   for (const cookie of sorteio?.cookies ?? []) headers.append("set-cookie", cookie);
-  // Sem aviso de cookies nem teste A/B, ela é a mesma para todo mundo, menos o nonce: o site da loja que fica na frente
-  // (`frente.ts`) pode guardar uma cópia por tantos segundos, trocando o nonce a cada entrega.
-  if (loja.dominio && !aviso && !p.teste) headers.set("x-girumo-copia", "60");
+  // Para o site da loja que fica na frente (`frente.ts`). Pela metade (sem os produtos, por exemplo), ele pode preferir a
+  // página que já tinha. Inteira, sem aviso de cookies nem teste A/B, ela é a mesma para todo mundo, menos o nonce: dá para
+  // guardar uma cópia por tantos segundos, trocando o nonce a cada entrega. Sem saber do aviso (`undefined`), não dá.
+  if (loja.dominio && falhou()) headers.set("x-girumo-incompleta", "1");
+  else if (loja.dominio && aviso === null && !p.teste) headers.set("x-girumo-copia", "60");
   return new Response(html, { status: 200, headers });
 }
 

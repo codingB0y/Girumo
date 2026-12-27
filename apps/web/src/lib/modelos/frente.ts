@@ -2,7 +2,7 @@ import "server-only";
 
 import { isIP } from "node:net";
 
-import { campaignLinkPath } from "@/lib/custom-domains/host";
+import { campaignLinkPath, hostnameFromHostHeader, isFirstPartyHost } from "@/lib/custom-domains/host";
 import { PUBLIC_SITE_HOST } from "@/lib/domain-redirects";
 import { chaveDoCabecalho, hashDaChave } from "@/lib/integracoes/chave-do-site";
 import { getCustomDomain } from "@/lib/stores/custom-domains";
@@ -12,8 +12,9 @@ import { integracaoPelaChave } from "@/lib/stores/site-integrations";
  * O site que a loja já tem, na frente das páginas da Girumo (Jornada, F15): o domínio continua nele, e os endereços que a
  * loja escolher ele busca aqui e entrega no lugar. Nada muda no DNS nem na URL.
  *
- * Quem fala por ele é a chave do site da loja, de servidor para servidor. O domínio sai do cadastro da loja, nunca do
- * pedido: a chave de uma loja não alcança outra. Pedido sem `x-girumo-ip` é o de sempre, e passa sem ninguém olhar.
+ * Quem fala por ele é a chave do site da loja, de servidor para servidor, e só nos endereços da Girumo: no domínio de uma
+ * loja o cabeçalho não quer dizer nada. O domínio sai do cadastro da loja, nunca do pedido: a chave de uma loja não alcança
+ * outra. Pedido sem `x-girumo-ip` é o de sempre, e passa sem ninguém olhar.
  */
 const DEPS = { integracao: integracaoPelaChave, dominio: getCustomDomain };
 export type DepsDaFrente = typeof DEPS;
@@ -34,7 +35,7 @@ const recusa = (status: number, error: string): Response => Response.json({ erro
 
 export async function pelaFrente(req: Request, responder: (req: Request) => Promise<Response>, deps: DepsDaFrente = DEPS): Promise<Response> {
   const ip = req.headers.get(IP_DA_VISITA);
-  if (ip === null) return responder(req);
+  if (ip === null || !isFirstPartyHost(hostnameFromHostHeader(req.headers.get("host")))) return responder(req);
 
   const chave = chaveDoCabecalho(req.headers.get("authorization"));
   if (!chave) return recusa(401, "chave");
@@ -83,6 +84,9 @@ async function comEnderecos(resposta: Response, site: string, links: string | nu
 
   // Cópia: os cabeçalhos de `Response.redirect` não se mudam. `Headers` guarda cada `set-cookie` separado.
   const headers = new Headers(resposta.headers);
+  // No endereço da Girumo a URL é a mesma para todas as lojas: só a chave as separa, e nenhum cache no caminho a lê.
+  const guarda = headers.get("cache-control");
+  if (guarda) headers.set("cache-control", guarda.replace(/\bpublic\b/, "private").replace(/,\s*s-maxage=\d+/, ""));
   const destino = headers.get("location");
   if (destino) headers.set("location", trocar(destino));
   if (!resposta.body || !/^(?:text\/html|application\/json)\b/.test(headers.get("content-type") ?? "")) {

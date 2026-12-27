@@ -304,7 +304,7 @@ const nextConfig: NextConfig = {
       {
         // Fontes do link da bio e das páginas da loja: 30 dias. Sem `immutable` porque o nome do
         // arquivo não tem versão — uma troca de fonte precisa chegar um dia.
-        source: "/fonts/:path*",
+        source: "/fonts/:path+",
         headers: [
           { key: "Cache-Control", value: "public, max-age=2592000" },
           // A prévia roda num iframe srcdoc sandbox="" (origem opaca), e a página entregue pelo site

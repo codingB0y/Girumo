@@ -33,8 +33,13 @@ const KIT: ProdutoNaPagina = {
   vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
 };
 
+const foraDoAr = (): never => {
+  throw new Error("banco fora");
+};
+
 type Mundo = {
   desligada?: boolean; quebra?: boolean; pelaUrlInterna?: boolean; saiu?: boolean; semCatalogo?: boolean; busca?: string[]; aviso?: boolean; teste?: PaginaLida["teste"]; mantidos?: Record<string, string>;
+  avisoPerdido?: boolean; semLer?: "medidor" | "itens";
 };
 
 function mundo(o: Mundo = {}) {
@@ -62,12 +67,12 @@ function mundo(o: Mundo = {}) {
       ...(t === A && o.mantidos ? { mantidos: o.mantidos } : {}),
     }),
     pagina: async (t, c) => (PAGINAS[t][c] ? { ...PAGINAS[t][c], teste: o.teste } : null),
-    medidor: async () => null,
+    medidor: async () => (o.semLer === "medidor" ? foraDoAr() : null),
     produtos: async () => [],
-    itens: async () => [],
+    itens: async () => (o.semLer === "itens" ? foraDoAr() : []),
     hostsDaLoja: async () => [],
     brinde: async () => null,
-    aviso: async () => (o.aviso ? { versao: 2 } : null),
+    aviso: async () => (o.avisoPerdido ? undefined : o.aviso ? { versao: 2 } : null),
     chats: async () => [],
     lojaDoEndereco: async () => null,
     donoDoHost: async () => null,
@@ -281,8 +286,18 @@ test("a página que o site da frente pode guardar é a mesma para qualquer visit
 test("com aviso de cookies ou teste A/B a página muda com a visita: sem cópia; nem a de 404, de link, de produto que não existe ou de endereço antigo", async () => {
   const copia = async (o: Mundo, caminho: string) => (await mundo(o).abrir("loja-a.test", caminho)).headers.get("x-girumo-copia");
   assert.equal(await copia({ aviso: true }, "/vip"), null);
+  assert.equal(await copia({ avisoPerdido: true }, "/vip"), null, "sem saber se há aviso, a página de um não é a de todos");
   assert.equal(await copia({ teste: { id: "aaaaaaaa-0000-4000-8000-000000000002", field: "titulo", options: ["Um", "Outro"] } }, "/vip"), null);
   for (const caminho of ["/nada", "/pausada", "/promo", "/index.php", "/produto/kit-9", "/produto", "/robots.txt", "/favicon.ico"]) assert.equal(await copia({}, caminho), null, caminho);
+});
+
+test("leitura que falhou: a página abre e diz que saiu pela metade, sem virar cópia", async (t) => {
+  t.mock.method(console, "error", () => undefined);
+  for (const [caminho, semLer] of [["/vip", "medidor"], ["/produto/kit-1", "itens"], ["/produto/kit-1", "medidor"]] as const) {
+    const r = await mundo({ semLer }).abrir("loja-a.test", caminho);
+    assert.deepEqual([r.status, r.headers.get("x-girumo-incompleta"), r.headers.get("x-girumo-copia")], [200, "1", null], `${caminho} sem ${semLer}`);
+  }
+  for (const o of [{}, { avisoPerdido: true }, { aviso: true }]) assert.equal((await mundo(o).abrir("loja-a.test", "/produto/kit-1")).headers.get("x-girumo-incompleta"), null);
 });
 
 test("endereço mantido no domínio do site: 200 e indexável com a canônica dele, no mapa, e o de dentro leva a ele", async () => {

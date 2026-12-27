@@ -37,6 +37,7 @@ test("nao manda cookie, header de autorizacao nem senha", () => {
       cookies: { dz_session: "token-de-sessao" },
       headers: {
         authorization: "Bearer super-secreto",
+        "x-girumo-ip": "203.0.113.7",
         "x-tenant-id": "abc",
         cookie: "dz_session=token-de-sessao",
       },
@@ -53,6 +54,7 @@ test("nao manda cookie, header de autorizacao nem senha", () => {
   assert.equal(limpo.request.cookies, undefined, "cookies inteiros tem de sumir");
   assert.equal(limpo.request.headers.authorization, "[Filtrado]");
   assert.equal(limpo.request.headers.cookie, "[Filtrado]");
+  assert.equal(limpo.request.headers["x-girumo-ip"], "[Filtrado]", "o IP de quem visita, que o site da loja manda");
   assert.equal(limpo.request.data.password, "[Filtrado]");
   assert.equal(limpo.extra.stripeSecret, "[Filtrado]");
 

@@ -94,8 +94,8 @@ function avisar(tenantId: string, texto: string): void {
 
 // --- A loja, dentro do prazo --------------------------------------------------------------------
 
-/** `null` = loja sem aviso de cookies. */
-export type Aviso = { versao: number } | null;
+/** `null` = loja sem aviso de cookies; `undefined` = não deu para saber. */
+export type Aviso = { versao: number } | null | undefined;
 type Contexto = { etiqueta: string; enderecos: EnderecosDaLoja };
 /** Ninguém pode: loja ligada cujo aviso não deu para ler. */
 const FECHADO = { versao: -1 };
@@ -247,8 +247,9 @@ function relerPorTras(tenantId: string, deps: DepsDoServidor): void {
 /**
  * O aviso da loja, `null` = sem aviso. Chame sem `await`, junto com as leituras da rota. Sai assim que a loja é lida, sem
  * depender dos endereços. Lido há pouco, vale o anterior com a releitura por trás; mais velho que isso, é como nunca lido.
- * Sem saber se a loja está ligada em 150 ms, `null` (como a visita); ligada, espera até 1,5 s e, sem resposta, `FECHADO`.
- * O prazo é da leitura: estourado uma vez, ninguém espera de novo. Nunca lança.
+ * Sem saber se a loja está ligada em 150 ms, `undefined` (a página sai como a de quem não tem aviso, e ninguém a guarda);
+ * ligada, espera até 1,5 s e, sem resposta, `FECHADO`. O prazo é da leitura: estourado uma vez, ninguém espera de novo.
+ * Nunca lança.
  */
 export async function avisoDaLoja(tenantId: string, deps: DepsDoServidor = DEPS): Promise<Aviso> {
   try {
@@ -261,14 +262,14 @@ export async function avisoDaLoja(tenantId: string, deps: DepsDoServidor = DEPS)
     }
     void lerNoPrazo(tenantId, deps);
     const pendente = pendentes.get(tenantId);
-    if (!pendente) return null;
+    if (!pendente) return undefined;
     const aviso = await pendente.aviso;
     if (aviso !== undefined) return aviso;
     avisar(tenantId, "aviso não lido");
-    return pendente.ligada ? FECHADO : null;
+    return pendente.ligada ? FECHADO : undefined;
   } catch {
     avisar(tenantId, "aviso não lido");
-    return null;
+    return undefined;
   }
 }
 
@@ -294,7 +295,7 @@ export function horaDaResposta(dita: string | null, agora: Date): Date {
  * com o `?gv=` de outro visitante o "pode" guardado aqui era de outra pessoa.
  */
 export function semPermissao(req: Pick<Request, "headers" | "url">, tenantId: string, aviso: Aviso, host: string): boolean {
-  if (aviso === null) return false;
+  if (!aviso) return false;
   if (req.headers.get("sec-gpc") === "1") return true;
   const loja = marcaDaLoja(tenantId);
   const sufixo = isFirstPartyHost(host) ? sufixoDaLoja(host, true, loja) : "";
