@@ -85,7 +85,7 @@ function cabeca(d: DadosDaPagina, publica: boolean): string {
 
 /** `<` vira `\u003c`: nenhum texto da loja fecha o `<script>`. */
 function dadoEstruturado(c: ContextoDaPagina, d: DadosDaPagina, nonce: string): string {
-  return (d.modelo.dadosDaBusca?.(c) ?? [])
+  return (d.modelo.dadosDaBusca?.(c, d.busca.descricao) ?? [])
     .map((o) => `<script type="application/ld+json"${nonce}>${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`)
     .join("");
 }

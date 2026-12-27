@@ -193,6 +193,18 @@ test("busca padrão: parte escondida não dá título, descrição nem imagem", 
     { titulo: "Loja A", descricao: "", imagem: "logo_1" });
 });
 
+test("busca padrão da página de produto: a capa que é de um produto não serve à página; a do vídeo da cliente serve", () => {
+  const { modelo } = MODELOS_PRONTOS.produto!;
+  const imagem = (conteudo: Conteudo) => buscaPadrao({ modelo, conteudo, marca: MARCA, escondidas: [] }).imagem;
+  const extras = [{ produto: ["101"], capa: { midia: "de_um", alt: "" } }];
+  assert.equal(imagem({ extras }), "logo_1");
+  assert.equal(imagem({ extras, cliente_capa: { midia: "da_cliente", alt: "" } }), "da_cliente");
+  // Onde a foto do item aparece na própria página, ela continua valendo.
+  assert.equal(buscaPadrao({
+    modelo: MODELOS_PRONTOS.loja!.modelo, conteudo: { extras: [{ produto: ["101"], foto: { midia: "do_cartao", alt: "" } }] }, marca: MARCA, escondidas: [],
+  }).imagem, "do_cartao");
+});
+
 test("busca padrão do quiz: título e texto da abertura", () => {
   const b = buscaPadrao({ modelo: modeloQuiz, conteudo: { capa_titulo: "Qual é o seu kit?", capa_texto: "Responda e veja." }, marca: MARCA, escondidas: [] });
   assert.deepEqual([b.titulo, b.descricao], ["Qual é o seu kit?", "Responda e veja."]);

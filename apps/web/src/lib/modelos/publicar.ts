@@ -322,6 +322,10 @@ function primeiraFoto(campos: readonly Campo[], c: Conteudo | ItemDeLista): stri
   return null;
 }
 
+/** Lista em que cada item fala de um produto só. */
+const deUmProduto = (campo: Campo): boolean =>
+  campo.tipo === "lista" && campo.item.some((i) => i.tipo === "produtos" && i.papel === "dados");
+
 /**
  * O título, a descrição e a imagem da busca quando a loja não escreveu os dela. `imagem` é o id da mídia. `artigos` = os do
  * blog, do mais novo para o mais velho: o link da lista mostra a imagem do primeiro.
@@ -342,12 +346,13 @@ export function buscaPadrao(
     return /\{[a-z_]+\}/.test(lido) ? "" : textoPuro(lido);
   };
   const titulo = [escrito("titulo"), escrito("titulo_destaque")].filter(Boolean).join(" ");
+  // No artigo, o rosto de quem escreveu não é imagem para compartilhar. Na página de produto, a capa de um não serve a outro.
+  const fotos = naTela.filter((c) => !(o.modelo.id === "artigo" && c.id === "autor_foto") && !(o.modelo.filhos === "produto" && deUmProduto(c)));
   return {
     // `capa_*` são os ids do quiz.
     titulo: cortar(titulo || escrito("capa_titulo") || o.marca.nome || o.modelo.nome, TITULO_MAX),
     descricao: cortar(escrito("texto") || escrito("capa_texto") || escrito("faixa"), DESCRICAO_MAX),
-    // No artigo, o rosto de quem escreveu não é imagem para compartilhar.
-    imagem: (o.modelo.blog === "lista" ? o.artigos?.[0]?.imagemDoLink : null) ?? primeiraFoto(o.modelo.id === "artigo" ? naTela.filter((c) => c.id !== "autor_foto") : naTela, o.conteudo) ?? o.marca.logo,
+    imagem: (o.modelo.blog === "lista" ? o.artigos?.[0]?.imagemDoLink : null) ?? primeiraFoto(fotos, o.conteudo) ?? o.marca.logo,
   };
 }
 

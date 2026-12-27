@@ -211,6 +211,47 @@ test("busca: o nome do site e a loja no endereço da própria página, com logo 
   assert.deepEqual(dados({ marca: lerMarca(null), escondidas: ["perguntas"] }).map((b) => b["@type"]), ["Store"], "site sem nome não se anuncia");
 });
 
+test("busca: a loja com razão social, descrição da página, endereço separado e o link do mapa", () => {
+  const loja = (o: Opcoes, descricao?: string) => modeloInicio.dadosDaBusca!(contexto(o), descricao)[0] as Record<string, unknown>;
+  const cidade = { ...marca, endereco: "Rua de Exemplo, 1\nBairro Modelo, Cidade Exemplo (SP)" };
+  const mapa = { tipo: "url", url: "https://www.google.com/maps/search/?api=1&query=Loja%20Exemplo" } as const;
+  const completa = loja({ marca: cidade, conteudo: { ...TUDO, razao_social: "Razão Exemplo Ltda", endereco_complemento: "CEP 01000-000", mapa } }, "Roupa para revender");
+  assert.equal(completa["@type"], "Store");
+  assert.equal(completa.legalName, "Razão Exemplo Ltda");
+  assert.equal(completa.description, "Roupa para revender");
+  assert.equal(completa.hasMap, mapa.url);
+  assert.deepEqual(completa.address, {
+    "@type": "PostalAddress", streetAddress: "Rua de Exemplo, 1, Bairro Modelo", addressLocality: "Cidade Exemplo", addressRegion: "SP", postalCode: "01000-000", addressCountry: "BR",
+  });
+
+  // Sem link escrito, o mapa é a busca do endereço, a mesma da página. Link que não é endereço de fora não vira mapa.
+  const semLink = loja({ conteudo: { ...TUDO, mapa: null } });
+  assert.match(String(semLink.hasMap), /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=Rua%20de%20Exemplo/);
+  assert.ok(desenhar({ conteudo: { ...TUDO, mapa: null } }).includes(`href="${String(semLink.hasMap).replace(/&/g, "&amp;")}"`));
+  assert.ok(!("hasMap" in loja({ conteudo: { ...TUDO, mapa: { tipo: "pagina", caminho: "/catalogo" } } })));
+  assert.ok(!("hasMap" in loja({ marca: { ...marca, endereco: null } })), "sem endereço");
+  const vazia = loja({ conteudo: { ...TUDO, razao_social: "" } });
+  assert.ok(!("legalName" in vazia) && !("description" in vazia));
+});
+
+test("busca: loja que se diz atacado, no nome ou na descrição, é loja de atacado", () => {
+  const tipo = (nome: string, descricao?: string) => (modeloInicio.dadosDaBusca!(contexto({ marca: { ...marca, nome } }), descricao)[0] as Record<string, unknown>)["@type"];
+  for (const [nome, descricao] of [["Atacado Exemplo", ""], ["Loja Exemplo", "Atacadista de roupa"], ["Loja Exemplo", "Roupa no atacado"]] as const) assert.equal(tipo(nome, descricao), "WholesaleStore");
+  for (const [nome, descricao] of [["Loja Exemplo", undefined], ["Loja Exemplo", "Roupa para a família"], ["Desatacado", ""]] as const) assert.equal(tipo(nome, descricao), "Store");
+});
+
+test("busca: a descrição do dado estruturado é a que a página mostra ao buscador", () => {
+  const c = contexto();
+  const html = renderPagina(
+    { modelo: modeloInicio, contexto: c, busca: { titulo: "x", descricao: 'Atacado de roupa "boa"', imagem: null, indexar: true, canonica: null }, medidor: null, rastreio: { pixel: null, ga4: null } },
+    { modo: "publica", nonce: "bm9uY2UtZG8tdGVzdGUtMTIz" },
+  );
+  assert.ok(html.includes('<meta name="description" content="Atacado de roupa &quot;boa&quot;">'));
+  const loja = JSON.parse(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/.exec(html)![1]!) as Record<string, unknown>;
+  assert.equal(loja.description, 'Atacado de roupa "boa"');
+  assert.equal(loja["@type"], "WholesaleStore");
+});
+
 test("busca: título e descrição dos campos da chamada", () => {
   const b = buscaPadrao({ modelo: modeloInicio, conteudo: { titulo: "Um título", titulo_destaque: "aqui", texto: "Uma descrição" }, marca, escondidas: [] });
   assert.equal(b.titulo, "Um título aqui");

@@ -68,6 +68,16 @@ test("é o modelo de produto, com uma linha para todos", () => {
   assert.equal(modeloProduto.filhos, "produto");
 });
 
+test("a capa que a loja enviou abre a página: a da primeira variação que tem uma, e nunca a de outro produto", () => {
+  const capa = (id: string, midia: string) => ({ ...extra(id), capa: { midia, alt: "" } });
+  const topo = (extras: object[]) => [...corpo({ produtos: VARIOS, conteudo: { ...BASE, extras } as Conteudo }).matchAll(/<img[^>]*fetchpriority="high"[^>]*>/g)].map(([img]) => img);
+  const [enviada, ...mais] = topo([capa("o-1", "de_outro"), extra("v-p"), capa("v-g", "dele")]);
+  assert.match(enviada!, /media%2Fdele&/);
+  assert.deepEqual(mais, []);
+  // Sem capa enviada, a primeira foto da variação que abre marcada.
+  assert.match(topo([capa("o-1", "de_outro"), extra("v-p")])[0]!, /v-m-1\.jpg/);
+});
+
 test("mostra o produto do endereço; sem endereço, o primeiro", () => {
   const produtos = [sku("u1"), OUTRO];
   assert.match(corpo({ produtos, filho: "kit-vizinho" }), /<h1 id="kit-nome">Kit Vizinho<\/h1>/);

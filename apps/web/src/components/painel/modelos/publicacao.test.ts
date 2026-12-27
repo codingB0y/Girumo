@@ -270,9 +270,11 @@ test("botões do cabeçalho em cada situação", () => {
 });
 
 const ARTIGO = { caminho: "/blog/x", titulo: "X", texto: "", categoria: "", autor: "", capa: null, publicadoEm: "2026-11-01T12:00:00Z", minutos: 1 };
-function cartao(resposta = RESPOSTA, modelo = modeloDeTeste, produtos: ProdutoDoEditor[] | null = null): string {
+function cartao(
+  resposta = RESPOSTA, modelo = modeloDeTeste, produtos: ProdutoDoEditor[] | null = null, conteudo: Conteudo = modeloDeTeste.exemplo,
+): string {
   return renderToStaticMarkup(createElement(CartaoDaPagina, {
-    modelo, resposta, conteudo: modeloDeTeste.exemplo, escondidas: [], produtos, podeAgir: true,
+    modelo, resposta, conteudo, escondidas: [], produtos, podeAgir: true,
     aoMudarEndereco: async () => ({ ok: true, mensagem: "" }), aoSalvarBusca: async () => ({ ok: true, mensagem: "" }),
     aoMudarSujo: noop,
   }));
@@ -324,6 +326,11 @@ test("cartão da página de produto: a miniatura é a primeira foto do produto, 
   assert.match(yampi, /<img src="https:\/\/images\.yampi\.me\/inventada\.jpg"/);
   const enviada = cartao(daPagina, modeloProduto, [produto("/api/p/media/22222222-2222-4222-8222-222222222222")]);
   assert.match(enviada, /<img src="\/_next\/image\?url=[^"]*22222222[^"]*w=1200/);
+  // A capa enviada para o produto abre a página, e é ela que o link mostra.
+  const comCapa = cartao(daPagina, modeloProduto, [produto("https://images.yampi.me/inventada.jpg")], {
+    extras: [{ produto: ["1"], capa: { midia: "33333333-3333-4333-8333-333333333333", alt: "" } }],
+  });
+  assert.match(comCapa, /<img src="\/_next\/image\?url=[^"]*33333333[^"]*w=1200/);
 });
 
 test("cartão da página de produto: a amostra é de um produto que usa o título da página", () => {
