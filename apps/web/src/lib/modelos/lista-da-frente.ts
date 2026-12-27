@@ -1,5 +1,6 @@
 import "server-only";
 
+import { naFrente } from "@/lib/custom-domains/frente";
 import { getCustomDomain } from "@/lib/stores/custom-domains";
 import { integracaoPelaChave } from "@/lib/stores/site-integrations";
 
@@ -29,10 +30,7 @@ export async function responderLista(req: Request, deps = DEPS): Promise<Respons
     if (!tenantId) return recusa(401, "chave");
     const site = await deps.dominio(tenantId, "site");
     if (site?.status !== "active") return recusa(409, "dominio");
-    const padroes = site.frontPaths ?? [];
-    // Com as páginas prontas desligadas nada abre aqui: o domínio volta a ser só do site da loja.
-    const mapa = padroes.length && (await deps.ajustes(tenantId)) ? await deps.mapa(tenantId) : null;
-    const lista: ListaDaFrente = mapa ? listar(padroes, mapa, deps.modelo) : { paginas: [], outras: [] };
+    const lista = await listaDaFrente(tenantId, site.frontPaths ?? [], deps);
     return Response.json(lista, { headers: { "cache-control": "no-store" } });
   } catch {
     console.error("[frente] lista não lida");
@@ -40,9 +38,19 @@ export async function responderLista(req: Request, deps = DEPS): Promise<Respons
   }
 }
 
+/** O que a lista lê da loja. */
+export type LeiturasDaLista = Pick<typeof DEPS, "ajustes" | "mapa" | "modelo">;
+
+/** A lista de uma loja para os `frontPaths` dela. O painel pergunta aqui de quem é cada endereço (`jornada-paginas.ts`). */
+export async function listaDaFrente(tenantId: string, padroes: readonly string[], deps: LeiturasDaLista = DEPS): Promise<ListaDaFrente> {
+  // Com as páginas prontas desligadas nada abre aqui: o domínio volta a ser só do site da loja.
+  const mapa = padroes.length && (await deps.ajustes(tenantId)) ? await deps.mapa(tenantId) : null;
+  return mapa ? listar(padroes, mapa, deps.modelo) : { paginas: [], outras: [] };
+}
+
 function listar(padroes: readonly string[], mapa: MapaDoSite, modelo: typeof modeloPronto): ListaDaFrente {
   const outras = padroes.filter((p) => p.endsWith("/*")).map((p) => p.slice(0, -1));
-  const escolhido = (c: string) => padroes.includes(c) || outras.some((o) => c.startsWith(o));
+  const escolhido = (c: string) => naFrente(padroes, c);
   const noAr = Object.keys(mapa.paginas).filter((caminho) => {
     const pronto = mapa.paginas[caminho] === "no_ar" ? modelo(mapa.modelos[caminho] ?? "") : null;
     // `/produto` sozinho não é página: leva à vitrine.

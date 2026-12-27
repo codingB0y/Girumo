@@ -242,6 +242,12 @@ test("a ação aplica o rev e os campos da página, sem recarregar", () => {
   assert.equal(RESPOSTA.pagina.rev, 1);
 });
 
+test("o domínio do site muda junto com o endereço, e sem ele na ação fica como estava", () => {
+  const antes = { ...RESPOSTA, dominioDoSite: "loja-exemplo.com.br" };
+  assert.equal(aplicarNaPagina(antes, 2, { pagina: { caminho: "/novo" }, dominioDoSite: null }).dominioDoSite, null);
+  assert.equal(aplicarNaPagina(antes, 2, { pagina: { caminho: "/novo" } }).dominioDoSite, "loja-exemplo.com.br");
+});
+
 function acoes(over: Record<string, unknown> = {}): string {
   return renderToStaticMarkup(createElement(AcoesDePublicacao, {
     versao: null, situacao: "rascunho" as const, podePublicar: true, podeAgir: true, publicando: false,

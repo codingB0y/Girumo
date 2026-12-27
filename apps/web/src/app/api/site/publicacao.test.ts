@@ -110,7 +110,8 @@ function passa(linha: Linha, url: URL): boolean {
     if (NAO_FILTRA.has(coluna)) continue;
     const valor = linha[coluna] ?? null;
     if (filtro.startsWith("eq.")) {
-      if (String(valor) !== filtro.slice(3)) return false;
+      // Coluna de lista vai no filtro como literal do Postgres.
+      if ((Array.isArray(valor) ? `{${valor.join(",")}}` : String(valor)) !== filtro.slice(3)) return false;
     } else if (filtro.startsWith("in.(")) {
       if (!lista(filtro).includes(String(valor))) return false;
     } else if (filtro === "is.null") {
@@ -477,6 +478,23 @@ test("publicar: com o domínio do site ativo, o endereço é o dele e os três e
   soDaLoja();
 });
 
+const siteNaFrente = (front_paths: string[] | null): void => {
+  banco.custom_domains = [
+    { id: randomUUID(), tenant_id: LOJA, hostname: "loja-exemplo.com.br", alias_hostname: "www.loja-exemplo.com.br", status: "active", purpose: "site", front_paths },
+  ];
+};
+
+test("editor: com o site da loja na frente, o domínio dela só aparece na página que o site busca", async () => {
+  const casos: [string[] | null, string | null][] = [
+    [null, "loja-exemplo.com.br"], [["/grupo-vip"], "loja-exemplo.com.br"], [["/*"], "loja-exemplo.com.br"], [["/comprar"], null], [[], null],
+  ];
+  for (const [frente, esperado] of casos) {
+    siteNaFrente(frente);
+    const corpo = (await (await noEscopo(() => abrir(pedir("GET"), ctx()))).json()) as RespostaDoEditor;
+    assert.equal(corpo.dominioDoSite, esperado, JSON.stringify(frente));
+  }
+});
+
 test("publicar: loja sem endereço ganha um na hora", async () => {
   banco.site_settings = banco.site_settings.filter((s) => s.tenant_id !== LOJA);
   const corpo = (await (await POSTPublicar()).json()) as RespostaDaPublicacao;
@@ -822,6 +840,52 @@ test("endereço: publicada grava o redirecionamento antes, invalida os dois e re
   assert.ok(tags.includes(noCaminho("/grupo-vip")) && tags.includes(noCaminho("/natal")));
   assert.ok(banco.journey_pages.some((p) => p.path === "/s/loja-exemplo/natal"));
   soDaLoja();
+});
+
+const naLista = () => banco.custom_domains[0].front_paths;
+
+test("endereço: com o site da loja na frente, o novo entra na lista antes do funil, e o antigo fica", async () => {
+  siteNaFrente(["/grupo-vip"]);
+  await POSTPublicar();
+  chamadas.length = 0;
+  const r = await PUTEndereco("/natal");
+  assert.deepEqual(await r.json(), {
+    rev: 5, caminho: "/natal", url: "https://loja-exemplo.com.br/natal", dominioDoSite: "loja-exemplo.com.br",
+  });
+  assert.deepEqual(naLista(), ["/grupo-vip", "/natal"]);
+  assert.ok(banco.journey_pages.some((p) => p.host === "loja-exemplo.com.br" && p.path === "/natal"));
+  soDaLoja();
+});
+
+test("endereço: com site na frente, a resposta diz se o domínio dela vale no caminho novo", async () => {
+  // Rascunho não estende a lista: o que o site não busca fica sem o domínio dela.
+  siteNaFrente(["/grupo-vip"]);
+  assert.deepEqual(await (await PUTEndereco("/natal")).json(), { rev: 4, caminho: "/natal", url: null, dominioDoSite: null });
+  siteNaFrente(["/inverno"]);
+  assert.deepEqual(await (await PUTEndereco("/inverno")).json(), {
+    rev: 5, caminho: "/inverno", url: null, dominioDoSite: "loja-exemplo.com.br",
+  });
+});
+
+test("endereço: sem a frente cobrir o antigo, em rascunho ou sem site na frente, a lista não muda", async () => {
+  for (const [frente, publicar] of [[["/comprar"], true], [null, true], [["/grupo-vip"], false]] as const) {
+    banco = bancoInicial();
+    siteNaFrente(frente && [...frente]);
+    if (publicar) await POSTPublicar();
+    assert.equal((await PUTEndereco("/natal")).status, 200);
+    assert.deepEqual(naLista(), frente, JSON.stringify(frente));
+  }
+});
+
+test("endereço: mudança que não vale não mexe na lista, e a lista que não grava não derruba a mudança", async (t) => {
+  t.mock.method(console, "error", () => undefined);
+  siteNaFrente(["/grupo-vip"]);
+  await POSTPublicar();
+  assert.equal((await PUTEndereco("/natal", 1)).status, 409);
+  assert.deepEqual(naLista(), ["/grupo-vip"]);
+  quebrado["PATCH custom_domains"] = "antes";
+  assert.equal((await PUTEndereco("/natal")).status, 200);
+  assert.equal(daPagina().path, "/natal");
 });
 
 test("endereço: rev antigo, inválido, reservado e em uso não gravam; o mesmo é sem efeito", async () => {

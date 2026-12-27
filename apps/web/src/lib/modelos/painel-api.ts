@@ -108,7 +108,8 @@ export type RespostaDaPublicacao = { rev: number; versao: number; url: string; s
 /** Corpo de `POST …/situacao`. */
 export type RespostaDaSituacao = { rev: number; situacao: "no_ar" | "pausada" };
 /** Corpo de `PUT …/endereco`. `url` é `null` enquanto a página nunca foi publicada. */
-export type RespostaDoEndereco = { rev: number; caminho: string; url: string | null };
+/** `dominioDoSite` só vem com o site da loja na frente: é o do caminho novo. */
+export type RespostaDoEndereco = { rev: number; caminho: string; url: string | null; dominioDoSite?: string | null };
 /** Corpo de `PUT …/busca`. */
 export type RespostaDaBusca = { rev: number };
 /** Corpo de `GET …/versoes`. `atual` é a versão publicada. */

@@ -128,6 +128,16 @@ test("página servida pela Girumo, até no domínio da loja: a tela sabe, e a le
   assert.equal((await PATCH(pedir("", { ...ALVO, host: hosts[1], formulario: "ligado" }))).status, 200);
 });
 
+test("com o site da loja na frente sem nada buscado aqui, a página no domínio dele lê formulário", async () => {
+  const doSite = (front_paths: string[] | null) => ({
+    id: "s", tenant_id: "loja-b", hostname: PAGINA.host, status: "active", purpose: "site", alias_hostname: `www.${PAGINA.host}`, front_paths,
+  });
+  tabelas["GET /rest/v1/custom_domains"] = [doSite(null)];
+  assert.equal((await PATCH(pedir("", { ...ALVO, formulario: "ligado" }))).status, 400);
+  tabelas["GET /rest/v1/custom_domains"] = [doSite([])];
+  assert.equal((await PATCH(pedir("", { ...ALVO, formulario: "ligado" }))).status, 200);
+});
+
 test("operador não muda: 403; campo a mais: 400; desligada: 403", async () => {
   papel = "operator";
   assert.equal((await PATCH(pedir("", { ...ALVO, funil: "vip" }))).status, 403);

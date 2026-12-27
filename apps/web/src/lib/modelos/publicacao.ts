@@ -32,7 +32,7 @@ import { conteudoNaVersao, modeloPronto } from "./registro";
 export async function dominiosAtivos(tenantId: string): Promise<DominiosAtivos> {
   const [links, site] = await Promise.all([getCustomDomain(tenantId, "links"), getCustomDomain(tenantId, "site")]);
   const ativo = (d: typeof links) => (d?.status === "active" ? d.hostname : null);
-  return { links: ativo(links), site: ativo(site) };
+  return { links: ativo(links), site: ativo(site), frente: site?.frontPaths };
 }
 
 /** O cache alcança em 5 min: falha aqui não desfaz o que já está gravado. */

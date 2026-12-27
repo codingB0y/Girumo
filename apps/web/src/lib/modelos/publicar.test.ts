@@ -246,6 +246,23 @@ test("páginas do funil: todo endereço vivo, como a Jornada grava", () => {
   assert.deepEqual(de("/kit-1234567", null), [{ host: "www.girumo.com.br", path: "/s/loja-a/kit-:id" }]);
 });
 
+test("site da loja na frente: o domínio dele só vale na página que ele busca; sem a lista, em todas", () => {
+  const de = (caminho: string, frente: string[] | null, links: string | null = null) => {
+    const o = { site: SITE, loja: "loja-a", dominios: { links, site: "loja-a.test", frente }, caminho };
+    return [enderecoPublico(o), paginasDoFunil(o).map((p) => p.host)];
+  };
+  const noSite = (caminho: string) => [`https://loja-a.test${caminho}`, ["www.girumo.com.br", "loja-a.test"]];
+  assert.deepEqual(de("/vip", null), noSite("/vip"));
+  assert.deepEqual(de("/vip", ["/vip"]), noSite("/vip"));
+  assert.deepEqual(de("/vip", ["/*"]), noSite("/vip"));
+  const fora = [`${SITE}/s/loja-a/vip`, ["www.girumo.com.br"]];
+  assert.deepEqual(de("/vip", []), fora);
+  assert.deepEqual(de("/vip", ["/comprar", "/vip/*"]), fora);
+  assert.deepEqual(de("/vip", [], "links.loja-a.test"), ["https://links.loja-a.test/s/vip", ["www.girumo.com.br", "links.loja-a.test"]]);
+  // `/produto` segue a mesma regra do caminho da página: `/produto/*` não é ele.
+  assert.deepEqual(de("/produto", ["/produto/*"]), [`${SITE}/s/loja-a/produto`, ["www.girumo.com.br"]]);
+});
+
 test("catálogo sem o WhatsApp da loja não publica: o botão de cada produto sumiria", () => {
   const faltas = faltaParaPublicar({
     modelo: modeloCatalogo,

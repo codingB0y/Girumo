@@ -6,7 +6,9 @@ import { expect, test } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { gerarChave } from "../src/lib/integracoes/chave-do-site";
+import { modeloGrupoVip } from "../src/lib/modelos/grupo-vip";
 import { abrir, abrirBanco, cabecalho, GENTE, LINKS_DA_A, SITE_DA_A, SITE_PENDENTE, semearDominios, TEM_BANCO, type Resposta } from "./dominio-cenario";
+import { ESTADO_LOGADO, exigeCredenciais } from "./sessao-helpers";
 
 /**
  * O site da loja na frente das páginas da Girumo (Jornada, F15), com banco e pelo servidor inteiro: este teste faz o papel do
@@ -177,4 +179,66 @@ test("no navegador, a página entregue pelo site da loja pinta com a letra e as 
   expect(await page.evaluate(() => [...document.fonts].map((f) => f.status))).toContain("loaded");
   expect(buscados.some((c) => c.startsWith("/fonts/"))).toBe(true);
   expect(barrados).toEqual([]);
+});
+
+// Mudar o endereço é pelo painel, então esta parte usa a loja do usuário de teste.
+test("a página publicada muda de endereço e o site continua buscando o antigo e o novo", async ({ playwright }, info) => {
+  exigeCredenciais();
+  const sorte = randomInt(1_000_000);
+  const [de, para] = [`/e2e-frente-de-${sorte}`, `/e2e-frente-para-${sorte}`];
+  const slug = `e2e-frente-${sorte}`;
+  const chave = gerarChave();
+  const ok = <T>(r: { data: T; error: { message: string } | null }): NonNullable<T> => {
+    if (r.error) throw new Error(r.error.message);
+    return r.data as NonNullable<T>;
+  };
+  const api = await playwright.request.newContext({ baseURL: info.project.use.baseURL, storageState: ESTADO_LOGADO });
+  const { tenantId: loja } = (await (await api.get("/api/auth/me")).json()) as { tenantId: string };
+  const uma = async (tabela: string) => ok(await banco.from(tabela).select("*").eq("tenant_id", loja)) as Record<string, unknown>[];
+  const [antes, dominiosAntes, chaveAntes, enderecoAntes] = await Promise.all(["tenant_settings", "custom_domains", "site_integrations", "site_settings"].map(uma));
+  let pagina = "";
+  try {
+    ok(await banco.from("tenant_settings").upsert({ tenant_id: loja, site_enabled: true }, { onConflict: "tenant_id" }).select("tenant_id"));
+    ok(await banco.from("site_settings").upsert({ tenant_id: loja, slug }, { onConflict: "tenant_id", ignoreDuplicates: true }).select("tenant_id"));
+    ok(await banco.from("custom_domains").upsert(
+      { tenant_id: loja, purpose: "site", hostname: "e2e-frente-endereco.test", alias_hostname: "www.e2e-frente-endereco.test", status: "active", verification_token: "e2e-frente", front_paths: [de] },
+      { onConflict: "tenant_id,purpose" },
+    ).select("id"));
+    const link = ok(await banco.from("tracked_links").insert({ tenant_id: loja, slug, target_url: "https://chat.whatsapp.com/E2ELojaExemplo0010" }).select("id").single()) as { id: string };
+    ok(await banco.from("site_integrations").upsert({ tenant_id: loja, key_hash: chave.hash, key_last4: chave.last4, tracked_link_id: link.id }, { onConflict: "tenant_id" }).select("tenant_id"));
+    const criada = ok(await banco.from("site_pages")
+      .insert({ tenant_id: loja, path: de, name: "Grupo VIP", model: "grupo-vip", model_version: 1, draft: modeloGrupoVip.exemplo })
+      .select("id, rev").single()) as { id: string; rev: number };
+    pagina = criada.id;
+    ok(await banco.rpc("site_publish", { p_tenant: loja, p_page: pagina, p_rev: criada.rev, p_por: null }));
+    // A semente vai direto no banco: religar pelo painel avisa o cache do mapa, que outro spec da mesma loja pode ter enchido.
+    const semeada = ok(await banco.from("site_pages").select("rev").eq("id", pagina).single()) as { rev: number };
+    const religada = await api.post(`/api/site/paginas/${pagina}/situacao`, { data: { rev: semeada.rev, situacao: "no_ar" } });
+    expect(religada.status(), await religada.text()).toBe(200);
+
+    const lista = async () => JSON.parse((await abrir(GIRUMO, "/api/p/site/frente", { cabecalhos: { authorization: `Bearer ${chave.chave}` } })).corpo);
+    expect(await lista()).toEqual({ paginas: [de], outras: [] });
+
+    const { rev } = ok(await banco.from("site_pages").select("rev").eq("id", pagina).single()) as { rev: number };
+    const r = await api.put(`/api/site/paginas/${pagina}/endereco`, { data: { rev, caminho: para } });
+    expect(r.status(), await r.text()).toBe(200);
+    expect(await r.json()).toMatchObject({ caminho: para, url: `https://e2e-frente-endereco.test${para}`, dominioDoSite: "e2e-frente-endereco.test" });
+    // A gravação compara a lista lida com a do banco: aqui, contra o PostgREST de verdade.
+    expect(ok(await banco.from("custom_domains").select("front_paths").eq("tenant_id", loja).eq("purpose", "site").single())).toEqual({ front_paths: [de, para] });
+    expect(await lista()).toEqual({ paginas: [de, para].sort(), outras: [] });
+  } finally {
+    await api.dispose();
+    if (pagina) await banco.from("site_pages").delete().eq("tenant_id", loja).eq("id", pagina);
+    await banco.from("site_redirects").delete().eq("tenant_id", loja).eq("from_path", de);
+    await banco.from("journey_pages").delete().eq("tenant_id", loja).like("path", "%e2e-frente-%");
+    await banco.from("site_integrations").delete().eq("tenant_id", loja);
+    await banco.from("tracked_links").delete().eq("tenant_id", loja).eq("slug", slug);
+    await banco.from("custom_domains").delete().eq("tenant_id", loja).eq("purpose", "site");
+    // Devolve o que a loja do usuário de teste já tinha.
+    if (chaveAntes.length) await banco.from("site_integrations").insert(chaveAntes);
+    const doSite = dominiosAntes.filter((d) => d.purpose === "site");
+    if (doSite.length) await banco.from("custom_domains").insert(doSite);
+    if (!enderecoAntes.length) await banco.from("site_settings").delete().eq("tenant_id", loja);
+    if (!antes[0]?.site_enabled) await banco.from("tenant_settings").update({ site_enabled: false }).eq("tenant_id", loja);
+  }
 });

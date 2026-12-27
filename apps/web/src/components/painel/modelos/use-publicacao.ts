@@ -174,7 +174,10 @@ export function usePublicacao(
       rota: "/endereco",
       metodo: "PUT",
       corpo: { caminho },
-      aplicar: (c) => ({ pagina: { caminho: (c as RespostaDoEndereco).caminho } }),
+      aplicar: (c) => {
+        const { caminho, dominioDoSite } = c as RespostaDoEndereco;
+        return { pagina: { caminho }, dominioDoSite };
+      },
     });
     if (r.tipo === "ok") {
       const { url } = r.corpo as RespostaDoEndereco;

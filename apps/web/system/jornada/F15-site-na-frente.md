@@ -48,7 +48,14 @@ Vale em `GET /s/_raiz[/<caminho>]` e em `/api/p/site/{cadastro,frete,sacola,vist
   Com `'{}'` o site da loja volta a responder por tudo.
 - **Deixar de ter site na frente** é `front_paths = null` **e** `status = 'pending'`: a verificação de um domínio já ativo não anda, e é ela que pede o A e o CNAME. Remover o cartão apaga os endereços escolhidos.
 - **A posse continua sendo a trava:** `front_paths` não ativa domínio. É o TXT que impede uma loja de falar pelo endereço de outra.
-- **Falta, antes de ligar numa loja:** com o domínio ativo, o painel ainda trata todo endereço dele como da Girumo. O editor mostra o da loja numa página que o site dela não busca, o funil a registra ali, o
-  alerta de anúncio a dá por fora do ar, a leitura de formulário fica recusada na página da loja, o teste A/B soma as visitas dela e o aviso de cookies aponta para a política de lá. Mudar o endereço de uma
-  página também não leva `front_paths` junto.
+- **De quem é cada endereço do domínio com o site na frente:** da Girumo, o que a lista cobre; o resto é da loja. A regra de cobrir é uma só (`lib/custom-domains/frente.ts`).
+  - O endereço que o painel mostra, o funil que a publicação e a verificação registram, o teste A/B e a política do aviso de cookies só usam o domínio dela se os `front_paths` cobrem o caminho
+    da página. Fora disso vale o que viria sem o domínio do site: o de links, ou o da Girumo.
+  - O aviso de anúncio em página fora do ar não cobra nada nesse domínio: página parada sai da lista, e quem responde ali é o site dela.
+  - A leitura de formulário (Rastreamento) é mais estrita: nesse domínio só é da Girumo o que está em `paginas` de `GET /api/p/site/frente` (escolhido **e** no ar). O que a Girumo responde só por
+    `outras` (uma categoria do catálogo) conta ali como da loja. Se a lista não se lê, o endereço fica como da Girumo.
+  - Sem site na frente (`front_paths = null`), nada muda.
+- **Página publicada que muda de endereço:** se a lista cobria o antigo e não cobre o novo, o novo entra nela. O antigo fica: é por ele que o site busca o redirecionamento. O `antigo/*`
+  escolhido por si leva o `novo/*`, mesmo sem a página na lista. A inicial não ganha `/*`. Com a lista no teto de 100 itens, ou se a gravação falhar, o endereço muda assim mesmo e fica só o log
+  (`[site] endereço na frente`): o item se põe à mão.
 - **Falta, depois:** a loja escolher os endereços por uma tela.

@@ -12,7 +12,7 @@ import { lerMarca } from "@/lib/modelos/marca";
 import { lojaDoSite, naoAchou, recusa, type RespostaDoEditor } from "@/lib/modelos/painel-api";
 import { faltaParaOModelo } from "@/lib/modelos/plano";
 import { dominiosAtivos } from "@/lib/modelos/publicacao";
-import { frasesDaPromessa } from "@/lib/modelos/publicar";
+import { dominioDoSiteEm, frasesDaPromessa } from "@/lib/modelos/publicar";
 import { modeloPronto } from "@/lib/modelos/registro";
 import type { Conteudo } from "@/lib/modelos/tipos";
 import { listarChats } from "@/lib/stores/chat-flows";
@@ -92,7 +92,8 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
       redirecionamentos,
       publicada,
       dominio: dominios.links,
-      dominioDoSite: dominios.site,
+      // Com o site da loja na frente, o endereço dela só é o desta página se o site a busca.
+      dominioDoSite: dominioDoSiteEm(dominios, pagina.caminho),
       ...(blog ? { blog } : {}),
       ...(lojaNoAr ? { loja: lojaNoAr } : {}),
       ...(foraDoPlano ? { foraDoPlano } : {}),

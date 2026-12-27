@@ -218,11 +218,14 @@ async function foraDoAr(tenantId: string, f: Fontes): Promise<((v: VisitaDeAnunc
     f.banco.from("site_pages").select("path").eq("tenant_id", tenantId).neq("status", "no_ar").not("published", "is", null).limit(PAGINA),
   );
   if (!paradas.length) return null;
-  const [lojas, dominio, paginas] = await Promise.all([
+  const [lojas, dominio, site, paginas] = await Promise.all([
     linhas<{ slug: string }>(f.banco.from("site_settings").select("slug").eq("tenant_id", tenantId).limit(1)),
     getCustomDomain(tenantId, "links"),
+    getCustomDomain(tenantId, "site"),
     f.paginas(),
   ]);
+  // Com o site da loja na frente, a página parada sai da lista que ele busca: no domínio dele responde a página dele.
+  const doSiteDaLoja = site?.frontPaths ? [site.hostname, site.aliasHostname] : [];
   const slug = lojas[0]?.slug;
   const doLink = dominio?.status === "active" ? [dominio.hostname, dominio.aliasHostname] : [];
   const dosModelos = new Set(paginas.filter((p) => p.source === "modelo").map((p) => p.host));
@@ -233,6 +236,7 @@ async function foraDoAr(tenantId: string, f: Fontes): Promise<((v: VisitaDeAnunc
   const noModelo = new Set(paradas.map((p) => limpo(p.path)));
   return (v) =>
     !!v.caminho &&
+    !(v.host && doSiteDaLoja.includes(v.host)) &&
     (naGirumo.has(v.caminho) ||
       (!!v.host && ((doLink.includes(v.host) && noLink.has(v.caminho)) || (dosModelos.has(v.host) && noModelo.has(v.caminho)))));
 }
