@@ -8,13 +8,17 @@ import { buildCsp, generateNonce, type NonceSurface } from "@/lib/security/csp";
 import { activeDomainsAt, type ActiveDomain } from "@/lib/stores/custom-domains";
 import { getTrackedLinkBySlug } from "@/lib/stores/tracked-links";
 
+import { feedDoBlog } from "./blog/feed";
+import { modeloBlog } from "./blog/lista";
 import { paginasDaBusca, produtosDaBusca } from "./cache";
+import { conteudoSeguro } from "./campos";
 import { enderecosMantidos } from "./endereco-mantido";
 import { iconeDoSite } from "./icone-do-site";
 import {
-  caminhoPedido, DEPS as DEPS_DA_PAGINA, doMapa, FILHOS, foraDoAr, lerLoja, pagina, PEDIDO_MAX, seco,
+  caminhoPedido, DEPS as DEPS_DA_PAGINA, doMapa, feedDaLoja, FILHOS, foraDoAr, lerBusca, lerLoja, pagina, PEDIDO_MAX, seco,
   semPaginaPropria, type EnderecoNaBusca, type Loja,
 } from "./rota-publica";
+import type { ArtigoNaLista } from "./tipos";
 
 /**
  * O domínio próprio cujo uso só o banco sabe (`/s/_raiz/<caminho>`, Jornada M14b): o middleware manda para cá todo host com
@@ -73,6 +77,7 @@ async function servir(pedido: Request, nonce: string, caminho: string, deps: Dep
   if (!loja) return doSite(ninguem());
   if (caminho === "/robots.txt") return doSite(robots(host));
   if (caminho === "/sitemap.xml") return doSite(sitemap(host, await enderecosDaBusca(loja, deps)));
+  if (caminho === feedDaLoja(loja.mapa, deps.modelo)) return doSite(await feed(host, loja, caminho, deps));
   const icone = await iconeDoSite(caminho, loja.marca, deps.imagem);
   if (icone) return doSite(icone);
   return noSite(comNonce(pedido, nonce, ""), loja, caminho, slug, deps);
@@ -95,13 +100,46 @@ async function noSite(req: Request, loja: Loja, caminho: string, slug: string | 
 
 /** As páginas na busca. Modelo com `filhos` que tem `naBusca` troca o próprio caminho pelos dos filhos. */
 async function enderecosDaBusca(loja: Loja, deps: DepsDoDominio): Promise<EnderecoNaBusca[]> {
-  const paginas = await deps.paraABusca(loja.tenantId);
+  const paginas = await comDiasDoBlog(loja, await deps.paraABusca(loja.tenantId), deps);
   const soPaginas = paginas.filter((p) => {
     const filhos = deps.modelo(doMapa(loja.mapa.modelos, p.caminho) ?? "")?.modelo.filhos;
     return !filhos || !FILHOS[filhos].naBusca;
   });
   const dosFilhos = await Promise.all(Object.values(FILHOS).map((f) => f.naBusca?.(loja, paginas, deps) ?? []));
   return [...soPaginas, ...dosFilhos.flat()];
+}
+
+/**
+ * O dia de um artigo é o que a página dele diz à busca: o que veio de outro site não mudou só por estrear aqui. O da lista é o
+ * da última publicação dela ou de um artigo, que é quando ela muda. Blog fora do ar deixa os dias da publicação.
+ */
+async function comDiasDoBlog(loja: Loja, paginas: EnderecoNaBusca[], deps: DepsDoDominio): Promise<EnderecoNaBusca[]> {
+  const papel = (p: EnderecoNaBusca) => deps.modelo(doMapa(loja.mapa.modelos, p.caminho) ?? "")?.modelo.blog;
+  const doBlog = paginas.filter((p) => papel(p) === "lista" || papel(p) === "artigo");
+  if (!doBlog.length) return paginas;
+  const artigos = await deps.blog(loja.tenantId).then((b) => b.artigos, (): ArtigoNaLista[] => {
+    console.error("[site] artigos do sitemap não lidos");
+    return [];
+  });
+  const mudou = new Map(artigos.map((a) => [a.caminho, a.atualizadoEm]));
+  const ultima = doBlog.flatMap((p) => p.publicadaEm ?? []).sort().at(-1) ?? null;
+  return paginas.map((p) => (papel(p) === "lista" ? { ...p, publicadaEm: ultima } : { ...p, publicadaEm: mudou.get(p.caminho) ?? p.publicadaEm }));
+}
+
+async function feed(host: string, loja: Loja, caminho: string, deps: DepsDoDominio): Promise<Response> {
+  const blog = caminho.slice(0, caminho.lastIndexOf("/")) || "/";
+  const site = `https://${host}`;
+  const [lida, { artigos, moldura }, naBusca] = await Promise.all([
+    deps.pagina(loja.tenantId, blog), deps.blog(loja.tenantId), deps.paraABusca(loja.tenantId),
+  ]);
+  const abertos = new Set(naBusca.map((p) => p.caminho));
+  const { titulo, descricao } = lerBusca(
+    lida?.busca ?? {}, modeloBlog, conteudoSeguro(modeloBlog, moldura?.conteudo), loja.marca, moldura?.escondidas ?? [], site,
+  );
+  const xml = feedDoBlog({
+    site, blog, titulo, descricao, marca: loja.marca, artigos: artigos.filter((a) => abertos.has(a.caminho)), publicadaEm: lida?.publicadaEm ?? null,
+  });
+  return new Response(xml, { status: 200, headers: { ...DA_BUSCA, "content-type": "application/atom+xml; charset=utf-8" } });
 }
 
 /**

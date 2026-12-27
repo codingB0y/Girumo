@@ -7,7 +7,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { gerarChave } from "../src/lib/integracoes/chave-do-site";
 import { modeloGrupoVip } from "../src/lib/modelos/grupo-vip";
-import { abrir, abrirBanco, cabecalho, GENTE, LINKS_DA_A, SITE_DA_A, SITE_PENDENTE, semearDominios, TEM_BANCO, type Resposta } from "./dominio-cenario";
+import {
+  abrir, abrirBanco, ARTIGO_DA_A, cabecalho, GENTE, LINKS_DA_A, SITE_DA_A, SITE_PENDENTE, semearDominios, TEM_BANCO, type Resposta,
+} from "./dominio-cenario";
 import { ESTADO_LOGADO, exigeCredenciais } from "./sessao-helpers";
 
 /**
@@ -65,9 +67,13 @@ test("a página que o site busca é a mesma do domínio da loja, com os arquivos
   expect((await daFrente("/s/_raiz/vip", { metodo: "HEAD" })).corpo).toBe("");
 });
 
-test("robots, mapa, endereço antigo e 404 são os da loja; e o que a página busca não muda com o cookie de quem visita", async () => {
+test("robots, mapa, feed do blog, endereço antigo e 404 são os da loja; e o que a página busca não muda com o cookie de quem visita", async () => {
   expect((await daFrente("/s/_raiz/robots.txt")).corpo).toContain(`Sitemap: https://${SITE_DA_A}/sitemap.xml`);
   expect((await daFrente("/s/_raiz/sitemap.xml")).corpo).toContain(`<loc>https://${SITE_DA_A}/vip</loc>`);
+  const feed = await daFrente("/s/_raiz/blog/feed.xml");
+  expect([feed.status, cabecalho(feed, "content-type")]).toEqual([200, ["application/atom+xml; charset=utf-8"]]);
+  expect(feed.corpo).toContain(`<id>https://${SITE_DA_A}${ARTIGO_DA_A}</id>`);
+  expect(feed.corpo).toBe((await abrir(SITE_DA_A, "/blog/feed.xml")).corpo);
   const antigo = await daFrente("/s/_raiz/index.php?a=1");
   expect([antigo.status, cabecalho(antigo, "location")]).toEqual([301, ["/?a=1"]]);
   const nada = await daFrente("/s/_raiz/nada/mais.html");
@@ -118,7 +124,7 @@ test("a lista do que o site busca é o que a loja escolheu e está no ar, e cada
       "/antiga": [301, ["/vip"]], "/index.php": [301, ["/"]], "/produtos/Grupo%20VIP": [301, ["/vip"]],
       "/e2e-dom-direto": [302, [expect.stringMatching(/^https:\/\/chat\.whatsapp\.com\//)]],
     };
-    expect(tudo).toEqual({ paginas: ["/", "/e2e-dom-dobrado", "/escondida", "/vip", ...Object.keys(levam)].sort(), outras: ["/"], versao: VERSAO });
+    expect(tudo).toEqual({ paginas: ["/", "/blog", ARTIGO_DA_A, "/e2e-dom-dobrado", "/escondida", "/vip", ...Object.keys(levam)].sort(), outras: ["/"], versao: VERSAO });
     for (const caminho of tudo.paginas) {
       const r = await daFrente(`/s/_raiz${caminho === "/" ? "" : caminho}`);
       expect([r.status, cabecalho(r, "location")], caminho).toEqual(levam[caminho] ?? [200, []]);

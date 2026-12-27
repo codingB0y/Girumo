@@ -3,7 +3,9 @@ import { randomInt } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { abrir, abrirBanco, cabecalho, GENTE, LINKS_DA_A, SITE_DA_A, SITE_DA_B, SITE_PENDENTE, semearDominios, TEM_BANCO, type Resposta } from "./dominio-cenario";
+import {
+  abrir, abrirBanco, ARTIGO_DA_A, cabecalho, GENTE, LINKS_DA_A, SITE_DA_A, SITE_DA_B, SITE_PENDENTE, semearDominios, TEM_BANCO, type Resposta,
+} from "./dominio-cenario";
 
 /**
  * O domínio principal da loja, com banco e pelo servidor inteiro: middleware, next.config e rota (Jornada, M14b). A ordem das
@@ -84,11 +86,36 @@ test("o ícone da Girumo não sai no domínio da loja: sem imagem, é o 404 dela
 test("robots e mapa por host: os da loja só no domínio dela; Girumo e links como sempre", async () => {
   expect((await abrir(SITE_DA_A, "/robots.txt")).corpo).toContain(`Sitemap: https://${SITE_DA_A}/sitemap.xml`);
   const mapa = await abrir(SITE_DA_A, "/sitemap.xml");
-  expect([...mapa.corpo.matchAll(/<loc>([^<]+)/g)].map((m) => m[1])).toEqual(["/", "/e2e-dom-dobrado", "/vip"].map((c) => `https://${SITE_DA_A}${c}`));
+  expect([...mapa.corpo.matchAll(/<loc>([^<]+)/g)].map((m) => m[1])).toEqual(["/", "/blog", ARTIGO_DA_A, "/e2e-dom-dobrado", "/vip"].map((c) => `https://${SITE_DA_A}${c}`));
+  expect(mapa.corpo, "o dia do artigo é o que ele diz de si").toContain(`${ARTIGO_DA_A}</loc><lastmod>2026-03-05T15:00:00.000Z</lastmod>`);
   for (const host of ["www.girumo.com.br", "girumo.com.br", LINKS_DA_A]) {
     expect((await abrir(host, "/robots.txt")).corpo, host).toContain("Sitemap: https://www.girumo.com.br/sitemap.xml");
     expect((await abrir(host, "/sitemap.xml")).corpo, host).toContain("https://www.girumo.com.br/termos");
   }
+});
+
+test("o blog diz onde está o feed, e o navegador lê nele cada artigo no ar; sem blog, ou fora do domínio do site, não há feed", async ({ page }) => {
+  for (const caminho of ["/blog", ARTIGO_DA_A]) {
+    expect((await abrir(SITE_DA_A, caminho)).corpo, caminho).toContain('<link rel="alternate" type="application/atom+xml" href="/blog/feed.xml">');
+  }
+  const feed = await abrir(SITE_DA_A, "/blog/feed.xml");
+  expect([feed.status, cabecalho(feed, "content-type"), cabecalho(feed, "x-robots-tag")]).toEqual([200, ["application/atom+xml; charset=utf-8"], []]);
+  const lido = await page.evaluate((xml) => {
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const texto = (dentro: ParentNode, tag: string) => dentro.querySelector(tag)?.textContent;
+    return {
+      erro: doc.querySelector("parsererror")?.textContent, titulo: texto(doc, "feed > title"), resumo: texto(doc, "feed > subtitle"), proprio: doc.querySelector('link[rel="self"]')?.getAttribute("href"),
+      artigos: [...doc.querySelectorAll("entry")].map((e) => [texto(e, "title"), e.querySelector("link")?.getAttribute("href"), texto(e, "published"), texto(e, "summary")]),
+    };
+  }, feed.corpo);
+  expect(lido).toEqual({
+    erro: undefined, titulo: "Dicas da Loja Exemplo A", resumo: "Guias da loja A", proprio: `https://${SITE_DA_A}/blog/feed.xml`,
+    artigos: [["Peças & medidas", `https://${SITE_DA_A}${ARTIGO_DA_A}`, "2026-03-05T15:00:00.000Z", "Resumo do artigo"]],
+  });
+  for (const [host, caminho] of [[SITE_DA_B, "/blog/feed.xml"], [SITE_DA_A, "/vip/feed.xml"], [LINKS_DA_A, "/s/blog/feed.xml"], [LINKS_DA_A, "/blog/feed.xml"], ["www.girumo.com.br", "/s/e2e-dominio-a/blog/feed.xml"]]) {
+    expect((await abrir(host, caminho)).status, `${host}${caminho}`).toBe(404);
+  }
+  expect((await abrir("www.girumo.com.br", "/s/e2e-dominio-a/blog")).corpo).not.toContain("atom+xml");
 });
 
 test("a loja B não aparece no domínio da A; par, host sem dono, pendente e site desligado", async () => {

@@ -227,6 +227,8 @@ export type ArtigoNaLista = {
   capa: ValorDeFoto | null;
   /** ISO 8601. */
   publicadoEm: string;
+  /** O mesmo `atualizadoEm` da página do artigo; ausente no que o cache guardou antes de ele existir. */
+  atualizadoEm?: string;
   minutos: number;
 };
 export type DatasDoArtigo = { publicadoEm: string; atualizadoEm: string };
@@ -290,6 +292,8 @@ export type DadosDaPagina = {
   busca: Busca;
   /** A linha do `t.js`; null com a Jornada desligada. */
   medidor: { chave: string } | null;
+  /** O caminho do feed, nas páginas do blog no domínio do site. */
+  feed?: string | null;
   rastreio: { pixel: string | null; ga4: string | null };
   /** Só com o aviso de cookies ligado: sem `pode`, o Pixel e o GA4 nascem com a permissão negada. */
   aviso?: { pode: boolean };
