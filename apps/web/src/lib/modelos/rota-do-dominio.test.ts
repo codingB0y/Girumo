@@ -6,6 +6,7 @@ import type { ActiveDomain } from "@/lib/stores/custom-domains";
 import { modeloArtigo } from "./blog/artigo";
 import { modeloBlog } from "./blog/lista";
 import { chaveDosAvisos } from "./buscadores";
+import { modeloCatalogo } from "./catalogo";
 import type { PaginaLida } from "./leitura";
 import { responderNoDominio, type DepsDoDominio } from "./rota-do-dominio";
 import { problemasDoHtml } from "./teste/conferir";
@@ -36,6 +37,13 @@ const KIT: ProdutoNaPagina = {
   vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
 };
 
+/** Os três do catálogo: o esgotado, um à venda e outro da mesma categoria. */
+const KITS: ProdutoNaPagina[] = [
+  KIT,
+  { ...KIT, sku: "102", produto: "p2", nome: "Kit Sol", slug: "kit-2", temEstoque: true, categoria: "Kits" },
+  { ...KIT, sku: "103", produto: "p3", nome: "Kit Mar", slug: "kit-3", temEstoque: true, categoria: "Kits" },
+];
+
 const foraDoAr = (): never => {
   throw new Error("banco fora");
 };
@@ -57,6 +65,8 @@ type Mundo = {
   desligada?: boolean; quebra?: boolean; pelaUrlInterna?: boolean; saiu?: boolean; semCatalogo?: boolean; busca?: string[]; aviso?: boolean; teste?: PaginaLida["teste"]; mantidos?: Record<string, string>;
   avisoPerdido?: boolean; semLer?: "medidor" | "itens";
   blog?: "no_ar" | "pausada"; semBlog?: boolean;
+  /** O conteúdo do catálogo da loja A, em `/catalogo`, e uma página dela que mora embaixo dele. */
+  catalogo?: Record<string, unknown>; debaixo?: string; semProdutos?: boolean; semAPagina?: boolean;
 };
 
 function mundo(o: Mundo = {}) {
@@ -68,7 +78,10 @@ function mundo(o: Mundo = {}) {
     r.headers.append("set-cookie", "b=2; Path=/");
     return r;
   };
-  const paginas = (t: string) => ({ ...PAGINAS[t], ...(o.blog && t === A ? BLOG.paginas : {}) });
+  const doCatalogo = o.catalogo && { "/catalogo": { ...pagina("Catálogo", "catalogo"), publicada: { conteudo: o.catalogo, escondidas: [], versaoDoModelo: 1 } } };
+  const paginas = (t: string): Record<string, PaginaLida> => ({
+    ...PAGINAS[t], ...(o.blog && t === A ? BLOG.paginas : {}), ...(t === A ? doCatalogo : {}), ...(o.debaixo && t === A ? { [o.debaixo]: pagina("Dela") } : {}),
+  });
   const deps: DepsDoDominio = {
     blog: async () => (o.semBlog ? foraDoAr() : { artigos: o.blog ? BLOG.artigos : [], moldura: o.blog ? { conteudo: BLOG.paginas["/blog"].publicada.conteudo, escondidas: [] } : null, grupos: {} }),
     loja: async () => null,
@@ -84,7 +97,7 @@ function mundo(o: Mundo = {}) {
       redirecionamentos: (t === A ? { "/index.php": "/vip", "/promo": "/vip", "/Velha%20Loja": "/", "/vip": "/produto", "/torto": "//evil.test", "/cole%C3%A7%C3%A3o": "/vip", "/so-pausada": "/vip" } : {}) as Record<string, string>,
       ...(t === A && o.mantidos ? { mantidos: o.mantidos } : {}),
     }),
-    pagina: async (t, c) => (paginas(t)[c] ? { ...paginas(t)[c], teste: o.teste } : null),
+    pagina: async (t, c) => (o.semAPagina ? foraDoAr() : paginas(t)[c] ? { ...paginas(t)[c], teste: o.teste } : null),
     medidor: async () => (o.semLer === "medidor" ? foraDoAr() : null),
     produtos: async () => [],
     itens: async () => (o.semLer === "itens" ? foraDoAr() : []),
@@ -94,15 +107,15 @@ function mundo(o: Mundo = {}) {
     chats: async () => [],
     lojaDoEndereco: async () => null,
     donoDoHost: async () => null,
-    catalogo: async () => ({ produtos: [], categorias: [] }),
+    catalogo: async (t) => (o.semProdutos ? foraDoAr() : { produtos: t === A && o.catalogo ? KITS : [], categorias: [] }),
     produtoPorSlug: async (t, slug) => (t === A && slug === "kit-1" ? { skus: [KIT], saiuDoCatalogo: Boolean(o.saiu) } : null),
     parecidos: async () => [],
     produtosDaBusca: async (t) => {
       if (o.semCatalogo) throw new Error("banco fora");
       return t === A ? [{ slug: "kit-1", atualizadoEm: "2026-12-20T10:00:00+00:00" }, { slug: "kit-2", atualizadoEm: "2026-12-21T10:00:00+00:00" }] : [];
     },
-    modelo: (id) => ({ modelo: { produto: { ...modeloDeTeste, filhos: "produto" as const }, blog: modeloBlog, artigo: modeloArtigo }[id] ?? modeloDeTeste }),
-    paraABusca: async (t) => (t === A ? [{ caminho: "/", publicadaEm: "2026-12-24T12:00:00Z" }, ...(o.busca ?? ["/vip"]).map((caminho) => ({ caminho, publicadaEm: BLOG.naBusca[caminho] ?? null }))] : []),
+    modelo: (id) => ({ modelo: { produto: { ...modeloDeTeste, filhos: "produto" as const }, blog: modeloBlog, artigo: modeloArtigo, catalogo: modeloCatalogo }[id] ?? modeloDeTeste }),
+    paraABusca: async (t) => (t === A ? [{ caminho: "/", publicadaEm: "2026-12-24T12:00:00Z" }, ...(o.busca ?? ["/vip"]).map((caminho) => ({ caminho, publicadaEm: caminho === "/catalogo" ? "2026-12-23T08:00:00Z" : (BLOG.naBusca[caminho] ?? null) }))] : []),
     donoDoLink: async (slug) => LINKS[slug] ?? null,
     // Um ponto de 1 × 1.
     imagem: async () => ({ buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"), contentType: "image/png" }),
@@ -271,6 +284,45 @@ test("mapa: página de produto fora da busca não lista produto; catálogo fora,
     assert.equal(r.status, 200);
     assert.deepEqual((await enderecos(r)).map(([u]) => u), ["https://loja-a.test/", "https://loja-a.test/vip"]);
   }
+});
+
+const AQUI = { cartao_abre: "aqui", mostrar_preco: true };
+const doMapa = async (o: Mundo) => (await enderecos(await mundo(o).abrir("loja-a.test", "/sitemap.xml"))).map(([u, d]) => [u.replace("https://loja-a.test", ""), d]);
+
+test("mapa: o catálogo com página por produto lista a dele e a de cada produto, com o dia da publicação", async () => {
+  const dia = "2026-12-23T08:00:00.000Z";
+  const catalogo = (conteudo: Record<string, unknown>, o: Mundo = {}) => doMapa({ busca: ["/catalogo"], catalogo: { ...AQUI, ...conteudo }, ...o });
+  const raiz = ["/", "2026-12-24T12:00:00.000Z"];
+  assert.deepEqual(await catalogo({}), [raiz, ["/catalogo", dia], ["/catalogo/kit-1", dia], ["/catalogo/kit-2", dia], ["/catalogo/kit-3", dia]]);
+  // O que vai para a página de compra e o esgotado que a loja esconde não têm página aqui.
+  assert.deepEqual(await catalogo({ na_compra: ["103"], sem_estoque: "esconder" }), [raiz, ["/catalogo", dia], ["/catalogo/kit-2", dia]]);
+  for (const conteudo of [{ cartao_abre: "" }, { mostrar_preco: false }]) assert.deepEqual(await catalogo(conteudo), [raiz, ["/catalogo", dia]], JSON.stringify(conteudo));
+  assert.deepEqual(await catalogo({}, { busca: ["/vip"] }), [raiz, ["/vip", undefined]], "o catálogo fora da busca leva os dele");
+  // O conteúdo é lido como na página: grupo com produto torto não é grupo, e não toma o endereço do kit.
+  assert.equal((await catalogo({ grupos: [{ titulo: "Kit 2", produtos: [7] }] })).length, 5);
+  assert.equal((await catalogo({ grupos: [{ titulo: "Kit 2", produtos: ["103"] }] })).length, 4);
+});
+
+test("mapa: a página do produto sai no endereço mantido; o que tem página própria ali não sai de novo", async () => {
+  const o: Mundo = { busca: ["/catalogo"], catalogo: AQUI, mantidos: { "/catalogo/lua": "/catalogo/kit-1", "/sol": "/catalogo/kit-2" }, debaixo: "/catalogo/kit-3" };
+  const mapa = (await doMapa(o)).map(([c]) => c!);
+  assert.deepEqual(mapa, ["/", "/catalogo", "/catalogo/lua", "/sol"]);
+  // Tudo o que o mapa lista abre ali mesmo e pede para aparecer com aquele endereço.
+  for (const caminho of mapa) {
+    const r = await mundo(o).abrir("loja-a.test", caminho);
+    assert.deepEqual([r.status, r.headers.get("x-robots-tag")], [200, null], caminho);
+    assert.match(await r.text(), new RegExp(`canonical" href="https://loja-a\\.test${caminho}"`), caminho);
+  }
+});
+
+test("mapa: sem os produtos ou sem a página do catálogo, só as páginas, e o motivo no log", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
+  for (const falta of [{ semProdutos: true }, { semAPagina: true }]) {
+    assert.deepEqual((await doMapa({ busca: ["/catalogo"], catalogo: AQUI, ...falta })).map(([c]) => c), ["/", "/catalogo"], JSON.stringify(falta));
+  }
+  // Sem catálogo na busca, os produtos nem são lidos.
+  assert.deepEqual((await doMapa({ busca: ["/vip"], semProdutos: true })).map(([c]) => c), ["/", "/vip"]);
+  assert.deepEqual(log.mock.calls.map((c) => c.arguments[0]), Array(2).fill("[site] páginas de produto do sitemap não lidas"));
 });
 
 const COM_BLOG: Mundo = { blog: "no_ar", busca: ["/blog", "/blog/dois", "/blog/um", "/vip"] };

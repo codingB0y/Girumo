@@ -45,7 +45,7 @@ export async function avisarBuscadores(
 ): Promise<void> {
   const modelo = modeloPronto(antes.modelo)?.modelo;
   // Quem vai para a busca são as páginas de baixo dela, e não o caminho dela.
-  if (!dominios.site || !modelo || (modelo.filhos && FILHOS[modelo.filhos].naBusca)) return;
+  if (!dominios.site || !modelo || (modelo.filhos && FILHOS[modelo.filhos].soDeBaixo)) return;
 
   const naBusca = new Set((await deps.paraABusca(tenantId)).map((p) => p.caminho));
   const mudaram = new Set<string>();
