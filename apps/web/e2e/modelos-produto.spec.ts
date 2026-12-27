@@ -125,7 +125,8 @@ async function semear(letra: keyof typeof LOJAS, produtos: ReturnType<typeof pro
   await publicar(loja, "/produto", "produto", modeloProduto.versao, { ...conteudoDoProduto(produtos), ...(letra === "f" ? { status_agora: "" } : {}) });
   for (const v of vitrines) {
     const modelo = v === "loja" ? modeloLoja : modeloCatalogo;
-    await publicar(loja, `/${v}`, v, modelo.versao, modelo.exemplo);
+    const prateleiras = letra === "g" ? { prateleiras: [{ titulo: "Kits", menu: "Kits", produtos: produtos.map((p) => String(p.sku_id)) }] } : {};
+    await publicar(loja, `/${v}`, v, modelo.versao, { ...modelo.exemplo, ...prateleiras });
   }
   if (letra === "d") ok(await banco.from("tenant_settings").update({ site_enabled: false }).eq("tenant_id", loja).select("tenant_id"));
 }
