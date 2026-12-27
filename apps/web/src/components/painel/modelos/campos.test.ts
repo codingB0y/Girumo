@@ -321,6 +321,13 @@ test("rico: cada tipo de bloco tem os controles dele, com rótulo, e o erro fica
   for (const [, id] of h.matchAll(/<(?:textarea|select)[^>]*\sid="([^"]+)"/g)) assert.ok(h.includes(`for="${id}"`), id);
 });
 
+test("rico: subtítulo com nome guardado diz qual é o link; sem ele, nada a mais", () => {
+  const c = { id: "corpo", nome: "Texto do artigo", tipo: "rico", max: 300 } as const;
+  const h = (ancora?: string) => html([c], { corpo: [{ tipo: "subtitulo", texto: "Como comprar", ...(ancora && { ancora }) }] });
+  assert.match(h("como-comprar"), /termina em #como-comprar e não muda/);
+  assert.doesNotMatch(h(), /termina em #/);
+});
+
 test("link para página do Início ou da Loja oferece a parte da página; para as outras, não", () => {
   const paginas = [
     { caminho: "/", nome: "Início", modelo: "inicio", situacao: "no_ar" as const },

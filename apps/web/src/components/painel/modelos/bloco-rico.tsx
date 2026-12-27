@@ -170,6 +170,7 @@ function Miolo({ bloco, i, caminho, modeloId, produtos = null, produtosFalharam,
               <option value="3">Subtítulo menor</option>
             </select>
           </div>
+          {bloco.ancora && <p className={ROTULO}>O link direto para este trecho termina em #{bloco.ancora} e não muda se você mudar o título.</p>}
         </>
       );
     case "citacao":

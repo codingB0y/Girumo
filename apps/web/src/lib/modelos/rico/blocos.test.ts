@@ -11,6 +11,7 @@ const BONS: BlocoRico[] = [
   { tipo: "paragrafo", texto: "Oi **você**" },
   { tipo: "subtitulo", texto: "Frete", nivel: 3 },
   { tipo: "subtitulo", texto: "Frete" },
+  { tipo: "subtitulo", texto: "Frete", ancora: "como-chega-2" },
   { tipo: "citacao", texto: "Chegou rápido.", autor: "Cliente" },
   { tipo: "lista", itens: ["um", "[dois](/dois)"], ordenada: true },
   { tipo: "lista", itens: [] },
@@ -54,6 +55,7 @@ test("tetos", () => {
     { tipo: "caixa", estilo: "nota", titulo: x(121), itens: [] }, { tipo: "caixa", estilo: "nota", titulo: "", itens: vezes(21, "a") },
     { tipo: "caixa", estilo: "nota", titulo: "", itens: [x(1001)] }, { tipo: "pergunta", pergunta: x(301), resposta: "" },
     { tipo: "pergunta", pergunta: "", resposta: x(2001) },
+    ...["", "Com Espaço", "Frete", "a--b", "-a", "a-", "frete\"", x(81)].map((ancora) => ({ tipo: "subtitulo", texto: "a", ancora })),
   ];
   for (const b of ruins) assert.equal(aceita(b), false, JSON.stringify(b).slice(0, 80));
 });
@@ -102,6 +104,14 @@ test("âncoras dos subtítulos: sem acento, únicas e nunca vazias", () => {
     [0, "promocao-de-verao"], [2, "promocao-de-verao-2"], [3, "promocao-de-verao-2-2"], [4, "secao"], [5, "secao-2"],
     [6, "promocao-de-verao-3"],
   ]);
+});
+
+test("âncora guardada vale mais que o título, que não toma o nome dela nem vindo antes; repetida, só a primeira fica", () => {
+  const sub = (texto: string, ancora?: string): BlocoRico => ({ tipo: "subtitulo", texto, ...(ancora && { ancora }) });
+  const a = ancorasDosSubtitulos([
+    sub("Frete"), sub("Quanto custa mandar", "frete"), { tipo: "chamada" }, sub("Outro nome", "frete"), sub("Frete"), sub("Prazo", "prazo"),
+  ]);
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((i) => a.get(i)), ["frete-2", "frete", undefined, "outro-nome", "frete-3", "prazo"]);
 });
 
 test("quantidade do cartão tem teto", () => {
