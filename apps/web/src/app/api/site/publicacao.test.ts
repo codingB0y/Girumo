@@ -477,6 +477,23 @@ test("publicar: com o domínio do site ativo, o endereço é o dele e os três e
   soDaLoja();
 });
 
+const siteNaFrente = (front_paths: string[] | null): void => {
+  banco.custom_domains = [
+    { id: randomUUID(), tenant_id: LOJA, hostname: "loja-exemplo.com.br", alias_hostname: "www.loja-exemplo.com.br", status: "active", purpose: "site", front_paths },
+  ];
+};
+
+test("editor: com o site da loja na frente, o domínio dela só aparece na página que o site busca", async () => {
+  const casos: [string[] | null, string | null][] = [
+    [null, "loja-exemplo.com.br"], [["/grupo-vip"], "loja-exemplo.com.br"], [["/*"], "loja-exemplo.com.br"], [["/comprar"], null], [[], null],
+  ];
+  for (const [frente, esperado] of casos) {
+    siteNaFrente(frente);
+    const corpo = (await (await noEscopo(() => abrir(pedir("GET"), ctx()))).json()) as RespostaDoEditor;
+    assert.equal(corpo.dominioDoSite, esperado, JSON.stringify(frente));
+  }
+});
+
 test("publicar: loja sem endereço ganha um na hora", async () => {
   banco.site_settings = banco.site_settings.filter((s) => s.tenant_id !== LOJA);
   const corpo = (await (await POSTPublicar()).json()) as RespostaDaPublicacao;

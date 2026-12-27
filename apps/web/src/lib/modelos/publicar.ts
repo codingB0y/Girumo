@@ -3,6 +3,7 @@
  * roda no editor e no servidor.
  */
 import { mascaraDoCnpj } from "@/lib/bio/editor-perfil";
+import { naFrente } from "@/lib/custom-domains/frente";
 import { caminhoLimpo } from "@/lib/jornada/caminho";
 
 import { dataDoCampo, diaDoCalendario } from "./blog/artigos";
@@ -347,7 +348,12 @@ export function buscaPadrao(o: { modelo: Modelo; conteudo: Conteudo; marca: Marc
 }
 
 /** Os domínios próprios ativos da loja, sem esquema. */
-export type DominiosAtivos = { links: string | null; site: string | null };
+export type DominiosAtivos = {
+  links: string | null;
+  site: string | null;
+  /** Os `frontPaths` do domínio do site. Com lista, o site da loja está na frente e só o que ela cobre é da Girumo ali. */
+  frente?: readonly string[] | null;
+};
 
 type Endereco = {
   /** `getPublicSiteUrl()`. */
@@ -365,9 +371,9 @@ const noDeLinks = (o: Endereco): string | null =>
     ? `https://${o.dominios.links}${enderecoNoLugar({ uso: "links", loja: o.loja }, o.caminho)}`
     : null;
 
-/** No domínio do site toda página tem endereço, a inicial também. */
+/** No domínio do site toda página tem endereço, a inicial também; com o site da loja na frente, só a que ele busca. */
 const noDoSite = (o: Endereco): string | null =>
-  o.dominios.site && caminhoValido(o.caminho)
+  o.dominios.site && caminhoValido(o.caminho) && (!o.dominios.frente || naFrente(o.dominios.frente, o.caminho))
     ? `https://${o.dominios.site}${enderecoNoLugar({ uso: "principal", loja: o.loja }, o.caminho)}`
     : null;
 

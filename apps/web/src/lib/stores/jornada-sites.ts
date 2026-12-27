@@ -153,7 +153,7 @@ export async function paginasDaLoja(tenantId: string) {
   if (!ajustes) return null;
   const [links, site] = await Promise.all([getCustomDomain(tenantId, "links"), getCustomDomain(tenantId, "site")]);
   const ativo = (d: typeof links) => (d?.status === "active" ? d.hostname : null);
-  const dominios = { links: ativo(links), site: ativo(site) };
+  const dominios = { links: ativo(links), site: ativo(site), frente: site?.frontPaths };
   return {
     marca: ajustes.marca,
     endereco: (caminho: string) => enderecoPublico({ site: getPublicSiteUrl(), loja: ajustes.endereco, dominios, caminho }),

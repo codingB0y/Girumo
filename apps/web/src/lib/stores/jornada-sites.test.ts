@@ -334,6 +334,23 @@ test("caminho da loja que não está no ar não vira link: nasce sem, e a tela p
   assert.equal((await store.lerSite("loja-em-rascunho")).aviso.link, null);
 });
 
+test("com o site da loja na frente, a política só leva o domínio dela se o site busca a página", async () => {
+  const casos: [string[] | null, string][] = [
+    [null, "https://loja-exemplo.com.br/privacidade"],
+    [["/privacidade"], "https://loja-exemplo.com.br/privacidade"],
+    [["/comprar"], "https://www.girumo.com.br/s/loja-exemplo/privacidade"],
+    [[], "https://www.girumo.com.br/s/loja-exemplo/privacidade"],
+  ];
+  for (const [i, [front_paths, link]] of casos.entries()) {
+    const loja = `loja-na-frente-${i}`;
+    marcas = [{ tenant_id: loja, slug: "loja-exemplo", brand: { politicas: [{ nome: "Privacidade", url: "/privacidade" }] }, menu: [], tracking: {} }];
+    ligadas.add(loja);
+    paginas = [{ tenant_id: loja, path: "/privacidade", status: "no_ar" }];
+    dominios = [{ tenant_id: loja, purpose: "site", hostname: "loja-exemplo.com.br", status: "active", front_paths }];
+    assert.equal((await store.lerSite(loja)).aviso.link, link, JSON.stringify(front_paths));
+  }
+});
+
 test("loja que já tem linha não muda: nem ao ler nem ao salvar outra coisa", async () => {
   const { loja } = nova();
   assert.deepEqual((await store.lerSite(loja)).aviso, CONSENT);

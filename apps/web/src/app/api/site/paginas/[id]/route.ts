@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { campanhasDaLoja, falhou, limiteDaLoja, resposta } from "@/lib/bio/painel-api";
 import { textoAte } from "@/lib/chat/api-publica";
+import { naFrente } from "@/lib/custom-domains/frente";
 import { midiasPublicasDaLoja } from "@/lib/media-store";
 import {
   camposDoModelo, escondidasDoModelo, esquemaDoModelo, fotosDoConteudo, midiasGravadas, UUID_RE,
@@ -92,7 +93,8 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
       redirecionamentos,
       publicada,
       dominio: dominios.links,
-      dominioDoSite: dominios.site,
+      // Com o site da loja na frente, o endereço dela só é o desta página se o site a busca.
+      dominioDoSite: dominios.frente && !naFrente(dominios.frente, pagina.caminho) ? null : dominios.site,
       ...(blog ? { blog } : {}),
       ...(lojaNoAr ? { loja: lojaNoAr } : {}),
       ...(foraDoPlano ? { foraDoPlano } : {}),
