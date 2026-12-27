@@ -37,7 +37,7 @@ const PASTA_DO_EXEMPLO = "/modelos/produto/";
 const PARECIDOS_MAX = 6;
 
 /** O produto da página: os SKUs dele, o que abre marcado e o que a loja escreveu sobre ele. */
-type Produto = {
+export type Produto = {
   skus: ProdutoNaPagina[]; cartao: Cartao; marcado: number; extras: ItemDeLista[]; exemplo: boolean;
   /** SKU → a posição dele em `extras`. */
   posicoes: ReadonlyMap<string, number>;
@@ -135,6 +135,8 @@ export function valoresDasMarcas(c: ContextoDaPagina, p: Produto, i: number): Re
     um,
     varias,
     ordinal: pagaEm ? ordinal(pagaEm, feminino) : "",
+    o: feminino ? "a" : "o",
+    os: feminino ? "as" : "os",
     no: feminino ? "na" : "no",
     do: feminino ? "da" : "do",
     os_outros: feminino ? "as outras" : "os outros",

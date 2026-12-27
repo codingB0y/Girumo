@@ -1,20 +1,23 @@
 /**
  * Catálogo: chamada, grade por categoria com filtro, ficha do produto com o botão do WhatsApp, como funciona, a loja e
- * rodapé. Uma linha de `site_pages` atende a página geral e uma por categoria.
+ * rodapé. Uma linha de `site_pages` atende a página geral, uma por categoria e, no catálogo que as liga, uma por produto
+ * (`pagina-do-produto.ts`).
  *
  * Produto, foto e preço vêm do catálogo da loja na montagem. O filtro é um link (uma página por categoria) e a ficha é
  * um `popover`: os dois funcionam sem JavaScript.
  */
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
-import { caminhoValido, slugDaCategoria } from "../caminho";
+import { caminhoValido, SEM_CATEGORIA, slugDaCategoria } from "../caminho";
 import { valorDe } from "../campos";
 import { enderecoEmUmaLinha, logoSobre } from "../marca";
 import { ancora, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, produtosDoCampo, fotoDoCartao, texto, textoDaLinha, textoComQuebras, textoCru, videoDoCampo, destinoDoLink, linkDoCartao, mesDeAgora } from "../partes";
-import type { ContextoDaPagina, ItemDeLista, Modelo, ValorDeLink } from "../tipos";
+import type { ContextoDaPagina, ItemDeLista, Modelo, OndeTemPagina, ValorDeLink } from "../tipos";
 import { CSS } from "./css";
+import { CSS_DO_PRODUTO } from "./css-do-produto";
 import { EXEMPLO } from "./exemplo";
 import { ICONE_DO_MENU, ICONE_DO_WHATSAPP, ICONES_DOS_PASSOS, SIMBOLOS } from "./icones";
+import { abreAqui, buscaDaPagina, O_QUE_O_CARTAO_ABRE, paginaDoProduto, PARTES_DO_PRODUTO, type Aberto } from "./pagina-do-produto";
 import { agruparPorProduto, porCategoria, reais, valorEmReais, type Cartao, linhaDoSku, pecasDe } from "./produtos";
 import { SCRIPT } from "./script";
 import { atalhosDaLoja, CAMPO_TEXTO_GAVETA, listaDeAtalhos } from "../loja";
@@ -25,29 +28,31 @@ import { SCRIPT_DO_CONTADOR } from "../sacola/contador.gerado";
 const NA_ESTEIRA = 16;
 /** Acima disto o navegador só desenha o cartão que está perto da tela. */
 const MUITOS = 40;
+/** Os cartões no fim da página de um produto. */
+const OUTROS = 3;
 
-type Grupo = { slug: string; nome: string; chip: string; titulo: string; texto: string; cartoes: Cartao[] };
+type Grupo = { slug: string; nome: string; chip: string; titulo: string; texto: string; sub: string; cartoes: Cartao[] };
 
 /** `*trecho*` vira destaque. Recebe o texto já escapado. */
 const enfase = (html: string) => html.replace(/\*([^*<>]+)\*/g, "<em>$1</em>");
 const quantos = (c: ContextoDaPagina, n: number) =>
   `${n} ${textoCru(c.conteudo, n === 1 ? "item_um" : "item_muitos") || (n === 1 ? "produto" : "produtos")}`;
 
-function cartoesDaPagina(c: ContextoDaPagina): Cartao[] {
+function cartoesDaPagina(c: OndeTemPagina): Cartao[] {
   const esconde = textoCru(c.conteudo, "sem_estoque") === "esconder";
   return agruparPorProduto(c.produtos).filter((p) => p.temEstoque || !esconde);
 }
 
 const escolhidosDe = (item: ItemDeLista): string[] => (Array.isArray(item.produtos) ? (item.produtos as string[]) : []);
 const comTextos = (item: ItemDeLista, nome: string) =>
-  ({ nome, chip: textoCru(item, "chip").trim() || nome, titulo: textoCru(item, "titulo").trim() || nome, texto: textoCru(item, "texto") });
+  ({ nome, chip: textoCru(item, "chip").trim() || nome, titulo: textoCru(item, "titulo").trim() || nome, texto: textoCru(item, "texto"), sub: textoCru(item, "sub") });
 
 /**
  * Os grupos que a loja montou (itens com produtos) e o endereço de cada um, na ordem da lista. O endereço sai do nome no
  * filtro, senão do título, e não repete o de outro grupo nem o de categoria de algum produto da página. Contam também os
  * escolhidos e os esgotados: o endereço não muda quando um produto acaba ou entra num grupo.
  */
-function montados(c: ContextoDaPagina): { slug: string; item: ItemDeLista; nome: string; produtos: string[] }[] {
+function montados(c: OndeTemPagina): { slug: string; item: ItemDeLista; nome: string; produtos: string[] }[] {
   const lista = itens(c, "grupos").filter((item) => escolhidosDe(item).length);
   if (!lista.length) return [];
   const usados = new Set(porCategoria(agruparPorProduto(c.produtos)).map((g) => g.slug));
@@ -65,7 +70,7 @@ function montados(c: ContextoDaPagina): { slug: string; item: ItemDeLista; nome:
  * Primeiro os grupos da loja, com o produto no primeiro que o escolheu. Depois o resto por categoria: as da lista na
  * ordem dela e as que ela não citou na ordem dos produtos.
  */
-function grupos(c: ContextoDaPagina, cartoes: readonly Cartao[]): Grupo[] {
+function grupos(c: OndeTemPagina, cartoes: readonly Cartao[]): Grupo[] {
   const postos = new Set<Cartao>();
   const daLoja = montados(c).flatMap(({ slug, item, nome, produtos }): Grupo[] => {
     const dele = produtos.flatMap((sku) => {
@@ -86,6 +91,28 @@ function grupos(c: ContextoDaPagina, cartoes: readonly Cartao[]): Grupo[] {
     .map((g) => ({ ...g, ...comTextos(ditos.get(g.slug)?.item ?? {}, g.nome) }))
     .sort((a, b) => (ditos.get(a.slug)?.posicao ?? Infinity) - (ditos.get(b.slug)?.posicao ?? Infinity));
   return [...daLoja, ...resto];
+}
+
+/**
+ * Os que têm página embaixo desta (`cartao_abre`). O endereço de grupo ou de categoria vem primeiro: `<catálogo>/<slug>` já
+ * era dele. No catálogo que é a página inicial não há: `/<slug>` seria o endereço de outra página.
+ */
+function comPagina(c: OndeTemPagina, cartoes: readonly Cartao[]): Cartao[] {
+  if (!abreAqui(c.conteudo) || !ligado(c.conteudo, "mostrar_preco") || c.caminho === "/") return [];
+  const escolhidos = valorDe(c.conteudo, "na_compra");
+  const naCompra = new Set(Array.isArray(escolhidos) ? (escolhidos as unknown[]) : []);
+  const ocupados = new Set([...porCategoria(agruparPorProduto(c.produtos)), ...montados(c)].map((g) => g.slug));
+  return cartoes.filter((p) => !p.skus.some((sku) => naCompra.has(sku)) && !ocupados.has(p.slug) && caminhoValido(`${c.caminho}/${p.slug}`));
+}
+
+/** O produto desta visita e o grupo dele na lista; null = a visita é da lista inteira ou de uma categoria. */
+function produtoAberto(c: ContextoDaPagina, cartoes: readonly Cartao[], lista: readonly Grupo[]): Aberto | null {
+  const cartao = c.filho === null ? undefined : comPagina(c, cartoes).find((p) => p.slug === c.filho);
+  if (!cartao) return null;
+  const dono = lista.find((g) => g.cartoes.includes(cartao))!;
+  // "Outros" não diz nada de um produto sozinho.
+  const titulo = dono.titulo === SEM_CATEGORIA ? "" : dono.titulo;
+  return { cartao, grupo: { titulo, sub: dono.sub, menor: marcasDosFatos(c, dono.cartoes)["{menor}"]! }, total: cartoes.length };
 }
 
 /** O link geral do WhatsApp; some sem número na marca. */
@@ -225,13 +252,17 @@ const rotuloDoCartao = (c: ContextoDaPagina, p: Cartao) =>
   `${texto(c.conteudo, "botao_ver")}<span class="sr">: ${escapeHtml(p.nome)}</span> <i aria-hidden="true">→</i>`;
 
 /**
- * Com a página de produto no ar, o cartão leva a ela no lugar de abrir a ficha. Ela mostra o preço: na loja que não o
- * mostra aqui, fica a ficha. "" = ficha.
+ * A página do produto neste catálogo (`aqui`) ou, sem ela, a de compra no ar: o cartão leva a ela no lugar de abrir a
+ * ficha. As duas mostram o preço: na loja que não o mostra aqui, fica a ficha. "" = ficha.
  */
-const paraOProduto = (c: ContextoDaPagina, p: Cartao) =>
-  ligado(c.conteudo, "mostrar_preco") ? linkDoCartao(c, p.slug, { classe: "ver" }, rotuloDoCartao(c, p)) : "";
+function paraOProduto(c: ContextoDaPagina, p: Cartao, aqui: readonly Cartao[]): string {
+  if (!ligado(c.conteudo, "mostrar_preco")) return "";
+  if (!aqui.includes(p)) return linkDoCartao(c, p.slug, { classe: "ver" }, rotuloDoCartao(c, p));
+  const href = c.modo === "previa" ? "" : ` href="${escapeHtml(c.endereco(`${c.caminho}/${p.slug}`))}"`;
+  return `<a class="ver"${href}>${rotuloDoCartao(c, p)}</a>`;
+}
 
-function cartao(c: ContextoDaPagina, p: Cartao): string {
+function cartao(c: ContextoDaPagina, p: Cartao, aqui: readonly Cartao[]): string {
   const nome = escapeHtml(p.nome);
   const skus = [p.sku, ...p.skus];
   const foto = fotoDoCartao(c, { skus, fotos: p.fotos }, { carregamento: "lazy", largura: 576, altura: 600, sizes: "(min-width:1000px) 340px, (min-width:700px) 48vw, 40vw" });
@@ -244,7 +275,7 @@ function cartao(c: ContextoDaPagina, p: Cartao): string {
     `<article class="card rv"><div class="foto">${foto}</div><div class="info">` +
     (etiqueta ? `<span class="tag">${etiqueta}</span>` : "") +
     `<h3>${nome}</h3>${resumo ? `<p class="q">${resumo}</p>` : ""}${selo}${esgotado}<p class="kit">${linha}</p>` +
-    (paraOProduto(c, p) || `<button class="ver" type="button" popovertarget="${idDaFicha(p)}">${rotuloDoCartao(c, p)}</button>`) +
+    (paraOProduto(c, p, aqui) || `<button class="ver" type="button" popovertarget="${idDaFicha(p)}">${rotuloDoCartao(c, p)}</button>`) +
     "</div></article>"
   );
 }
@@ -294,7 +325,7 @@ function filtro(c: ContextoDaPagina, lista: readonly Grupo[]): string {
   );
 }
 
-function grade(c: ContextoDaPagina, lista: readonly Grupo[]): string {
+function grade(c: ContextoDaPagina, lista: readonly Grupo[], aqui: readonly Cartao[]): string {
   const visiveis = c.filho === null ? lista : lista.filter((g) => g.slug === c.filho);
   if (!visiveis.length) {
     const vazio = texto(c.conteudo, "vazio");
@@ -305,15 +336,22 @@ function grade(c: ContextoDaPagina, lista: readonly Grupo[]): string {
   const blocos = visiveis
     .map((g) =>
       `<div class="grupo-t"><h2>${escapeHtml(g.titulo)}</h2>${g.texto ? `<p>${escapeHtml(g.texto)}</p>` : ""}</div>` +
-      `<div class="cards${muitos}">${g.cartoes.map((p) => cartao(c, p)).join("")}</div>`)
+      `<div class="cards${muitos}">${g.cartoes.map((p) => cartao(c, p, aqui)).join("")}</div>`)
     .join("");
   const nota = texto(c.conteudo, "nota").replaceAll("{mes}", mesDeAgora());
   return (
     filtro(c, lista) +
     "<main>" +
     parte(c, "grade", { tag: "section", id: "kits", classe: "kits" },
-      `<div class="in">${blocos}${nota ? `<p class="nota">${nota}</p>` : ""}</div>${visiveis.flatMap((g) => g.cartoes).filter((p) => !paraOProduto(c, p)).map((p) => ficha(c, p)).join("")}`)
+      `<div class="in">${blocos}${nota ? `<p class="nota">${nota}</p>` : ""}</div>${visiveis.flatMap((g) => g.cartoes).filter((p) => !paraOProduto(c, p, aqui)).map((p) => ficha(c, p)).join("")}`)
   );
+}
+
+/** Os outros do grupo na página de um produto; sem mais ninguém nele, os primeiros do catálogo. Só quem tem para onde levar. */
+function outros(c: ContextoDaPagina, { cartao: aberto }: Aberto, lista: readonly Grupo[], aqui: readonly Cartao[]): string {
+  const deles = (cartoes: readonly Cartao[]) => cartoes.filter((p) => p !== aberto && paraOProduto(c, p, aqui));
+  const doGrupo = deles(lista.find((g) => g.cartoes.includes(aberto))?.cartoes ?? []);
+  return (doGrupo.length ? doGrupo : deles(lista.flatMap((g) => g.cartoes))).slice(0, OUTROS).map((p) => cartao(c, p, aqui)).join("");
 }
 
 function comoFunciona(c: ContextoDaPagina): string {
@@ -425,11 +463,16 @@ export const modeloCatalogo: Modelo = {
             { id: "chip", nome: "Nome no filtro", tipo: "texto", max: 30, opcional: true },
             { id: "titulo", nome: "Título", tipo: "texto", max: 60, opcional: true },
             { id: "texto", nome: "Texto", tipo: "texto", max: 140, opcional: true, promessa: true },
+            {
+              id: "sub", nome: "Linha na página do produto", tipo: "texto", max: 80, opcional: true, promessa: true,
+              ajuda: "Depois do nome do grupo, no catálogo em que cada produto tem a própria página. {menor} é o menor preço por peça do grupo.",
+            },
           ],
         },
         { id: "item_um", nome: "Como chamar um produto", tipo: "texto", max: 16 },
         { id: "item_muitos", nome: "Como chamar vários", tipo: "texto", max: 16 },
         { id: "botao_ver", nome: "Botão do cartão", tipo: "texto", max: 24 },
+        O_QUE_O_CARTAO_ABRE,
         { id: "mostrar_preco", nome: "Mostrar o preço", tipo: "liga" },
         {
           id: "sem_estoque", nome: "Produto sem estoque", tipo: "escolha",
@@ -460,6 +503,7 @@ export const modeloCatalogo: Modelo = {
         { id: "mensagem", nome: "Mensagem", ajuda: "{produto} e {codigo} são trocados pelos do produto.", tipo: "texto", max: 200 },
       ],
     },
+    ...PARTES_DO_PRODUTO,
     {
       id: "como-funciona", nome: "Como funciona", podeEsconder: true,
       campos: [
@@ -503,20 +547,35 @@ export const modeloCatalogo: Modelo = {
   corpo(c) {
     const cartoes = cartoesDaPagina(c);
     const lista = grupos(c, cartoes);
-    const meio = grade(c, lista);
-    // Sem produto não há filtro, e o `<main>` abre aqui.
-    const abre = meio.includes("<main>") ? "" : "<main>";
+    const aqui = comPagina(c, cartoes);
+    const aberto = produtoAberto(c, cartoes, lista);
+    const cabeca = SIMBOLOS + avisos(c) + topo(c, cartoes.some((p) => p.temEstoque));
+    const daLista = () => {
+      const meio = grade(c, lista, aqui);
+      // Sem produto não há filtro, e o `<main>` abre aqui.
+      const abre = meio.includes("<main>") ? "" : "<main>";
+      return chamada(c, cartoes) + abre + meio + comoFunciona(c) + aLoja(c) + "</main>";
+    };
     const pagina =
-      SIMBOLOS + avisos(c) + topo(c, cartoes.some((p) => p.temEstoque)) + chamada(c, cartoes) + abre + meio + comoFunciona(c) + aLoja(c) + "</main>" +
-      parte(c, "rodape", { tag: "footer" }, rodape(c));
+      cabeca + (aberto ? paginaDoProduto(c, aberto, outros(c, aberto, lista, aqui)) : daLista()) + parte(c, "rodape", { tag: "footer" }, rodape(c));
     // O original tem tons fixos que só contrastam com as cores dele: com cor da loja, o CSS os troca (`.cor-p`, `.cor-d`).
     const cores = [c.marca.cores.principal && "cor-p", c.marca.cores.destaque && "cor-d"].filter(Boolean).join(" ");
     return cores ? `<div class="pg ${cores}">${pagina}</div>` : pagina;
   },
+  cssDaPagina(c) {
+    const cartoes = cartoesDaPagina(c);
+    return c.filho !== null && comPagina(c, cartoes).some((p) => p.slug === c.filho) ? CSS_DO_PRODUTO : "";
+  },
+  comPagina: (c) => comPagina(c, cartoesDaPagina(c)).map((p) => ({ slug: p.slug, nome: p.nome })),
   resolverFilho(c, conhecidas) {
-    const grupo = grupos(c, cartoesDaPagina(c)).find((g) => g.slug === c.filho);
+    const cartoes = cartoesDaPagina(c);
+    const lista = grupos(c, cartoes);
+    const grupo = lista.find((g) => g.slug === c.filho);
     if (grupo) return { titulo: grupo.titulo, descricao: grupo.texto || `${grupo.titulo}: ${quantos(c, grupo.cartoes.length)} no catálogo.` };
-    // Grupo montado que hoje não tem o que mostrar, como a categoria vazia: leva à geral.
-    return conhecidas.includes(c.filho ?? "") || montados(c).some((g) => g.slug === c.filho) ? "vazio" : "nao_existe";
+    const aberto = produtoAberto(c, cartoes, lista);
+    if (aberto) return buscaDaPagina(c, aberto);
+    // Grupo montado que hoje não tem o que mostrar, como a categoria vazia e o produto que a loja esconde sem estoque: leva à geral.
+    const some = montados(c).some((g) => g.slug === c.filho) || comPagina(c, agruparPorProduto(c.produtos)).some((p) => p.slug === c.filho);
+    return conhecidas.includes(c.filho ?? "") || some ? "vazio" : "nao_existe";
   },
 };

@@ -104,7 +104,7 @@ const CAMPOS_DA_MARCA: readonly [RegExp, readonly string[]][] = [
   [/^razao$/, ["razao_social"]],
   [/^pix$/, ["recebedor"]],
   [/^(pagamento|preco|total|pecas|unidade|produto|outro.*|base.*)$/, ["kits", "indicados", "extras"]],
-  [/^(menor.*|preco_peca|revenda|sobra|sobram|paga_em|lucro|kit|idades|cada|um|varias|ordinal|no|do|os_outros)$/, ["extras"]],
+  [/^(menor.*|preco_peca|revenda|sobra|sobram|paga_em|lucro|kit|idades|cada|um|varias|ordinal|os?|no|do|os_outros|codigo)$/, ["extras", "paginas"]],
   [/^[rf]\d+$/, ["perguntas"]],
 ];
 

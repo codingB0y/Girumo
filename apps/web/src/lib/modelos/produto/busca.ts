@@ -25,7 +25,7 @@ function cortar(texto: string, max: number, inteiros: readonly (readonly [number
  * "" = vale a regra de sempre: texto sem marca do produto (a não ser que seja `soDele`), com marca que este produto não
  * tem, com chave sobrando, ou em que o corte não deixaria nada.
  */
-function doModelo(escrito: unknown, marcas: Record<string, string>, max: number, soDele = false): string {
+export function doModelo(escrito: unknown, marcas: Record<string, string>, max: number, soDele = false): string {
   if (typeof escrito !== "string") return "";
   // Nas posições ímpares ficam as marcas.
   const pedacos = escrito.trim().split(MARCA_RE);

@@ -49,7 +49,8 @@ function cheio(campos: readonly Campo[], c: Conteudo | ItemDeLista, sondado: rea
     const noCaminho = campo === sondado[0];
     if (campo.tipo === "foto") novo[campo.id] = FOTO;
     else if (campo.tipo === "video") novo[campo.id] = "https://youtu.be/dQw4w9WgXcQ";
-    else if (campo.tipo === "produtos") novo[campo.id] = ["101", "102"].slice(0, campo.max);
+    // Quem fica na página de compra não tem página no catálogo, e é nela que as promessas do produto saem.
+    else if (campo.tipo === "produtos") novo[campo.id] = campo.id === "na_compra" ? [] : ["101", "102"].slice(0, campo.max);
     else if (campo.tipo === "lista") {
       const itens = (novo[campo.id] as ItemDeLista[] | undefined) ?? [];
       novo[campo.id] = (itens.length || !noCaminho ? itens : [{}]).map((item, i) =>
@@ -65,6 +66,10 @@ function cheio(campos: readonly Campo[], c: Conteudo | ItemDeLista, sondado: rea
 const AJUSTES: Readonly<Record<string, Conteudo>> = {
   // A conta do lucro precisa das peças e do preço de revenda de cada produto.
   produto: { extras: ["101", "102"].map((sku) => ({ produto: [sku], pecas: "10", revenda: "20" })) },
+  // A página de um produto dentro do catálogo, com a conta da revenda e o quadro de conferir.
+  catalogo: {
+    cartao_abre: "aqui", confere_titulo: "x", extras: ["101", "102"].map((sku) => ({ produto: [sku], pecas: "10", revenda: "20" })),
+  },
   // A frase de fecho só sai para uma resposta que existe.
   quiz: { fecho_frases: [{ so_para: "comecando", texto: "x" }] },
 };
@@ -72,15 +77,16 @@ const AJUSTES: Readonly<Record<string, Conteudo>> = {
 const ENTIDADES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&#x27;": "'" };
 const solto = (s: string) => s.replace(/&(amp|lt|gt|quot|#39|#x27);/g, (e) => ENTIDADES[e]!).replace(/\u00a0/g, " ");
 
-/** Com e sem link de pagamento, e com o produto esgotado: há frase que só sai num destes casos. */
+/** Com e sem link de pagamento, com o produto esgotado e, no catálogo, a lista e o produto: há frase que só sai num destes casos. */
 function pagina(modelo: Modelo, conteudo: Conteudo): string {
   const links = { "101": "https://pagar.exemplo.com.br/a", "102": "https://pagar.exemplo.com.br/b" };
-  return [PRODUTOS, ESGOTADOS].flatMap((produtos) => [links, { "101": links["101"] }, null].map((comLink) => modelo.corpo(montarContexto({
+  const filhos = modelo.filhos === "produto" ? ["peca-101"] : modelo.comPagina ? [null, "peca-101"] : [null];
+  return filhos.flatMap((filho) => [PRODUTOS, ESGOTADOS].flatMap((produtos) => [links, { "101": links["101"] }, null].map((comLink) => modelo.corpo(montarContexto({
     modelo, modo: "publica", conteudo, marca: MARCA, lugar: { uso: "girumo", loja: "loja-exemplo" }, escondidas: [],
-    produtos, filho: modelo.filhos === "produto" ? "peca-101" : null, artigos: [ARTIGO], chats: ["gw_0123456789abcdef"],
+    produtos, filho, artigos: [ARTIGO], chats: ["gw_0123456789abcdef"],
     venda: comLink && { sacola: "s", links: comLink },
     brinde: { sku: "101", nome: "Meia", minimo: 150, foto: null },
-  })))).join("");
+  }))))).join("");
 }
 
 test("todo modelo com promessa tem linha em COMO_A_PAGINA_ESCREVE", () => {

@@ -9,6 +9,7 @@ import { ErroDeCarga } from "@/components/painel/erro-de-carga";
 import { useGuardaDeSaida } from "@/components/painel/link-da-bio/guarda-de-saida";
 import { useRole } from "@/components/painel/role-provider";
 import { hasPermission } from "@/lib/permissions";
+import { partesEmUso } from "@/lib/modelos/campos";
 import { trocarLoja } from "@/lib/modelos/contexto";
 import { campoDoErro, errosPorParte, idDoCampo, parteDoCampo } from "@/lib/modelos/editor";
 import { cn } from "@/lib/utils";
@@ -236,7 +237,8 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
     );
   }
 
-  const parte = modelo.partes.find((p) => p.id === selecao.parte) ?? modelo.partes[0];
+  const partes = partesEmUso(modelo, rascunho.conteudo);
+  const parte = partes.find((p) => p.id === selecao.parte) ?? partes[0];
   const escondida = rascunho.escondidas.includes(parte.id);
   // O que o servidor recusou, levado ao campo (ou ao bloco) da tela.
   const recusado = editor.campoDaFalha
@@ -347,7 +349,7 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
 
       <div className="mt-4 grid gap-4 xl:grid-cols-[230px_minmax(0,1fr)_360px] xl:items-start">
         <div className={cn(aba !== "campos" && "max-xl:hidden")}>
-          <PartesDaPagina partes={modelo.partes} escondidas={rascunho.escondidas} comErro={errosPorParte(modelo, editor.erros)} escolhida={parte.id} aoEscolher={(p) => aoEscolherParte(p, true)} />
+          <PartesDaPagina partes={partes} escondidas={rascunho.escondidas} comErro={errosPorParte(modelo, editor.erros)} escolhida={parte.id} aoEscolher={(p) => aoEscolherParte(p, true)} />
         </div>
         <div id="modelo-painel-previa" role="tabpanel" aria-labelledby="modelo-aba-previa" className={cn("min-w-0", aba !== "previa" && "max-xl:hidden")}>
           <Previa

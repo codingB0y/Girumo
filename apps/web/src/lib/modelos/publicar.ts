@@ -8,7 +8,7 @@ import { caminhoLimpo } from "@/lib/jornada/caminho";
 
 import { dataDoCampo, diaDoCalendario } from "./blog/artigos";
 import { CAMINHO_MAX, caminhoValido, enderecoNoLugar } from "./caminho";
-import { camposDoModelo, escondidasDoModelo, pendencias, valorDe } from "./campos";
+import { camposDoModelo, escondidasDoModelo, partesEmUso, pendencias, valorDe } from "./campos";
 import { trocarLoja } from "./contexto";
 import { enderecoEmUmaLinha } from "./marca";
 import { mesDeAgora } from "./partes";
@@ -212,7 +212,7 @@ export function faltaParaPublicar(o: Destinos & {
   }
 
   const fora = escondidasDoModelo(o.modelo, o.escondidas);
-  for (const p of o.modelo.partes) {
+  for (const p of partesEmUso(o.modelo, o.conteudo)) {
     if (!fora.includes(p.id)) vistoriar(p.id, p.campos, o.conteudo, "");
   }
   // Início: com o atendimento escondido o chat não é carregado, e sem o número os outros botões somem juntos.
@@ -327,7 +327,8 @@ export function buscaPadrao(o: { modelo: Modelo; conteudo: Conteudo; marca: Marc
   titulo: string; descricao: string; imagem: string | null;
 } {
   const fora = escondidasDoModelo(o.modelo, o.escondidas);
-  const naTela = camposDoModelo({ ...o.modelo, partes: o.modelo.partes.filter((p) => !fora.includes(p.id)) });
+  // As partes da página de um produto falam dele, e não desta.
+  const naTela = camposDoModelo({ ...o.modelo, partes: o.modelo.partes.filter((p) => !fora.includes(p.id) && !p.doProduto) });
   const escondidos = new Set(camposDoModelo(o.modelo).filter((c) => !naTela.includes(c)).map((c) => c.id));
   const escrito = (campo: string) => {
     const v = escondidos.has(campo) ? "" : valorDe(o.conteudo, campo);

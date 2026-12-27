@@ -12,7 +12,7 @@ import { ID_PUBLICO_RE } from "@/lib/chat/schema";
 import { caminhoValido, PEDACO_RE } from "./caminho";
 import { ALT_MAX, BLOCO, blocoVazio, EXEMPLO_RE, ID_DE_MIDIA_RE, LINK_RECUSADO, linksAceitos, SKU_RE } from "./rico/blocos";
 import { PARTE_RE } from "./secoes";
-import type { BlocoRico, Campo, Conteudo, ItemDeLista, Modelo, Pendencia, ValorDeCampo } from "./tipos";
+import type { BlocoRico, Campo, Conteudo, ItemDeLista, Modelo, Parte, Pendencia, ValorDeCampo } from "./tipos";
 
 export { EXEMPLO_RE, ID_DE_MIDIA_RE };
 export const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -301,6 +301,11 @@ export function chatsDoModelo(m: Modelo, c: Conteudo, escondidas: readonly strin
     });
 }
 
+/** As partes que valem com este conteúdo: as da página de um produto só entram com a opção delas ligada. */
+export function partesEmUso(m: Pick<Modelo, "partes">, c: Conteudo): readonly Parte[] {
+  return m.partes.filter((p) => !p.doProduto || valorDe(c, p.doProduto.campo) === p.doProduto.valor);
+}
+
 /** Só as partes que o modelo deixa esconder. */
 export function escondidasDoModelo(m: Modelo, pedidas: readonly string[]): string[] {
   return m.partes.filter((p) => p.podeEsconder && pedidas.includes(p.id)).map((p) => p.id);
@@ -319,7 +324,7 @@ export function pendencias(
   const fora = escondidasDoModelo(m, escondidas);
   const achadas: Pendencia[] = [];
   const vistas = new Set<string>();
-  for (const p of m.partes) {
+  for (const p of partesEmUso(m, c)) {
     if (!fora.includes(p.id)) vistoriar(p.campos, c, "", "", { parte: p.id, confirmadas, vistas, achadas });
   }
   return achadas;

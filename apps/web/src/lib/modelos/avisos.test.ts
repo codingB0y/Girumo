@@ -159,6 +159,10 @@ test("a página inteira: na ordem da tela, dentro de lista, e parte escondida fi
   // Só vale esconder o que o modelo deixa.
   assert.equal(avisosDaPublicacao({ ...pagina, escondidas: ["topo"] }, DADOS).length, 3);
   assert.deepEqual(avisosDaPublicacao({ ...pagina, conteudo: {} }, DADOS), []);
+  // A parte da página de um produto só avisa com a opção dela ligada.
+  const comOpcao = { ...modelo, partes: modelo.partes.map((p) => (p.id === "fim" ? { ...p, doProduto: { campo: "abre", valor: "aqui" } } : p)) };
+  const daOpcao = (abre: string) => avisosDaPublicacao({ ...pagina, modelo: comOpcao, conteudo: { ...conteudo, abre } }, DADOS).map((a) => a.parte);
+  assert.deepEqual([daOpcao("compra"), daOpcao("aqui")], [["topo", "opcoes"], ["topo", "opcoes", "fim"]]);
 });
 
 /** A página que a visita recebe, montada com o mesmo catálogo de `DADOS`, e os avisos dela por campo. */

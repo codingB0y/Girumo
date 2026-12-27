@@ -4,7 +4,7 @@
  */
 import type { SituacaoDaPagina } from "@/lib/stores/site-paginas";
 
-import { escondidasDoModelo, valorDe } from "./campos";
+import { escondidasDoModelo, partesEmUso, valorDe } from "./campos";
 import { nomeDoProduto } from "./catalogo/produtos";
 import { modeloPronto } from "./registro";
 import type { BlocoRico, Campo, Conteudo, ItemDeLista, Modelo, ValorDeLink } from "./tipos";
@@ -245,7 +245,7 @@ export function avisosDaPublicacao(
       return texto ? [{ parte, campo: caminho, nome: campo.nome, texto }] : [];
     });
   const fora = escondidasDoModelo(modelo, escondidas);
-  const dosCampos = modelo.partes.filter((p) => !fora.includes(p.id)).flatMap((p) => andar(p.id, p.campos, conteudo, ""));
+  const dosCampos = partesEmUso(modelo, conteudo).filter((p) => !fora.includes(p.id)).flatMap((p) => andar(p.id, p.campos, conteudo, ""));
   const semPolitica = modelo.viraPolitica ? avisoDaPolitica(d) : null;
   const semFrete = modelo.mostraFrete && d.freteParado ? FRETE_PARADO : null;
   return [...dosCampos, ...(semPolitica ? [semPolitica] : []), ...(semFrete ? [semFrete] : [])];

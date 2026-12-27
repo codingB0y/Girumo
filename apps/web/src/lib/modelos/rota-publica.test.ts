@@ -11,10 +11,11 @@ import { problemasDoHtml } from "./teste/conferir";
 import { modeloAtendimento } from "./atendimento";
 import { modeloArtigo } from "./blog/artigo";
 import { modeloBlog } from "./blog/lista";
+import { modeloCatalogo } from "./catalogo";
 import { modeloDaSacola } from "./teste/modelo-da-sacola";
 import { modeloDeTeste } from "./teste/modelo-de-teste";
 import { modeloProduto } from "./produto";
-import type { ArtigoNaLista, LojaNoAr, Modelo, ProdutoNaPagina } from "./tipos";
+import type { ArtigoNaLista, Conteudo, LojaNoAr, Modelo, ProdutoNaPagina } from "./tipos";
 
 const CATEGORIAS: Modelo = {
   ...modeloDeTeste,
@@ -129,6 +130,7 @@ function cenario(o: Cenario = {}) {
     brinde: async () => null,
     modelo: (id) =>
       id === "catalogo" ? { modelo: CATEGORIAS }
+      : id === "catalogo-real" ? { modelo: modeloCatalogo }
       : id === "loja" ? { modelo: modeloDaSacola }
       : id === "inicio" ? { modelo: INTEIRO }
       : id === "atendimento" ? { modelo: modeloAtendimento }
@@ -434,6 +436,53 @@ test("categoria inventada: 404 da loja; categoria que ficou vazia: leva à geral
   assert.equal(vazia.headers.get("location"), "/s/loja-a/catalogo?utm_source=x");
   assert.equal(vazia.headers.get("cache-control"), "no-store");
   assert.equal((await c.abrir("/s/_dominio/catalogo/vazia", "links.loja-a.test")).headers.get("location"), "/s/catalogo");
+});
+
+/** O catálogo de verdade, com uma página para cada produto. */
+const comPaginaPorProduto = (conteudo: Conteudo = {}, o: Cenario = {}) => {
+  const p = pagina("catalogo-real");
+  p.publicada = { conteudo: { ...modeloCatalogo.exemplo, cartao_abre: "aqui", ...conteudo }, escondidas: [], versaoDoModelo: modeloCatalogo.versao };
+  const catalogo = [{ ...PRODUTO, categoria: "Conjuntos", fotos: [{ url: "https://fotos.loja-exemplo.com.br/lua.jpg", alt: "" }] }, { ...PRODUTO, sku: "sku-2", produto: "p2", nome: "Saia Sol", slug: "saia-sol", temEstoque: false }];
+  return cenario({ paginas: { "/catalogo": p }, catalogo, ...o });
+};
+
+test("produto com página no catálogo: o título dele inteiro, a foto dele, a canônica dele; e a página geral não muda", async () => {
+  const c = comPaginaPorProduto();
+  const r = await c.abrir("/s/loja-a/catalogo/vestido-lua?utm_source=x");
+  const html = await r.text();
+  assert.equal(r.status, 200);
+  assert.match(html, /<title>Vestido Lua · Loja A<\/title>/);
+  assert.match(html, /name="description" content="Vestido Lua: fotos, preço e como comprar na Loja A\."/);
+  assert.match(html, /property="og:image" content="https:\/\/fotos\.loja-exemplo\.com\.br\/lua\.jpg"/);
+  assert.match(html, /rel="canonical" href="https:\/\/www\.girumo\.com\.br\/s\/loja-a\/catalogo\/vestido-lua"/);
+  assert.match(html, /<h1>Vestido Lua<\/h1>/);
+  assert.deepEqual(problemasDoHtml(html), []);
+  const geral = await (await c.abrir("/s/loja-a/catalogo")).text();
+  assert.match(geral, /<title>Atacado<\/title>/);
+  assert.match(geral, /href="\/s\/loja-a\/catalogo\/vestido-lua"/);
+  // A categoria segue com o nome dela antes do título da página, e com a imagem da página.
+  const categoria = await (await c.abrir("/s/loja-a/catalogo/conjuntos")).text();
+  assert.match(categoria, /<title>Conjuntos · Atacado<\/title>/);
+  assert.match(categoria, /property="og:image" content="[^"]*media%2Fabc/);
+});
+
+test("produto com página no catálogo: esgotado escondido leva à geral, o que não existe dá 404, e desligada nenhum abre", async () => {
+  const c = comPaginaPorProduto({ sem_estoque: "esconder" });
+  assert.deepEqual(await levaA(c, "/s/loja-a/catalogo/saia-sol?utm_source=x"), [302, "/s/loja-a/catalogo?utm_source=x"]);
+  assert.equal((await c.abrir("/s/loja-a/catalogo/nada")).status, 404);
+  assert.equal((await comPaginaPorProduto().abrir("/s/loja-a/catalogo/saia-sol")).status, 200);
+  assert.equal((await comPaginaPorProduto({ cartao_abre: "compra" }).abrir("/s/loja-a/catalogo/vestido-lua")).status, 404);
+  // Sem o catálogo não se sabe o que existe: a geral abre no lugar, e nada vira 404.
+  assert.equal((await comPaginaPorProduto({}, { quebra: "catalogo" }).abrir("/s/loja-a/catalogo/vestido-lua")).status, 200);
+});
+
+test("produto com página no catálogo num endereço que a loja já usa: abre nele, e o novo leva a ele", async () => {
+  const c = comPaginaPorProduto({}, { mantidos: { "/catalogo/lua": "/catalogo/vestido-lua" } });
+  const html = await (await c.abrir("/s/loja-a/catalogo/lua")).text();
+  assert.match(html, /<h1>Vestido Lua<\/h1>/);
+  assert.match(html, /rel="canonical" href="https:\/\/www\.girumo\.com\.br\/s\/loja-a\/catalogo\/lua"/);
+  assert.deepEqual(await levaA(c, "/s/loja-a/catalogo/vestido-lua?a=1"), [301, "/s/loja-a/catalogo/lua?a=1"]);
+  assert.match(await (await c.abrir("/s/loja-a/catalogo")).text(), /href="\/s\/loja-a\/catalogo\/lua"/);
 });
 
 test("catálogo de outra loja: B não vê a página nem a categoria de A", async () => {
