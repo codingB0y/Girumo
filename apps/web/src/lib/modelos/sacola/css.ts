@@ -3,7 +3,7 @@
  * Texto só nos pares que o motor garante em 4,5:1 (texto no fundo, sobre-principal na principal).
  */
 export const CSS_DA_SACOLA =
-  ".gs{--gs-l:var(--gs-linha,rgb(128 128 128/.4));position:fixed;z-index:2147483000;inset:0 0 0 auto;box-sizing:border-box;width:min(100%,var(--gs-largura,420px));max-width:none;height:100%;height:100dvh;max-height:none;margin:0;padding:0;border:0;" +
+  ".gs{--gs-l:var(--gs-linha,rgb(128 128 128/.4));position:fixed;z-index:2147483000;inset:0 0 0 auto;box-sizing:border-box;width:min(100%,var(--gs-largura,420px));max-width:none;height:100%;height:100dvh;max-height:none;margin:0;padding:0 env(safe-area-inset-right,0px) 0 0;border:0;" +
   "background:var(--gs-fundo,var(--marca-fundo));color:var(--gs-texto,var(--marca-texto));font:inherit;font-size:16px;line-height:1.4;text-align:left;overflow-wrap:anywhere}" +
   // Navegador sem `<dialog>` não esconde a gaveta fechada.
   ".gs:not([open]){display:none}.gs[open]{display:flex;flex-direction:column}.gs::backdrop{background:rgb(0 0 0/.55)}html:has(.gs[open]){overflow:hidden}" +

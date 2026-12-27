@@ -1088,6 +1088,7 @@ export const modeloQuiz: Modelo = {
   nome: "Quiz",
   descricao: "Perguntas de um toque que indicam um produto e pegam o WhatsApp",
   funil: "quiz",
+  corDoNavegador: "fundo",
   partes,
   exemplo: EXEMPLO,
   css: CSS,

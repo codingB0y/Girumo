@@ -219,6 +219,12 @@ input:focus-visible {
   height: 100%;
 }
 
+/* Celular deitado: numa página que vai até a borda da tela, o recorte da câmera ficaria em cima da conversa. */
+.gw-modo-tela .gw-painel {
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+}
+
 .gw-modo-pagina .gw-painel {
   height: var(--gw-altura, 100dvh);
   max-width: 640px;
@@ -582,9 +588,14 @@ input:focus-visible {
   align-items: center;
   gap: 8px;
   padding: 8px 10px 14px;
-  padding-bottom: max(14px, env(safe-area-inset-bottom));
   border-top: 1px solid rgb(23 63 104 / 0.08);
   background: #f4f4ef;
+}
+
+/* Só quem encosta no pé da tela: no meio da página, a folga mudaria a cada vez que a barra do Safari some e volta. */
+.gw-modo-tela .gw-entrada,
+.gw-modo-pagina .gw-entrada {
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
 }
 
 .gw-sem-campo {

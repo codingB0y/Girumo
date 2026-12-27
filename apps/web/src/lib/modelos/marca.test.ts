@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { contraste } from "@/lib/bio/cores";
 
-import { dddDaLoja, lerMarca, variaveisDaMarca } from "./marca";
+import { corNaPagina, dddDaLoja, lerMarca, variaveisDaMarca } from "./marca";
 import { modeloDeTeste as M } from "./teste/modelo-de-teste";
 
 const vars = (css: string) => Object.fromEntries([...css.matchAll(/(--[a-z-]+):(#[0-9A-F]{6})/g)].map((m) => [m[1], m[2]]));
@@ -64,6 +64,18 @@ test("cor da marca entra, e todo texto sobre ela passa no contraste", () => {
     assert.ok(contraste(v["--marca-sobre-destaque"], v["--marca-destaque"]) >= 4.5, nome);
   }
   assert.match(variaveisDaMarca(lerMarca({ cores: { principal: "#ffee00" } }), M.css), /--marca-principal:#FFEE00/);
+});
+
+test("a cor que a página mostra: a da loja, com o ajuste do contraste, ou a do original", () => {
+  const css = ":root{--marca-principal:#173F68;--marca-fundo:#FFFFFF;--marca-texto:#16304F;--marca-sobre-principal:#FFFFFF}";
+  const semCor = lerMarca(null);
+  assert.equal(corNaPagina(semCor, css, "principal"), "#173F68");
+  assert.equal(corNaPagina(semCor, css, "destaque"), null);
+  const daLoja = lerMarca({ cores: { principal: "#ffee00", fundo: "#111111" } });
+  assert.equal(corNaPagina(daLoja, css, "principal"), "#FFEE00");
+  // O texto do original sumiria no fundo escuro da loja: vale o que `variaveisDaMarca` escreve na página.
+  assert.notEqual(corNaPagina(daLoja, css, "texto"), "#16304F");
+  assert.ok(variaveisDaMarca(daLoja, css).includes(`--marca-texto:${corNaPagina(daLoja, css, "texto")}`));
 });
 
 test("retirada na loja: sem nome não há, e o prazo é opcional", () => {

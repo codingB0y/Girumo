@@ -1,6 +1,7 @@
 /**
  * A barra do aviso de cookies (`/j/a.js`), que a etiqueta baixa só quando falta a resposta. No topo, para não cobrir o
  * botão de comprar nem o chat, e um degrau abaixo deles (2147483000). Estilo só por `style.cssText`: a CSP de muito site não aceita `<style>`.
+ * Os lados contam o recorte da câmera, com o celular deitado: nas páginas-modelo, a página vai até a borda.
  */
 import type { JanelaDoAviso } from "./aviso";
 
@@ -22,7 +23,7 @@ let aberto: (() => void) | undefined;
   const host = el("div", "display:block");
   const barra = el(
     "div",
-    "position:fixed;top:0;left:0;right:0;z-index:2147482999;max-height:60vh;overflow:auto;box-sizing:border-box;padding:12px;background:#fff;color:#111;border-bottom:1px solid #111;font-family:system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.4;text-align:left",
+    "position:fixed;top:0;left:0;right:0;z-index:2147482999;max-height:60vh;overflow:auto;box-sizing:border-box;padding:12px max(12px,env(safe-area-inset-right,0px)) 12px max(12px,env(safe-area-inset-left,0px));background:#fff;color:#111;border-bottom:1px solid #111;font-family:system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.4;text-align:left",
   );
   barra.setAttribute("role", "region");
   barra.setAttribute("aria-label", "Aviso de cookies");

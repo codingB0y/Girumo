@@ -10,7 +10,7 @@ export const CSS = `:root{--marca-principal:#286AA6;--marca-destaque:#E98B2B;--m
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{margin:0;background:var(--papel);color:var(--tinta);font-family:var(--f);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+body{margin:0;padding:0;background:var(--papel);color:var(--tinta);font-family:var(--f);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
 body.com-barra{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 body:has(dialog[open]){overflow:hidden}
 img{max-width:100%;display:block;height:auto}

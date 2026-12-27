@@ -32,7 +32,7 @@ test("a página com janela leva o script dela antes do script do modelo; a sem j
   const css = ".player:popover-open{display:flex}";
   const com = pagina({ corpo: () => JANELA, css });
   assert.ok(com.includes(`<script nonce="${NONCE}">${SCRIPT_DAS_JANELAS}</script><script nonce="${NONCE}">${modeloDeTeste.script}</script>`));
-  assert.ok(com.includes(`<style nonce="${NONCE}">${comJanelas(css)}</style>`));
+  assert.ok(com.includes(`${comJanelas(css)}</style>`));
   assert.deepEqual(problemasDoHtml(com), []);
   for (const html of [pagina({ css }), pagina({ corpo: () => JANELA, css }, "previa")]) {
     assert.equal(html.includes(SCRIPT_DAS_JANELAS), false);

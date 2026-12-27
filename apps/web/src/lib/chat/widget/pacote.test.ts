@@ -58,6 +58,13 @@ test("orçamento em gzip: carregador até 11,5 KB, conversa até 30 KB, etiqueta
   assert.ok(tamanhoGzip(arquivos[CONVERSA]) <= ORCAMENTO_GZIP[CONVERSA], `c.js: ${tamanhoGzip(arquivos[CONVERSA])}`);
 });
 
+test("em tela cheia, a conversa sai de baixo do recorte da câmera e do risco do sistema", async () => {
+  const folha = (await pacote).arquivos[FOLHA].toString("utf8");
+  assert.match(folha, /\.gw-modo-tela \.gw-painel\{padding-right:env\(safe-area-inset-right,\s*0px\);padding-left:env\(safe-area-inset-left,\s*0px\)\}/);
+  // Encaixado na página ou no painel do computador, ela não encosta no pé da tela.
+  assert.deepEqual([...folha.matchAll(/\}([^{}]*)\{[^}]*safe-area-inset-bottom/g)].map((m) => m[1]), [".gw-modo-tela .gw-entrada,.gw-modo-pagina .gw-entrada"]);
+});
+
 test("a versão é o sha256 de c.js + c.css (10 hex) e é a que o documento usa", async () => {
   const { versao, arquivos } = await pacote;
   assert.match(versao, /^[0-9a-f]{10}$/);
