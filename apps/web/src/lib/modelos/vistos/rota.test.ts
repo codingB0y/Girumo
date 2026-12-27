@@ -121,3 +121,11 @@ test("o limite da loja só é gasto quando vai ao banco", async () => {
   await pedir(d);
   assert.equal(chavesDeLimite.filter((c) => c === `vistos:${LOJA}`).length, 1);
 });
+
+test("no endereço mantido conta o produto que ele abre", async () => {
+  const { d, chamadas } = deps();
+  d.mapa = async () => ({ paginas: { "/produto": "no_ar" }, redirecionamentos: {}, modelos: { "/produto": "produto" }, mantidos: { "/comprar/kit-exemplo": "/produto/kit" } });
+  assert.deepEqual(await (await pedir(d, "https://www.girumo.com.br/s/loja-a/comprar/kit-exemplo")).json(), { agora: 5, hoje: 12 });
+  assert.deepEqual(chamadas[0].chaves, ["101", "102", "Kit Exemplo"]);
+  assert.deepEqual(await (await pedir(d, "https://www.girumo.com.br/s/loja-a/comprar/outro")).json(), ZEROS);
+});

@@ -138,3 +138,15 @@ test("banco fora: 503 sem detalhe, e nada do erro no log", async (t) => {
   assert.equal(JSON.stringify(log.mock.calls.map((c) => c.arguments)).includes("41.37"), false);
   assert.equal((await receberSacola(pedido(), mundo({ comBanco: () => false }).deps)).status, 503);
 });
+
+test("no endereço mantido a sacola responde, e o pagamento leva o endereço que a visita vê", async () => {
+  const mapa = (produto: "no_ar" | "pausada") => async () => ({
+    paginas: { "/produto": produto }, redirecionamentos: {}, modelos: { "/produto": "produto" }, mantidos: { "/comprar/kit-exemplo": "/produto/kit-1" },
+  });
+  for (const [host, prefixo] of [[HOST, "/s/loja-a"], ["links.loja-a.com.br", "/s"], ["loja-a.com.br", ""]]) {
+    const pagina = `https://${host}${prefixo}/comprar/kit-exemplo`;
+    const r = await (await receberSacola(pedido({ pagina }, { host }), mundo({ mapa: mapa("no_ar") }).deps)).json();
+    assert.ok(r.pagamentos[0].url.endsWith(encodeURIComponent(pagina)), pagina);
+    assert.equal((await receberSacola(pedido({ pagina }, { host }), mundo({ mapa: mapa("pausada") }).deps)).status, 404);
+  }
+});

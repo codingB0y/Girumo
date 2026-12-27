@@ -34,7 +34,7 @@ const KIT: ProdutoNaPagina = {
 };
 
 type Mundo = {
-  desligada?: boolean; quebra?: boolean; pelaUrlInterna?: boolean; saiu?: boolean; semCatalogo?: boolean; busca?: string[]; aviso?: boolean; teste?: PaginaLida["teste"];
+  desligada?: boolean; quebra?: boolean; pelaUrlInterna?: boolean; saiu?: boolean; semCatalogo?: boolean; busca?: string[]; aviso?: boolean; teste?: PaginaLida["teste"]; mantidos?: Record<string, string>;
 };
 
 function mundo(o: Mundo = {}) {
@@ -59,6 +59,7 @@ function mundo(o: Mundo = {}) {
       paginas: { ...Object.fromEntries(Object.keys(PAGINAS[t]).map((c) => [c, "no_ar" as const])), "/pausada": "pausada", "/so-pausada": "pausada" },
       modelos: Object.fromEntries(Object.entries(PAGINAS[t]).map(([c, p]) => [c, p.modelo])),
       redirecionamentos: (t === A ? { "/index.php": "/vip", "/promo": "/vip", "/Velha%20Loja": "/", "/vip": "/produto", "/torto": "//evil.test", "/cole%C3%A7%C3%A3o": "/vip", "/so-pausada": "/vip" } : {}) as Record<string, string>,
+      ...(t === A && o.mantidos ? { mantidos: o.mantidos } : {}),
     }),
     pagina: async (t, c) => (PAGINAS[t][c] ? { ...PAGINAS[t][c], teste: o.teste } : null),
     medidor: async () => null,
@@ -273,6 +274,8 @@ test("a página que o site da frente pode guardar é a mesma para qualquer visit
       assert.equal(await semNonce(await m.abrir("loja-a.test", `${caminho}${query}`, cabecalhos)), html, `${caminho}${query}`);
     }
   }
+  const mantida = await mundo({ mantidos: { "/comprar/kit-exemplo": "/produto/kit-1" } }).abrir("loja-a.test", "/comprar/kit-exemplo");
+  assert.equal(mantida.headers.get("x-girumo-copia"), "60", "a do endereço mantido também");
 });
 
 test("com aviso de cookies ou teste A/B a página muda com a visita: sem cópia; nem a de 404, de link, de produto que não existe ou de endereço antigo", async () => {
@@ -280,4 +283,29 @@ test("com aviso de cookies ou teste A/B a página muda com a visita: sem cópia;
   assert.equal(await copia({ aviso: true }, "/vip"), null);
   assert.equal(await copia({ teste: { id: "aaaaaaaa-0000-4000-8000-000000000002", field: "titulo", options: ["Um", "Outro"] } }, "/vip"), null);
   for (const caminho of ["/nada", "/pausada", "/promo", "/index.php", "/produto/kit-9", "/produto", "/robots.txt", "/favicon.ico"]) assert.equal(await copia({}, caminho), null, caminho);
+});
+
+test("endereço mantido no domínio do site: 200 e indexável com a canônica dele, no mapa, e o de dentro leva a ele", async () => {
+  const m = mundo({ busca: ["/produto"], mantidos: { "/comprar/kit-exemplo": "/produto/kit-1" } });
+  const r = await m.abrir("loja-a.test", "/comprar/kit-exemplo?utm_source=x");
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("x-robots-tag"), null);
+  assert.match(await r.text(), /canonical" href="https:\/\/loja-a\.test\/comprar\/kit-exemplo"/);
+  const de = await m.abrir("loja-a.test", "/produto/kit-1?a=1");
+  assert.deepEqual([de.status, de.headers.get("location"), de.headers.get("x-robots-tag")], [301, "/comprar/kit-exemplo?a=1", null]);
+  assert.deepEqual((await enderecos(await m.abrir("loja-a.test", "/sitemap.xml"))).map(([u]) => u), [
+    "https://loja-a.test/", "https://loja-a.test/comprar/kit-exemplo", "https://loja-a.test/produto/kit-2",
+  ]);
+});
+
+test("mantido de um pedaço só vence o link de campanha de mesmo nome; sem produto por trás, o mapa não o repete", async () => {
+  const m = mundo({ mantidos: { "/pausada-nao": "/produto/kit-2", "/da-loja": "/produto/kit-1" } });
+  LINKS["da-loja"] = A;
+  assert.equal((await m.abrir("loja-a.test", "/da-loja")).status, 200);
+  assert.deepEqual(m.abertos, []);
+  assert.equal((await mundo().abrir("loja-a.test", "/da-loja")).status, 302, "sem o mantido é a campanha");
+  delete LINKS["da-loja"];
+
+  const troca = await mundo({ busca: ["/produto"], mantidos: { "/produto/kit-2": "/produto/kit-1" } }).abrir("loja-a.test", "/sitemap.xml");
+  assert.deepEqual((await enderecos(troca)).map(([u]) => u), ["https://loja-a.test/", "https://loja-a.test/produto/kit-2"]);
 });

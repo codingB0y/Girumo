@@ -463,28 +463,47 @@ export async function versaoDaPagina(tenantId: string, paginaId: string, versao:
   return data ? paraFoto((data as { content: LinhaDaFoto }).content) : null;
 }
 
-/** Para onde vai este endereço antigo. Sempre um caminho da própria loja (CHECK de `site_redirects`). */
+/**
+ * Linha de `site_redirects` lida com `select("*")`: o código pode chegar ao ar antes da coluna `keep` (F16), e citar coluna que
+ * falta, no `select` ou no filtro, derrubaria todas as páginas de todas as lojas.
+ */
+type LinhaDoEndereco = { from_path: string; to_path: string; keep?: boolean | null };
+
+/** Para onde vai este endereço antigo. Sempre um caminho da própria loja (CHECK de `site_redirects`). null também no mantido. */
 export async function redirecionamentoDe(tenantId: string, caminho: string): Promise<string | null> {
   const { data, error } = await getSupabaseAdmin()
     .from(REDIRECIONAMENTOS)
-    .select("to_path")
+    .select("*")
     .eq("tenant_id", tenantId)
     .eq("from_path", caminho)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return data ? (data as { to_path: string }).to_path : null;
+  const linha = data as LinhaDoEndereco | null;
+  return linha && !(linha.keep ?? false) ? linha.to_path : null;
 }
 
-/** Todos os endereços antigos da loja, velho → novo. O teto do banco é 500: cabe numa leitura. */
-export async function listarRedirecionamentos(tenantId: string): Promise<Record<string, string>> {
+/**
+ * Todos os endereços antigos da loja: os que levam a outro (velho → novo) e os mantidos, que continuam abrindo (mantido → o
+ * caminho de dentro). O teto do banco é 500 somando os dois: cabe numa leitura.
+ */
+export async function listarEnderecosAntigos(
+  tenantId: string,
+): Promise<{ redirecionamentos: Record<string, string>; mantidos: Record<string, string> }> {
   const { data, error } = await getSupabaseAdmin()
     .from(REDIRECIONAMENTOS)
-    .select("from_path, to_path")
+    .select("*")
     .eq("tenant_id", tenantId)
     .order("from_path")
     .limit(500);
   if (error) throw new Error(error.message);
-  return Object.fromEntries(((data ?? []) as { from_path: string; to_path: string }[]).map((r) => [r.from_path, r.to_path]));
+  const linhas = (data ?? []) as LinhaDoEndereco[];
+  const mapa = (mantido: boolean) => Object.fromEntries(linhas.filter((r) => (r.keep ?? false) === mantido).map((r) => [r.from_path, r.to_path]));
+  return { redirecionamentos: mapa(false), mantidos: mapa(true) };
+}
+
+/** Só os que redirecionam, velho → novo. */
+export async function listarRedirecionamentos(tenantId: string): Promise<Record<string, string>> {
+  return (await listarEnderecosAntigos(tenantId)).redirecionamentos;
 }
 
 /** A mesma recusa do banco, dita de um jeito só para quem grava um endereço e para quem importa a lista. */
@@ -531,12 +550,10 @@ export type ResultadoDoRedirecionamento =
  */
 export async function gravarRedirecionamento(tenantId: string, de: string, para: string): Promise<ResultadoDoRedirecionamento> {
   if (de === para) return { ok: false, motivo: "mesmo_caminho" };
-  // O teto do banco é 500 por loja: cabe numa leitura.
-  const antigos = await getSupabaseAdmin().from(REDIRECIONAMENTOS).select("from_path").eq("tenant_id", tenantId).eq("to_path", de);
-  if (antigos.error) throw new Error(antigos.error.message);
-  const apagado = await getSupabaseAdmin().from(REDIRECIONAMENTOS).delete().eq("tenant_id", tenantId).eq("from_path", para);
-  if (apagado.error) throw new Error(apagado.error.message);
-
-  const origens = ((antigos.data ?? []) as { from_path: string }[]).map((r) => r.from_path).filter((o) => o !== para);
-  return gravarRedirecionamentos(tenantId, [...origens, de].map((origem) => ({ de: origem, para })));
+  const { redirecionamentos, mantidos } = await listarEnderecosAntigos(tenantId);
+  const levam = Object.entries({ ...redirecionamentos, ...mantidos }).flatMap(([o, destino]) => (destino === de && o !== para ? [o] : []));
+  const origens = [...levam, de];
+  // A linha mantida que passa a levar a uma página vira redirecionamento comum: o upsert deixaria `keep` como estava.
+  const deixam = origens.filter((o) => Object.hasOwn(mantidos, o));
+  return gravarRedirecionamentos(tenantId, origens.map((origem) => ({ de: origem, para })), [para, ...deixam]);
 }

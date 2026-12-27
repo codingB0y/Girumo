@@ -88,3 +88,13 @@ test("teto por loja: a 11ª lista no minuto é 429, e a outra loja não é afeta
   assert.deepEqual([status.slice(0, 10).every((s) => s === 422), status[10]], [true, 429]);
   assert.equal((await POST(pedir({ lista: "/vip, /" }, "loja-vizinha"))).status, 422);
 });
+
+test("a linha mantida não aparece entre as que redirecionam, não se regrava nem se apaga", async () => {
+  const mantida = { from_path: "/comprar/kit-exemplo", to_path: "/produto/kit-exemplo", keep: true };
+  tabelas[`GET ${REDIRECIONAMENTOS}`] = [{ from_path: "/a", to_path: "/b", keep: false }, mantida];
+  assert.deepEqual(await (await GET(pedir(undefined, "loja-m"))).json(), { enderecos: [{ de: "/a", para: "/b" }] });
+  assert.equal((await POST(pedir({ lista: "/comprar/kit-exemplo, /vip" }, "loja-m"))).status, 422);
+  assert.deepEqual(escritas(), []);
+  assert.equal((await POST(pedir({ lista: "/velho, /comprar/kit-exemplo" }, "loja-m"))).status, 200);
+  assert.deepEqual(escritas().map((c) => [c.metodo, c.corpo]), [["POST", [{ tenant_id: "loja-m", from_path: "/velho", to_path: "/comprar/kit-exemplo" }]]]);
+});

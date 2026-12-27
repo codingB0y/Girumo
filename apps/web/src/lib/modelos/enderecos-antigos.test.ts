@@ -86,3 +86,10 @@ test("endereço antigo encoberto por página não trava a lista: sai do banco qu
   const p = planejar("/velha, /promo", { "/promo": "/velha", "/outra": "/x" }, ["/promo"]);
   assert.deepEqual(p, { ok: true, gravar: [{ de: "/velha", para: "/promo" }], apagar: ["/promo"] });
 });
+
+test("endereço mantido conta como página no ar: não se redireciona, quem aponta para ele para ali, e a linha dele nunca é apagada", () => {
+  const mantido = "/comprar/kit-exemplo";
+  recusa(/Já existe uma página no ar em \/comprar\/kit-exemplo/, 1, `${mantido}, /vip`, {}, [mantido]);
+  const p = planejar(`/velho, ${mantido}`, { "/a": "/velho" }, [mantido]);
+  assert.deepEqual(p, { ok: true, gravar: [{ de: "/velho", para: mantido }, { de: "/a", para: mantido }], apagar: [] });
+});

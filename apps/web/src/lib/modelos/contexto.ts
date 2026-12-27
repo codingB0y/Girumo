@@ -50,6 +50,8 @@ export type MapaDoContexto = {
   paginas: Readonly<Record<string, "no_ar" | "pausada">>;
   redirecionamentos: Readonly<Record<string, string>>;
   produto?: string | null;
+  /** Caminho de dentro → o endereço mantido, que é o que se escreve (`enderecosMantidos`). */
+  vistos?: ReadonlyMap<string, string>;
 };
 
 const nomeDaLoja = (m: Marca) => m.nome || "nossa loja";
@@ -137,7 +139,7 @@ export function montarContexto(e: EntradaDoContexto): ContextoDaPagina {
     brinde: e.modelo.mostraBrinde ? (e.brinde ?? null) : null,
     filho: e.filho ?? null,
     caminho: e.caminho ?? "/catalogo",
-    endereco: (caminho) => enderecoNoLugar(e.lugar, caminho),
+    endereco: (caminho) => enderecoNoLugar(e.lugar, e.mapa?.vistos?.get(caminho) ?? caminho),
     noAr: (caminho) => (e.mapa ? caminhoNoAr(e.mapa, caminho) : caminho),
     caminhoDoProduto: e.mapa ? (e.mapa.produto ?? null) : "/produto",
     comProduto: Boolean(e.mapa?.produto),

@@ -36,9 +36,9 @@ test("o mapa: rascunho fica de fora, pausada e no ar entram, e os antigos vêm j
   const pagina = (path: string, status: string) => ({ id: path, path, name: "x", model: "oferta", status, published_version: 1, published_at: null, rev: 1, created_at: "", updated_at: "" });
   tabelas = {
     "GET /rest/v1/site_pages": [pagina("/vip", "no_ar"), pagina("/velha", "pausada"), pagina("/nova", "rascunho")],
-    "GET /rest/v1/site_redirects": [{ from_path: "/Antigo.html", to_path: "/vip" }],
+    "GET /rest/v1/site_redirects": [{ from_path: "/Antigo.html", to_path: "/vip" }, { from_path: "/fica", to_path: "/produto/x", keep: true }],
   };
-  assert.deepEqual(await fonteDoSite.mapa(A), { paginas: { "/vip": "no_ar", "/velha": "pausada" }, redirecionamentos: { "/Antigo.html": "/vip" }, modelos: { "/vip": "oferta", "/velha": "oferta" } });
+  assert.deepEqual(await fonteDoSite.mapa(A), { paginas: { "/vip": "no_ar", "/velha": "pausada" }, redirecionamentos: { "/Antigo.html": "/vip" }, mantidos: { "/fica": "/produto/x" }, modelos: { "/vip": "oferta", "/velha": "oferta" } });
   daLoja();
 });
 

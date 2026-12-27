@@ -8,7 +8,7 @@ import { getCustomDomain } from "@/lib/stores/custom-domains";
 import { registrarPaginasDoModelo } from "@/lib/stores/jornada-paginas-do-modelo";
 import { ajustesDoSite } from "@/lib/stores/site-ajustes";
 import {
-  listarPaginas, listarRedirecionamentos, paginaDaLoja, publicadaDaPagina, publicarPagina, salvarPagina, type PaginaDoEditor,
+  listarEnderecosAntigos, listarPaginas, listarRedirecionamentos, paginaDaLoja, publicadaDaPagina, publicarPagina, salvarPagina, type PaginaDoEditor,
 } from "@/lib/stores/site-paginas";
 import { situacaoDosProdutos, situacaoDosSlugs } from "@/lib/stores/store-products";
 import { getChatEnabled } from "@/lib/stores/tenant-settings";
@@ -133,10 +133,9 @@ async function estrearArtigo(
   const titulo = pagina.rascunho.titulo;
   const marca = lerMarca((await ajustesDoSite(tenantId))?.marca);
   const slug = ehCaminhoDeRascunho(pagina.caminho) && typeof titulo === "string" ? slugDoTitulo(trocarLoja(titulo, marca)) : "";
-  // Endereço antigo que redireciona também está tomado: o artigo novo o roubaria.
-  const usados = new Set(slug
-    ? [...(await listarPaginas(tenantId)).map((p) => p.caminho), ...Object.keys(await listarRedirecionamentos(tenantId))]
-    : []);
+  // Endereço antigo, que redireciona ou que continua abrindo, também está tomado: o artigo novo o roubaria.
+  const [paginas, antigos] = slug ? await Promise.all([listarPaginas(tenantId), listarEnderecosAntigos(tenantId)]) : [[], null];
+  const usados = new Set([...paginas.map((p) => p.caminho), ...Object.keys({ ...antigos?.redirecionamentos, ...antigos?.mantidos })]);
 
   for (let n = 1, tentativas = 0; tentativas < TENTATIVAS; n++) {
     const caminho = !slug ? pagina.caminho : `/blog/${slug}${n === 1 ? "" : `-${n}`}`;
