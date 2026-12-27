@@ -83,6 +83,11 @@ export const SITE_DOMINIO = "_dominio";
  */
 export const RAIZ_DOMINIO = "_raiz";
 
+/** `/s/_raiz` e o que vem depois dele: a página é de um domínio de loja, e a rota põe o nonce e a CSP. */
+export function ehDaRaiz(pathname: string): boolean {
+  return `${pathname}/`.startsWith(`/s/${RAIZ_DOMINIO}/`);
+}
+
 /** O 404 seco do domínio do lojista: middleware e raiz sem página. */
 export const LINK_NAO_ENCONTRADO = "Link não encontrado.";
 

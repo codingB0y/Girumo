@@ -16,6 +16,7 @@ import {
   RASTREIO_DOMINIO,
   SITE_DOMINIO,
   customHostRoute,
+  ehDaRaiz,
   ficaSemCspDaConfig,
   hostnameFromHostHeader,
   isFirstPartyHost,
@@ -221,6 +222,10 @@ export async function middleware(req: NextRequest) {
     if (route === "site") return siteResponse(req);
     // "surface" (/r, /c, /p) segue o fluxo de sempre: CSP com nonce logo abaixo.
   }
+
+  // No host do Girumo, `/s/_raiz/…` é o site da loja buscando a página que ele entrega no domínio dela (Jornada, F15). A CSP
+  // já vem da rota, como em `raizResponse`: com a daqui sairiam duas.
+  if (firstParty && ehDaRaiz(pathname)) return NextResponse.next();
 
   const nonceSurface = surfaceForPath(pathname);
   if (nonceSurface) {

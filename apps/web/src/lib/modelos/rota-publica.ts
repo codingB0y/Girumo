@@ -463,6 +463,9 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
   );
   const headers = new Headers(busca.indexar ? semNoindex(HTML) : HTML);
   for (const cookie of sorteio?.cookies ?? []) headers.append("set-cookie", cookie);
+  // Sem aviso de cookies nem teste A/B, ela é a mesma para todo mundo, menos o nonce: o site da loja que fica na frente
+  // (`frente.ts`) pode guardar uma cópia por tantos segundos, trocando o nonce a cada entrega.
+  if (loja.dominio && !aviso && !p.teste) headers.set("x-girumo-copia", "60");
   return new Response(html, { status: 200, headers });
 }
 
