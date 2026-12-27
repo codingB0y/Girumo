@@ -56,6 +56,22 @@ test("com o chat no ar, o bloco é encaixado e os botões abrem o chat com o pro
   assert.match(h, /<a class="[^"]*reserva[^"]*" href="https:\/\/wa\.me\//);
 });
 
+test("chat no botão: nada aberto na página, só de onde carregar; sem escolher, ou em 'pagina', o HTML é o mesmo, byte a byte", () => {
+  const comChat = { ...BASE, chat: CHAT };
+  const hoje = html(comChat, { chats: [CHAT] });
+  assert.equal(html({ ...comChat, chat_abre: "pagina" }, { chats: [CHAT] }), hoje);
+  const h = corpo(html({ ...comChat, chat_abre: "botao" }, { chats: [CHAT] }));
+  assert.doesNotMatch(h, /data-girumo-chat-inline|class="chat"|reserva/);
+  assert.match(h, new RegExp(`<div hidden data-chat="${CHAT}" data-src="/chat/w\\.js"></div><a class="btn-l btn-wa" href="https://wa\\.me/[^"]*" data-girumo-chat-abrir`));
+  // O mesmo tanto de botões que abrem o chat, com o mesmo assunto.
+  const abrem = (t: string) => t.match(/data-girumo-chat-abrir="" data-girumo-chat-contexto="[^"]*"/g);
+  assert.deepEqual(abrem(h), abrem(corpo(hoje)));
+  // Sem chat no ar, a escolha não muda nada que apareça; na prévia, o lugar do chat aberto some.
+  assert.doesNotMatch(corpo(html({ ...comChat, chat_abre: "botao" }, { chats: [] })), /data-chat|data-src/);
+  assert.match(html(comChat, { modo: "previa" }), /data-chat-aqui/);
+  assert.doesNotMatch(html({ ...comChat, chat_abre: "botao" }, { modo: "previa" }), /data-chat-aqui/);
+});
+
 test("no domínio de links, o carregador vem do www da Girumo", () => {
   const h = corpo(html({ ...BASE, chat: CHAT }, { chats: [CHAT], lugar: { uso: "links", loja: "loja-exemplo" } }));
   assert.match(h, new RegExp(`data-src="${getPublicSiteUrl()}/chat/w\\.js"`));

@@ -4,7 +4,7 @@
  */
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
-import { botao, chatDaPagina, dadosDoVideo } from "../chat-na-pagina";
+import { blocoDoChat, botao, chatNoBotao, COMO_O_CHAT_ABRE, dadosDoVideo } from "../chat-na-pagina";
 import { rodape } from "../grupo-vip";
 import { CSS_DO_LACO, dadosDoLaco } from "../laco";
 import { logoSobre } from "../marca";
@@ -19,7 +19,6 @@ import { SCRIPT } from "./script";
 const ICONES_DOS_FATOS = ["i-pin", "i-caixa", "i-nota", "i-escudo"];
 const ICONES_DOS_SELOS = ["i-relogio", "i-cadeado"];
 const ICONES_DAS_GARANTIAS = ["i-video", "i-escudo", "i-cadeado"];
-const ALTURA_DO_CHAT = 640;
 
 type Foto = ReturnType<ContextoDaPagina["foto"]>;
 
@@ -198,20 +197,13 @@ function perguntas(c: ContextoDaPagina): string {
 }
 
 function atendimento(c: ContextoDaPagina): string {
-  const chat = chatDaPagina(c);
   const selos = itens(c, "selos")
     .map((s, i) => `<li>${ico(ICONES_DOS_SELOS[i % ICONES_DOS_SELOS.length])}${texto(s, "texto")}</li>`)
     .join("");
-  // Na prévia o chat não abre (a CSP do painel não deixa): fica o lugar dele.
-  const bloco = c.modo === "previa"
-    ? textoCru(c.conteudo, "chat") ? '<div class="chat" data-chat-aqui=""><p class="lead">O chat da loja abre aqui.</p></div>' : ""
-    : chat
-      ? `<div class="chat" data-girumo-chat-inline="" data-altura="${ALTURA_DO_CHAT}" data-chat="${escapeHtml(chat.id)}" data-src="${escapeHtml(chat.src)}"></div>`
-      : "";
   return parte(c, "atendimento", { tag: "section", classe: "at-atende", id: "atendimento" },
     `<div class="atende-in"><h2>${texto(c.conteudo, "atende_titulo")}</h2><p class="lead">${texto(c.conteudo, "atende_texto")}</p>` +
-    bloco +
-    botao(c, { classe: "btn-l btn-wa reserva" }, `${ZAP_NO_CIRCULO}<span>${texto(c.conteudo, "botao")}</span>`) +
+    blocoDoChat(c) +
+    botao(c, { classe: `btn-l btn-wa${chatNoBotao(c) ? "" : " reserva"}` }, `${ZAP_NO_CIRCULO}<span>${texto(c.conteudo, "botao")}</span>`) +
     (selos ? `<ul class="selos">${selos}</ul>` : "") +
     "</div>");
 }
@@ -391,6 +383,7 @@ export const modeloAtendimento: Modelo = {
         { id: "atende_titulo", nome: "Título", tipo: "texto", max: 60 },
         { id: "atende_texto", nome: "Texto", tipo: "texto", max: 200, linhas: 3 },
         { id: "chat", nome: "Chat da loja", ajuda: "Sem chat, os botões abrem o WhatsApp.", tipo: "chat", opcional: true },
+        COMO_O_CHAT_ABRE,
         { id: "selos", nome: "Selos", tipo: "lista", min: 0, max: 2, opcional: true, item: [{ id: "texto", nome: "Selo", tipo: "texto", max: 60, promessa }] },
         { id: "mensagem", nome: "Mensagem que vai pronta no WhatsApp", tipo: "texto", max: 200 },
         { id: "mensagem_produto", nome: "Complemento quando é sobre um produto", ajuda: "{produto} vira o nome dele.", tipo: "texto", max: 100, opcional: true },

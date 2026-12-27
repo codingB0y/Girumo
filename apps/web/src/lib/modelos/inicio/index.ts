@@ -14,7 +14,7 @@ import { slugDaCategoria } from "../caminho";
 import { conteudoSeguro, escondidasDoModelo, valorDe } from "../campos";
 import { esteira } from "../catalogo";
 import { agruparPorProduto, linhaDoSku, pecasDe, porCategoria, reais, type Cartao } from "../catalogo/produtos";
-import { botao, chatDaPagina, dadosDoVideo } from "../chat-na-pagina";
+import { blocoDoChat, botao, chatDaPagina, chatNoBotao, COMO_O_CHAT_ABRE, dadosDoVideo } from "../chat-na-pagina";
 import { trocarLoja } from "../contexto";
 import { ESQUEMA, idDaLoja, imagemDaBusca, instagramDaLoja, logoDaBusca, perguntasFrequentes } from "../dados-da-busca";
 import { enderecoEmUmaLinha, linhasDoEndereco } from "../marca";
@@ -37,7 +37,6 @@ import { SCRIPT } from "./script";
 const CATEGORIAS_MAX = 8;
 const VENDIDOS_MAX = 6;
 const PERGUNTAS_MAX = 12;
-const ALTURA_DO_CHAT = 640;
 
 const ico = (nome: string) => `<svg class="ico" aria-hidden="true"><use href="#${nome}"/></svg>`;
 const ZAP = '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#wa"/></svg>';
@@ -321,20 +320,14 @@ function confere(c: ContextoDaPagina, trocas: Trocas): string {
 
 function atendimento(c: ContextoDaPagina, trocas: Trocas): string {
   const chat = chatDaPagina(c);
-  const falar = botao(c, { classe: `btn-l btn-wa${chat ? " reserva" : ""}` },
+  const falar = botao(c, { classe: `btn-l btn-wa${chat && !chatNoBotao(c) ? " reserva" : ""}` },
     `${ZAP_NO_CIRCULO}<span>${texto(c.conteudo, "botao_atende") || "Conversar"}</span>`);
   if (!falar && !chat) return "";
   const selos = itens(c, "selos")
     .map((s, i) => tag("li", "", ((t) => (t ? `${ico(i % 2 ? "i-cadeado" : "i-relogio")}${t}` : ""))(texto(s, "texto"))))
     .join("");
-  // Na prévia o chat não abre (a CSP do painel não deixa): fica o lugar dele.
-  const bloco = c.modo === "previa"
-    ? textoCru(c.conteudo, "chat") ? '<div class="chat" data-chat-aqui=""><p class="lead">O chat da loja abre aqui.</p></div>' : ""
-    : chat
-      ? `<div class="chat" data-girumo-chat-inline="" data-altura="${ALTURA_DO_CHAT}" data-chat="${escapeHtml(chat.id)}" data-src="${escapeHtml(chat.src)}"></div>`
-      : "";
   return `<div class="atende-in">${tag("h2", ' id="atende-t"', frase(c, "atende_titulo", trocas))}${tag("p", ' class="lead"', frase(c, "atende_texto", trocas))}` +
-    `${bloco}${falar}${selos ? `<ul class="selos">${selos}</ul>` : ""}</div>`;
+    `${blocoDoChat(c)}${falar}${selos ? `<ul class="selos">${selos}</ul>` : ""}</div>`;
 }
 
 /** O mapa é um link: nenhum mapa de terceiro é carregado na página. Sem link escrito, a busca do endereço. */
@@ -574,6 +567,7 @@ export const modeloInicio: Modelo = {
         campo("atende_texto", "Texto", 200, { opcional: true, linhas: 3 }),
         campo("botao_atende", "Texto do botão", 40),
         { id: "chat", nome: "Chat da loja", ajuda: "Sem chat, os botões abrem o WhatsApp.", tipo: "chat", opcional: true },
+        COMO_O_CHAT_ABRE,
         campo("mensagem", "Mensagem que vai pronta no WhatsApp", 200),
         lista("selos", "Selos", 2, [campo("texto", "Selo", 60, PROMESSA)]),
       ],
