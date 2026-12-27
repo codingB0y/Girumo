@@ -1,3 +1,5 @@
+import { sessaoDeRecuperacao } from "@/lib/auth/erros-do-auth";
+
 export const OAUTH_CALLBACK_PATH = "/auth/callback";
 export const RESET_PASSWORD_PATH = "/reset-password";
 
@@ -12,8 +14,8 @@ export function voltaNoPrazo(marca: string | null, agora: number): boolean {
 /**
  * O supabase-js pode guardar a sessão que veio neste endereço? Só em dois lugares:
  * - na volta do Google, se foi este navegador que começou;
- * - no link de "esqueci a senha", que costuma ser aberto em outro aparelho e por isso não tem marca. Quem confere que a sessão é
- *   mesmo de recuperação é a página (`sessaoDeRecuperacao`).
+ * - no link de "esqueci a senha", que costuma ser aberto em outro aparelho e por isso não tem marca. Vale a mesma regra da
+ *   página: o token diz que nasceu de um link de recuperação, há pouco.
  */
 export function aceitaSessaoDoEndereco(
   url: URL,
@@ -23,5 +25,19 @@ export function aceitaSessaoDoEndereco(
 ): boolean {
   if (!params.access_token) return false;
   if (url.pathname === OAUTH_CALLBACK_PATH) return voltaNoPrazo(marca, agora);
-  return url.pathname === RESET_PASSWORD_PATH && params.type === "recovery";
+  return (
+    url.pathname === RESET_PASSWORD_PATH &&
+    params.type === "recovery" &&
+    sessaoDeRecuperacao(metodosDoToken(params.access_token), agora / 1000)
+  );
+}
+
+/** O `amr` do access token. A assinatura quem confere é o Supabase, quando o supabase-js pede a pessoa, antes de guardar. */
+function metodosDoToken(token: string): Parameters<typeof sessaoDeRecuperacao>[0] {
+  try {
+    const { amr } = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) as { amr?: unknown };
+    return Array.isArray(amr) ? amr : [];
+  } catch {
+    return [];
+  }
 }

@@ -75,6 +75,13 @@ test("quem saiu para o Google por aqui volta com a sessão, e a marca vale uma v
   assert.deepEqual([localStorage.getItem(CHAVE), volta.takeOAuthNext(), volta.googleReturnExpected()], [null, null, false]);
 });
 
+test("quem desistiu do Google e entrou por senha não deixa a marca para trás", async () => {
+  const cliente = abrir("/login");
+  await cliente.startGoogleOAuth("/painel");
+  await cliente.persistSupabaseSession({ tenantId: "loja" });
+  assert.equal(cliente.googleReturnExpected(), false);
+});
+
 test("fora da volta do Google, a sessão de quem está logado não é trocada pela do endereço", async () => {
   localStorage.setItem(CHAVE, String(Date.now()));
   const minha = { access_token: "minha", refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: PESSOA };

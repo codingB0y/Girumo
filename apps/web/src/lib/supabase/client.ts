@@ -81,6 +81,8 @@ export async function persistSupabaseSession(data: {
   tenantId?: string | null;
 }) {
   setActiveTenantId(data.tenantId);
+  // Entrou por senha: se antes saiu para o Google e desistiu, aquela volta não é mais esperada.
+  window.localStorage.removeItem(OAUTH_STARTED_KEY);
 
   if (!data.accessToken || !data.refreshToken) return;
 

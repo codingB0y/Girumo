@@ -60,6 +60,9 @@ export function linkDeRecuperacaoFalhou(trechoDaUrl: string): boolean {
 /** Método de entrada do `amr` do access token: objeto com horário, ou string (RFC 8176, só com hook de token). */
 type MetodoDeEntrada = { method: string; timestamp: number } | string;
 
+/** Como o Supabase marca a sessão que nasceu de um link de e-mail. */
+const METODOS_DO_LINK = ["otp", "recovery"];
+
 /** Quanto tempo a sessão aberta pelo link de recuperação pode definir a senha: a validade do próprio link (1 h). */
 export const JANELA_DA_RECUPERACAO_S = 60 * 60;
 
@@ -68,12 +71,13 @@ export const JANELA_DA_RECUPERACAO_S = 60 * 60;
  *
  * /reset-password é rota pública e o login por senha ou pelo Google também deixa
  * sessão no localStorage. Aceitar qualquer sessão deixava quem pega o aparelho
- * com a conta aberta definir uma senha nova sem saber a atual. Só a sessão que o
- * Supabase cria ao verificar o link leva o método "recovery" no `amr`; o
+ * com a conta aberta definir uma senha nova sem saber a atual. O `amr` diz como a
+ * sessão nasceu: link de e-mail é "otp" no fluxo implícito (o nosso) e "recovery"
+ * no PKCE. Os dois provam o mesmo, que a pessoa abriu a caixa de e-mail da conta. O
  * horário limita a sessão que ficou no aparelho depois (o refresh mantém o amr).
  */
 export function sessaoDeRecuperacao(metodos: readonly MetodoDeEntrada[], agoraEmSegundos: number): boolean {
   return metodos.some(
-    (m) => typeof m !== "string" && m.method === "recovery" && agoraEmSegundos - m.timestamp <= JANELA_DA_RECUPERACAO_S,
+    (m) => typeof m !== "string" && METODOS_DO_LINK.includes(m.method) && agoraEmSegundos - m.timestamp <= JANELA_DA_RECUPERACAO_S,
   );
 }

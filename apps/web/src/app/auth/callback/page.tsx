@@ -43,9 +43,11 @@ export default function OAuthCallbackPage() {
       }
 
       // Tambem antes de usar uma sessao ja guardada: esta pagina so fecha um
-      // login com Google que comecou aqui.
+      // login com Google que comecou aqui. Quem ja esta dentro (botao Voltar,
+      // segunda aba) segue para o painel: quem diz e o servidor, pelo cookie.
       if (!googleReturnExpected()) {
-        router.replace("/login?error=oauth_failed");
+        const jaDentro = await fetch("/api/auth/me").then((r) => r.ok, () => false);
+        router.replace(jaDentro ? "/painel" : "/login?error=oauth_failed");
         return;
       }
 

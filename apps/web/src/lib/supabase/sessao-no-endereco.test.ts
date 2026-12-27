@@ -6,7 +6,10 @@ import { aceitaSessaoDoEndereco, PRAZO_DA_VOLTA_MS, voltaNoPrazo } from "./sessa
 const AGORA = Date.parse("2026-12-27T12:00:00Z");
 const em = (caminho: string) => new URL(`https://app.exemplo.test${caminho}`);
 const sessao = { access_token: "a", refresh_token: "r", token_type: "bearer", expires_in: "3600" };
-const recuperacao = { ...sessao, type: "recovery" };
+/** Um access token com estes métodos de entrada. O nome acentuado é o que quebra um base64url lido de qualquer jeito. */
+const token = (...amr: unknown[]) => `x.${Buffer.from(JSON.stringify({ amr, user_metadata: { name: "Conceição ÿ?>" } })).toString("base64url")}.y`;
+const doLink = (idadeMs: number) => ({ ...sessao, type: "recovery", access_token: token({ method: "otp", timestamp: (AGORA - idadeMs) / 1000 }) });
+const recuperacao = doLink(60_000);
 const haUmMinuto = String(AGORA - 60_000);
 
 test("a volta do Google só vale se este navegador saiu para lá há menos de 10 minutos", () => {
@@ -34,6 +37,11 @@ test("em qualquer outro caso, não", () => {
     ["/auth/callback", { error: "access_denied" }, haUmMinuto],
     ["/reset-password", sessao, haUmMinuto],
     ["/reset-password", { type: "recovery" }, null],
+    // Dizer que é recuperação não basta: o token tem de ser de uma, e recente.
+    ["/reset-password", { ...sessao, type: "recovery" }, haUmMinuto],
+    ["/reset-password", { ...sessao, type: "recovery", access_token: "x.%%%.y" }, haUmMinuto],
+    ["/reset-password", { ...sessao, type: "recovery", access_token: token({ method: "password", timestamp: AGORA / 1000 }) }, haUmMinuto],
+    ["/reset-password", doLink(2 * 60 * 60_000), haUmMinuto],
     ["/painel", sessao, haUmMinuto],
     ["/painel", recuperacao, haUmMinuto],
     ["/login", sessao, haUmMinuto],

@@ -85,11 +85,17 @@ test.describe("sessão no endereço, com alguém logado", () => {
   test.use({ storageState: ESTADO_LOGADO });
 
   test("no painel, a sessão do endereço não troca a de quem está logado", async ({ page }) => {
+    // O sino abre o tempo real quando o cliente do Supabase já nasceu e leu o endereço: antes disso não há o que provar.
+    const aoVivo = page.waitForEvent("websocket", { predicate: (ws) => ws.url().includes("/realtime/v1"), timeout: 30_000 });
     await page.goto(`/painel${await fragmentoDe(CREDENCIAIS_SESSAO)}`);
-    await expect(page.getByTestId("painel-root")).toBeVisible({ timeout: 30_000 });
-    await page.waitForLoadState("networkidle");
+    await aoVivo;
     const donos = (await sessaoGuardada(page)).map(([, valor]) => (JSON.parse(valor) as { user?: { email?: string } }).user?.email);
     expect(donos).toEqual([CREDENCIAIS.email]);
+  });
+
+  test("na volta do Google sem a marca, quem já está logado segue no painel com a própria conta", async ({ page }) => {
+    await page.goto(`/auth/callback${await fragmentoDe(CREDENCIAIS_SESSAO)}`);
+    await expect(page.getByTestId("painel-root")).toBeVisible({ timeout: 30_000 });
     const eu = await page.request.get("/api/auth/me");
     expect(await eu.text()).toContain(CREDENCIAIS.email);
   });
