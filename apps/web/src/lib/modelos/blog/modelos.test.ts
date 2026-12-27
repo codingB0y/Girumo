@@ -446,6 +446,9 @@ test("link de texto para produto segue a regra do botão: só com a página de p
   const mapa = { paginas: { "/produto": "no_ar" as const }, redirecionamentos: {} };
   assert.equal(destinoNoTexto(contexto(modeloArtigo, { mapa }), "/produto/kit-1"), null, "outro modelo em /produto");
   assert.equal(destinoNoTexto(contexto(modeloArtigo, { mapa: { ...mapa, produto: "/produto" } }), "/produto/kit-1?x=1"), "/produto/kit-1?x=1");
+  const mantido = { ...mapa, produto: "/produto", paginas: { ...mapa.paginas, "/catalogo": "no_ar" as const }, vistos: new Map([["/produto/kit-1", "/comprar/kit-exemplo"], ["/catalogo/meninas", "/roupas/meninas"]]) };
+  assert.equal(destinoNoTexto(contexto(modeloArtigo, { mapa: mantido }), "/produto/kit-1?x=1"), "/comprar/kit-exemplo?x=1", "endereço mantido");
+  assert.equal(destinoNoTexto(contexto(modeloArtigo, { mapa: mantido }), "/catalogo/meninas"), "/roupas/meninas");
 });
 
 test("abrir maior leva ao arquivo, o {loja} da mensagem vale e o cartão usa a foto de quem escreveu", () => {

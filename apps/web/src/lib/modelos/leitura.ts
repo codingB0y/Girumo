@@ -5,7 +5,7 @@ import { listCampaignGroups } from "@/lib/stores/campaign-groups";
 import type { TesteNoAr } from "@/lib/stores/site-testes";
 import { ajustesDoSite, ajustesPorEndereco } from "@/lib/stores/site-ajustes";
 import {
-  artigosNoAr, blogNoAr, listarPaginas, lojaNoAr, listarRedirecionamentos, paginaNoAr, paginasParaABusca,
+  artigosNoAr, blogNoAr, listarEnderecosAntigos, listarPaginas, lojaNoAr, paginaNoAr, paginasParaABusca,
 } from "@/lib/stores/site-paginas";
 import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 import { lerSite } from "@/lib/stores/jornada-sites";
@@ -47,10 +47,12 @@ export type BlogDaLoja = {
   moldura: { conteudo: Record<string, unknown>; escondidas: string[] } | null;
 };
 
-/** Os endereços que a loja tem: página no ar ou pausada (rascunho não entra) e, no máximo 500, os antigos. */
+/** Os endereços que a loja tem: página no ar ou pausada (rascunho não entra) e os antigos, no máximo 500 com os mantidos. */
 export type MapaDoSite = {
   paginas: Record<string, "no_ar" | "pausada">;
   redirecionamentos: Record<string, string>;
+  /** Endereço antigo que continua abrindo → o caminho de dentro. Quem lê é `enderecosMantidos`. Ausente = nenhum. */
+  mantidos?: Record<string, string>;
   /** Caminho → modelo da página. Diz se `/produto` abre produto e quais são a Loja e o Catálogo. */
   modelos: Record<string, string>;
 };
@@ -94,11 +96,11 @@ export const fonteDoSite: FonteDoSite = {
     return p && { id: p.id, modelo: p.modelo, publicada: p.publicada, publicadaEm: p.publicadaEm, busca: p.busca, teste: p.teste };
   },
   async mapa(tenantId) {
-    const [todas, redirecionamentos] = await Promise.all([listarPaginas(tenantId), listarRedirecionamentos(tenantId)]);
+    const [todas, antigos] = await Promise.all([listarPaginas(tenantId), listarEnderecosAntigos(tenantId)]);
     const paginas = todas.flatMap((p) => (p.situacao === "rascunho" ? [] : [{ ...p, situacao: p.situacao }]));
     return {
       paginas: Object.fromEntries(paginas.map((p) => [p.caminho, p.situacao])),
-      redirecionamentos,
+      ...antigos,
       modelos: Object.fromEntries(paginas.map((p) => [p.caminho, p.modelo])),
     };
   },

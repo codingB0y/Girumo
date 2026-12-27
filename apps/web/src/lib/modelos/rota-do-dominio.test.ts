@@ -33,7 +33,7 @@ const KIT: ProdutoNaPagina = {
   vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
 };
 
-function mundo(o: { desligada?: boolean; quebra?: boolean; pelaUrlInterna?: boolean; saiu?: boolean; semCatalogo?: boolean; busca?: string[] } = {}) {
+function mundo(o: { desligada?: boolean; quebra?: boolean; pelaUrlInterna?: boolean; saiu?: boolean; semCatalogo?: boolean; busca?: string[]; mantidos?: Record<string, string> } = {}) {
   const abertos: { que: string; url: string; nonce: string }[] = [];
   const abrir = (que: string) => async (req: Request) => {
     abertos.push({ que, url: req.url, nonce: req.headers.get("x-nonce") ?? "" });
@@ -55,6 +55,7 @@ function mundo(o: { desligada?: boolean; quebra?: boolean; pelaUrlInterna?: bool
       paginas: { ...Object.fromEntries(Object.keys(PAGINAS[t]).map((c) => [c, "no_ar" as const])), "/pausada": "pausada", "/so-pausada": "pausada" },
       modelos: Object.fromEntries(Object.entries(PAGINAS[t]).map(([c, p]) => [c, p.modelo])),
       redirecionamentos: (t === A ? { "/index.php": "/vip", "/promo": "/vip", "/Velha%20Loja": "/", "/vip": "/produto", "/torto": "//evil.test", "/cole%C3%A7%C3%A3o": "/vip", "/so-pausada": "/vip" } : {}) as Record<string, string>,
+      ...(t === A && o.mantidos ? { mantidos: o.mantidos } : {}),
     }),
     pagina: async (t, c) => PAGINAS[t][c] ?? null,
     medidor: async () => null,
@@ -253,4 +254,29 @@ test("produto no domínio do site: indexável com a canônica dele; fora do cat�
   const saiu = await mundo({ saiu: true }).abrir("loja-a.test", "/produto/kit-1");
   assert.equal(saiu.headers.get("x-robots-tag"), "noindex");
   assert.match(await saiu.text(), /content="noindex"/);
+});
+
+test("endereço mantido no domínio do site: 200 e indexável com a canônica dele, no mapa, e o de dentro leva a ele", async () => {
+  const m = mundo({ busca: ["/produto"], mantidos: { "/comprar/kit-exemplo": "/produto/kit-1" } });
+  const r = await m.abrir("loja-a.test", "/comprar/kit-exemplo?utm_source=x");
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("x-robots-tag"), null);
+  assert.match(await r.text(), /canonical" href="https:\/\/loja-a\.test\/comprar\/kit-exemplo"/);
+  const de = await m.abrir("loja-a.test", "/produto/kit-1?a=1");
+  assert.deepEqual([de.status, de.headers.get("location"), de.headers.get("x-robots-tag")], [301, "/comprar/kit-exemplo?a=1", null]);
+  assert.deepEqual((await enderecos(await m.abrir("loja-a.test", "/sitemap.xml"))).map(([u]) => u), [
+    "https://loja-a.test/", "https://loja-a.test/comprar/kit-exemplo", "https://loja-a.test/produto/kit-2",
+  ]);
+});
+
+test("mantido de um pedaço só vence o link de campanha de mesmo nome; sem produto por trás, o mapa não o repete", async () => {
+  const m = mundo({ mantidos: { "/pausada-nao": "/produto/kit-2", "/da-loja": "/produto/kit-1" } });
+  LINKS["da-loja"] = A;
+  assert.equal((await m.abrir("loja-a.test", "/da-loja")).status, 200);
+  assert.deepEqual(m.abertos, []);
+  assert.equal((await mundo().abrir("loja-a.test", "/da-loja")).status, 302, "sem o mantido é a campanha");
+  delete LINKS["da-loja"];
+
+  const troca = await mundo({ busca: ["/produto"], mantidos: { "/produto/kit-2": "/produto/kit-1" } }).abrir("loja-a.test", "/sitemap.xml");
+  assert.deepEqual((await enderecos(troca)).map(([u]) => u), ["https://loja-a.test/", "https://loja-a.test/produto/kit-2"]);
 });

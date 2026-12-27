@@ -337,6 +337,56 @@ begin
   end;
 end $$;
 
+-- 5b) Endereço mantido (keep, F16): só com cara de página, e um por destino em cada loja.
+do $$
+declare
+  ta constant uuid := '5a7e0000-0000-4000-8000-00000000000a';
+  tb constant uuid := '5a7e0000-0000-4000-8000-00000000000b';
+  v_caso record;
+  v_erro text;
+  v_constraint text;
+begin
+  if (select keep from public.site_redirects where tenant_id = tb and from_path = '/z') is distinct from false then
+    raise exception 'FALHOU: keep não nasce false';
+  end if;
+  insert into public.site_redirects (tenant_id, from_path, to_path, keep) values
+    (tb, '/comprar/kit-exemplo', '/produto/kit-exemplo', true), (tb, '/r-de-roupa', '/produto/kit-roupa', true),
+    -- Comum para o mesmo destino pode, e quantos forem.
+    (tb, '/Kit_Velho.html', '/produto/kit-exemplo', false), (tb, '/kit-velho', '/produto/kit-exemplo', false);
+  -- O mesmo destino em outra loja não disputa. A loja A está no teto: abre uma vaga.
+  delete from public.site_redirects where tenant_id = ta and from_path = '/antigo-1';
+  insert into public.site_redirects (tenant_id, from_path, to_path, keep) values (ta, '/comprar/kit-exemplo', '/produto/kit-exemplo', true);
+
+  for v_caso in select * from (values
+    ('mantida com maiúscula e ponto', '/Kit.html', '/produto/a', '23514', 'site_redirects_keep_formato'),
+    ('mantida com acento', '/cole%C3%A7ao', '/produto/a', '23514', 'site_redirects_keep_formato'),
+    ('mantida com barra no fim', '/kit/', '/produto/a', '23514', 'site_redirects_keep_formato'),
+    ('mantida na página inicial', '/', '/produto/a', '23514', 'site_redirects_keep_formato'),
+    ('mantida em caminho reservado', '/api/kit', '/produto/a', '23514', 'site_redirects_keep_formato'),
+    ('mantida no reservado sozinho', '/chat', '/produto/a', '23514', 'site_redirects_keep_formato'),
+    ('mantida com 121 caracteres', '/' || repeat('a', 120), '/produto/a', '23514', 'site_redirects_keep_formato'),
+    ('segunda mantida do mesmo destino', '/comprar/outro', '/produto/kit-exemplo', '23505', 'site_redirects_keep_to_key'),
+    ('mantida que fecha um círculo', '/produto/kit-exemplo', '/comprar/kit-exemplo', 'P0001', 'redirecionamento_em_circulo')
+  ) as t(nome, de, para, estado, motivo) loop
+    begin
+      insert into public.site_redirects (tenant_id, from_path, to_path, keep) values (tb, v_caso.de, v_caso.para, true);
+      raise exception 'aceito';
+    exception when others then
+      get stacked diagnostics v_constraint = constraint_name;
+      v_erro := sqlstate || ' ' || coalesce(nullif(v_constraint, ''), sqlerrm);
+    end;
+    if v_erro <> v_caso.estado || ' ' || v_caso.motivo then raise exception 'FALHOU: % → %', v_caso.nome, v_erro; end if;
+  end loop;
+  insert into public.site_redirects (tenant_id, from_path, to_path, keep) values (tb, '/' || repeat('a', 119), '/produto/cabe', true);
+
+  -- Ligar por UPDATE passa pelo mesmo CHECK.
+  begin
+    update public.site_redirects set keep = true where tenant_id = tb and from_path = '/Kit_Velho.html';
+    raise exception 'FALHOU: ligou keep num endereço que não é de página';
+  exception when check_violation then null;
+  end;
+end $$;
+
 -- 6) A liberação por loja: nasce desligada, o servidor liga, authenticated não (nem com grant por coluna).
 do $$
 declare
