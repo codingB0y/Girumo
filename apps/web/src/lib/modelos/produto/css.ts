@@ -102,7 +102,7 @@ g-v[hidden]{display:none}
 a.btn+button.add,a.add{text-decoration:none}
 html:has(.player:popover-open),html:has(.lb:popover-open){overflow:hidden}
 div.filme{cursor:default}
-.acabou{display:flex;align-items:center;justify-content:center;min-height:50px;margin:12px 0 0;border:2px dashed color-mix(in srgb,currentColor 35%,transparent);border-radius:12px;font-size:14px;font-weight:800}
+.acabou{display:flex;align-items:center;justify-content:center;min-height:50px;margin:12px 0 0;border:2px dashed;border-color:color-mix(in srgb,currentColor 35%,transparent);border-radius:12px;font-size:14px;font-weight:800}
 .opcoes{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0;padding:0;border:0}
 .opcoes[hidden]{display:none}
 .opcoes legend{margin:0 0 8px;padding:0;font-size:13px;font-weight:700}
