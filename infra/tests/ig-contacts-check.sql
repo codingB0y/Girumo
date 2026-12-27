@@ -22,7 +22,7 @@ begin
   if to_regclass('public.ig_contacts') is null then
     raise exception 'FALHOU: public.ig_contacts ausente';
   end if;
-  if not (select relrowsecurity from pg_class where oid = 'public.ig_contacts'::regclass) then
+  if (select relrowsecurity from pg_class where oid = 'public.ig_contacts'::regclass) is not true then
     raise exception 'FALHOU: RLS desligado em ig_contacts';
   end if;
   if not exists (select 1 from pg_policy where polrelid = 'public.ig_contacts'::regclass and polcmd = 'r') then
@@ -69,10 +69,10 @@ begin
     raise exception 'FALHOU: as 4 funções públicas têm que ser security definer com search_path';
   end if;
 
-  if pg_get_constraintdef((select oid from pg_constraint where conname = 'ig_flows_recipe_check'))
+  if (pg_get_constraintdef((select oid from pg_constraint where conname = 'ig_flows_recipe_check'))
      not like '%comment_choose_group%'
      or pg_get_constraintdef((select oid from pg_constraint where conname = 'ig_flows_recipe_check'))
-     not like '%comment_confirm_invite%' then
+     not like '%comment_confirm_invite%') is not false then
     raise exception 'FALHOU: CHECK ig_flows_recipe_check sem comment_choose_group (ou perdeu valor antigo)';
   end if;
 
@@ -91,23 +91,23 @@ declare
 begin
   r := public.ig_contact_apply(t, 'u1', 'ana', '{"tamanho":"Infantil","Ruim":"x","1ruim":"y"}', array['vip','Maiusculo','novo'], '{}',
                                '2026-11-01T10:00:00Z', false, null);
-  if r.fields <> '{"tamanho":"Infantil"}'::jsonb then raise exception 'FALHOU: campos fora do padrão deveriam ser ignorados (%)', r.fields; end if;
-  if r.tags <> array['vip','novo'] then raise exception 'FALHOU: etiqueta fora do padrão deveria ser ignorada (%)', r.tags; end if;
+  if r.fields is distinct from '{"tamanho":"Infantil"}'::jsonb then raise exception 'FALHOU: campos fora do padrão deveriam ser ignorados (%)', r.fields; end if;
+  if (r.tags <> array['vip','novo']) is not false then raise exception 'FALHOU: etiqueta fora do padrão deveria ser ignorada (%)', r.tags; end if;
   if r.last_dm_at is not null then raise exception 'FALHOU: p_dm=false não pode gravar last_dm_at'; end if;
 
   -- mesma pessoa: mescla, tira etiqueta, campo com null some, last_seen só anda para frente, username mantém.
   r := public.ig_contact_apply(t, 'u1', null, '{"cor":"azul","tamanho":null}', array['vip'], array['novo'],
                                '2026-10-01T10:00:00Z', true, null);
-  if r.fields <> '{"cor":"azul"}'::jsonb then raise exception 'FALHOU: mescla/remoção de campo errada (%)', r.fields; end if;
-  if r.tags <> array['vip'] then raise exception 'FALHOU: etiquetas erradas depois do segundo apply (%)', r.tags; end if;
-  if r.username <> 'ana' then raise exception 'FALHOU: username deveria ser mantido quando vem nulo'; end if;
-  if r.last_seen_at <> '2026-11-01T10:00:00Z'::timestamptz then raise exception 'FALHOU: last_seen_at andou para trás'; end if;
-  if r.last_dm_at <> '2026-10-01T10:00:00Z'::timestamptz then raise exception 'FALHOU: last_dm_at deveria gravar quando p_dm'; end if;
-  if (select count(*) from public.ig_contacts where tenant_id = t) <> 1 then raise exception 'FALHOU: upsert duplicou a pessoa'; end if;
+  if r.fields is distinct from '{"cor":"azul"}'::jsonb then raise exception 'FALHOU: mescla/remoção de campo errada (%)', r.fields; end if;
+  if (r.tags <> array['vip']) is not false then raise exception 'FALHOU: etiquetas erradas depois do segundo apply (%)', r.tags; end if;
+  if r.username is distinct from 'ana' then raise exception 'FALHOU: username deveria ser mantido quando vem nulo'; end if;
+  if r.last_seen_at is distinct from '2026-11-01T10:00:00Z'::timestamptz then raise exception 'FALHOU: last_seen_at andou para trás'; end if;
+  if r.last_dm_at is distinct from '2026-10-01T10:00:00Z'::timestamptz then raise exception 'FALHOU: last_dm_at deveria gravar quando p_dm'; end if;
+  if (select count(*) from public.ig_contacts where tenant_id = t) is distinct from 1 then raise exception 'FALHOU: upsert duplicou a pessoa'; end if;
 
   -- valor longo é cortado em 200; source_flow só grava se nulo (aqui o fluxo não existe: fica nulo).
   r := public.ig_contact_apply(t, 'u1', null, jsonb_build_object('cor', repeat('a', 300)), '{}', '{}', null, false, null);
-  if char_length(r.fields ->> 'cor') <> 200 then raise exception 'FALHOU: valor deveria ser cortado em 200'; end if;
+  if char_length(r.fields ->> 'cor') is distinct from 200 then raise exception 'FALHOU: valor deveria ser cortado em 200'; end if;
 
   -- teto de 30 campos (cor já existe e sempre atualiza) e de 50 etiquetas.
   for i in 1..40 loop
@@ -115,15 +115,15 @@ begin
   end loop;
   if (select count(*) from jsonb_object_keys(r.fields)) <> 30 then raise exception 'FALHOU: teto de 30 campos'; end if;
   r := public.ig_contact_apply(t, 'u1', null, '{"cor":"verde"}', '{}', '{}', null, false, null);
-  if r.fields ->> 'cor' <> 'verde' then raise exception 'FALHOU: campo existente deveria atualizar no teto'; end if;
+  if r.fields ->> 'cor' is distinct from 'verde' then raise exception 'FALHOU: campo existente deveria atualizar no teto'; end if;
   for i in 1..60 loop
     r := public.ig_contact_apply(t, 'u1', null, '{}', array['t' || i], '{}', null, false, null);
   end loop;
-  if cardinality(r.tags) <> 50 then raise exception 'FALHOU: teto de 50 etiquetas (%)', cardinality(r.tags); end if;
+  if cardinality(r.tags) is distinct from 50 then raise exception 'FALHOU: teto de 50 etiquetas (%)', cardinality(r.tags); end if;
 
   -- data do webhook no futuro é limitada a agora + 5 min (20261105121000_ig_contacts_ajustes.sql).
   r := public.ig_contact_apply(t, 'u1', null, '{}', '{}', '{}', now() + interval '10 days', true, null);
-  if r.last_seen_at > now() + interval '6 minutes' or r.last_dm_at > now() + interval '6 minutes' then
+  if (r.last_seen_at > now() + interval '6 minutes' or r.last_dm_at > now() + interval '6 minutes') is not false then
     raise exception 'FALHOU: data futura deveria ser limitada';
   end if;
 end $$;
@@ -141,16 +141,16 @@ begin
   update public.ig_contacts set first_seen_at = now() - interval '5 days' where tenant_id = t and ig_user_id = 'c';
 
   s := public.ig_contact_stats(t);
-  if (s ->> 'total')::int <> 4 or (s ->> 'hoje')::int <> 3 or (s ->> 'janela_24h')::int <> 1 or (s ->> 'com_etiqueta')::int <> 2 then
+  if (s ->> 'total')::int is distinct from 4 or (s ->> 'hoje')::int is distinct from 3 or (s ->> 'janela_24h')::int is distinct from 1 or (s ->> 'com_etiqueta')::int is distinct from 2 then
     raise exception 'FALHOU: números errados (%)', s;
   end if;
-  if s #>> '{campos,0,campo}' <> 'tamanho' or (s #>> '{campos,0,pessoas}')::int <> 3 then
+  if s #>> '{campos,0,campo}' is distinct from 'tamanho' or (s #>> '{campos,0,pessoas}')::int is distinct from 3 then
     raise exception 'FALHOU: campo mais preenchido errado (%)', s -> 'campos';
   end if;
-  if s #>> '{etiquetas,0,etiqueta}' <> 'vip' or (s #>> '{etiquetas,0,pessoas}')::int <> 2 then
+  if s #>> '{etiquetas,0,etiqueta}' is distinct from 'vip' or (s #>> '{etiquetas,0,pessoas}')::int is distinct from 2 then
     raise exception 'FALHOU: etiqueta mais usada errada (%)', s -> 'etiquetas';
   end if;
-  if public.ig_contact_stats(gen_random_uuid()) ->> 'total' <> '0' then
+  if public.ig_contact_stats(gen_random_uuid()) ->> 'total' is distinct from '0' then
     raise exception 'FALHOU: loja sem pessoa deveria dar total 0';
   end if;
   if (select jsonb_object_agg(valor, pessoas) from public.ig_contact_field_values(t, 'tamanho'))
@@ -172,16 +172,16 @@ begin
     values (t1, false, now() - interval '31 days')
     on conflict (tenant_id) do update set instagram_enabled = false, instagram_disabled_at = now() - interval '31 days';
   r := public.ig_purge_contacts(now());
-  if (select count(*) from public.ig_contacts where tenant_id = t2 and ig_user_id = 'd') <> 0 then
+  if (select count(*) from public.ig_contacts where tenant_id = t2 and ig_user_id = 'd') is distinct from 0 then
     raise exception 'FALHOU: pessoa de 13 meses deveria ser apagada';
   end if;
-  if (select count(*) from public.ig_contacts where tenant_id = t2) <> 3 then
+  if (select count(*) from public.ig_contacts where tenant_id = t2) is distinct from 3 then
     raise exception 'FALHOU: pessoas recentes não podem ser apagadas';
   end if;
-  if (select count(*) from public.ig_contacts where tenant_id = t1) <> 0 then
+  if (select count(*) from public.ig_contacts where tenant_id = t1) is distinct from 0 then
     raise exception 'FALHOU: loja cancelada há 31 dias deveria perder as pessoas';
   end if;
-  if (r ->> 'inativas')::int < 1 or (r ->> 'loja_cancelada')::int < 1 or not (r ? 'atendimentos_loja_cancelada') then
+  if ((r ->> 'inativas')::int < 1 or (r ->> 'loja_cancelada')::int < 1 or not (r ? 'atendimentos_loja_cancelada')) is not false then
     raise exception 'FALHOU: contagens do purge (%)', r;
   end if;
 end $$;

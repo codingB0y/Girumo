@@ -20,7 +20,7 @@ begin
   if not has_function_privilege('service_role', c_f, 'EXECUTE') then
     raise exception 'FALHOU: service_role não executa';
   end if;
-  if not (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p where p.oid = to_regprocedure(c_f)) then
+  if (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p where p.oid = to_regprocedure(c_f)) is not true then
     raise exception 'FALHOU: sem security definer com search_path vazio';
   end if;
 end $$;
@@ -67,18 +67,18 @@ begin
   perform pg_temp.viu(c_outra, 8, '101', '2026-03-10 00:05:00-03');
 
   r := public.journey_product_viewers(c_loja, array['101', '102', 'Kit Exemplo'], c_agora);
-  if r <> '{"agora":3,"hoje":2}'::jsonb then
+  if r is distinct from '{"agora":3,"hoje":2}'::jsonb then
     raise exception 'FALHOU: virada do dia %', r;
   end if;
 
   -- Mais tarde: a meia hora esvazia, o dia continua.
   r := public.journey_product_viewers(c_loja, array['101', '102', 'Kit Exemplo'], c_agora + interval '2 hours');
-  if r <> '{"agora":0,"hoje":3}'::jsonb then
+  if r is distinct from '{"agora":0,"hoje":3}'::jsonb then
     raise exception 'FALHOU: depois %', r;
   end if;
 
   r := public.journey_product_viewers(c_loja, array[]::text[], c_agora);
-  if r <> '{"agora":0,"hoje":0}'::jsonb then
+  if r is distinct from '{"agora":0,"hoje":0}'::jsonb then
     raise exception 'FALHOU: sem produto %', r;
   end if;
 end $$;
@@ -96,7 +96,7 @@ declare
   v_antes bigint := pg_stat_get_xact_numscans('public.journey_events_product_idx'::regclass);
 begin
   perform public.journey_product_viewers('5a7e0000-0000-4000-8000-0000000000b1', array['201'], '2026-03-10 03:10:00+00');
-  if pg_stat_get_xact_numscans('public.journey_events_product_idx'::regclass) <= v_antes then
+  if (pg_stat_get_xact_numscans('public.journey_events_product_idx'::regclass) <= v_antes) is not false then
     raise exception 'FALHOU: a contagem não usou journey_events_product_idx';
   end if;
 end $$;

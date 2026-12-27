@@ -19,7 +19,7 @@ begin
                              'search_terms_daily', 'organic_queries_daily'] loop
     v_t := 'public.' || v_t;
     if to_regclass(v_t) is null then raise exception 'FALHOU: tabela % ausente', v_t; end if;
-    if not (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_t)) then
+    if (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_t)) is not true then
       raise exception 'FALHOU: RLS desligado em %', v_t;
     end if;
     if exists (select 1 from pg_policy p where p.polrelid = to_regclass(v_t)) then
@@ -31,8 +31,8 @@ begin
        or has_any_column_privilege('authenticated', v_t, 'SELECT,INSERT,UPDATE,REFERENCES') then
       raise exception 'FALHOU: anon ou authenticated com privilégio em %', v_t;
     end if;
-    if not (has_table_privilege('service_role', v_t, 'SELECT') and has_table_privilege('service_role', v_t, 'INSERT')
-            and has_table_privilege('service_role', v_t, 'UPDATE') and has_table_privilege('service_role', v_t, 'DELETE')) then
+    if (has_table_privilege('service_role', v_t, 'SELECT') and has_table_privilege('service_role', v_t, 'INSERT')
+            and has_table_privilege('service_role', v_t, 'UPDATE') and has_table_privilege('service_role', v_t, 'DELETE')) is not true then
       raise exception 'FALHOU: service_role sem SELECT/INSERT/UPDATE/DELETE em %', v_t;
     end if;
     if not exists (select 1 from pg_constraint c where c.conrelid = to_regclass(v_t) and c.contype = 'f' and c.confdeltype = 'c'

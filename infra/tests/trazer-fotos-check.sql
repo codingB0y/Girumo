@@ -31,7 +31,7 @@ declare
   v_r text;
 begin
   if to_regclass(c_tabela) is null then raise exception 'FALHOU: tabela ausente'; end if;
-  if not (select relrowsecurity from pg_class where oid = to_regclass(c_tabela)) then
+  if (select relrowsecurity from pg_class where oid = to_regclass(c_tabela)) is not true then
     raise exception 'FALHOU: RLS desligado';
   end if;
   if exists (select 1 from pg_policy where polrelid = to_regclass(c_tabela)) then
@@ -52,7 +52,7 @@ begin
   if not has_function_privilege('service_role', c_funcao, 'EXECUTE') then
     raise exception 'FALHOU: service_role não executa a função';
   end if;
-  if not (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p where p.oid = to_regprocedure(c_funcao)) then
+  if (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p where p.oid = to_regprocedure(c_funcao)) is not true then
     raise exception 'FALHOU: função sem security definer com search_path vazio';
   end if;
 end $$;
@@ -133,7 +133,7 @@ begin
   select count(*) into v_n from public.site_photo_claim(50) c where c.tenant_id::text like 'f5000000-%';
   if v_n <> 0 then raise exception 'FALHOU: reservou de novo o que já estava reservado (%)', v_n; end if;
   if (select count(*) from public.site_photo_imports
-       where tenant_id::text like 'f5000000-%' and tenant_id <> c_loja and tries = 0 and status = 'na_fila') <> 12 then
+       where tenant_id::text like 'f5000000-%' and tenant_id <> c_loja and tries = 0 and status = 'na_fila') is distinct from 12 then
     raise exception 'FALHOU: reservou loja suspensa, cancelada, desligada ou sem ajuste';
   end if;
 

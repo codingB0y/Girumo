@@ -51,15 +51,15 @@ begin
     ) then
       raise exception 'FALHOU: % fora do contrato (security definer, stable, jsonb, search_path vazio, enable_nestloop e jit off)', v_funcao;
     end if;
-    if position('pedido_candidato' in pg_get_functiondef(v_funcao)) = 0
+    if (position('pedido_candidato' in pg_get_functiondef(v_funcao)) = 0
        or position('bc.tenant_id = p_tenant' in pg_get_functiondef(v_funcao)) = 0
-       or position('bo.tenant_id = p_tenant' in pg_get_functiondef(v_funcao)) = 0 then
+       or position('bo.tenant_id = p_tenant' in pg_get_functiondef(v_funcao)) = 0) is not false then
       raise exception 'FALHOU: % sem a segunda chave (pedido_candidato, bling_orders e bling_contacts com a loja)', v_funcao;
     end if;
-    if has_function_privilege('anon', v_funcao, 'EXECUTE')
+    if (has_function_privilege('anon', v_funcao, 'EXECUTE')
        or has_function_privilege('authenticated', v_funcao, 'EXECUTE')
        or not has_function_privilege('service_role', v_funcao, 'EXECUTE')
-       or exists (select 1 from pg_proc p, aclexplode(p.proacl) a where p.oid = v_funcao and a.grantee = 0) then
+       or exists (select 1 from pg_proc p, aclexplode(p.proacl) a where p.oid = v_funcao and a.grantee = 0)) is not false then
       raise exception 'FALHOU: EXECUTE de % tem de ser só do service_role', v_funcao;
     end if;
   end loop;
@@ -89,27 +89,27 @@ declare
   r jsonb := public.attribution_report('5e9c0000-0000-4000-8000-00000000000a', '2026-01-05', '2026-01-07');
   g jsonb := public.attribution_people('5e9c0000-0000-4000-8000-00000000000a', '2026-01-05', '2026-01-07', 'C1', 'S1', 'A2');
 begin
-  if r->'total' <> '{"cadastros": 4, "foram": 0, "entraram": 1, "ja_membros": 0, "compradores": 2, "pedidos": 2,
+  if r->'total' is distinct from '{"cadastros": 4, "foram": 0, "entraram": 1, "ja_membros": 0, "compradores": 2, "pedidos": 2,
                     "pedidos_por_email": 0, "vendido": 150, "gasto": 0}'::jsonb then
     raise exception 'FALHOU: total sem e-mail mudou: %', r->'total';
   end if;
-  if r->'fora' <> '{"entradas_sem_cadastro": 0, "pedidos_sem_origem": 1, "vendido_sem_origem": 70}'::jsonb then
+  if r->'fora' is distinct from '{"entradas_sem_cadastro": 0, "pedidos_sem_origem": 1, "vendido_sem_origem": 70}'::jsonb then
     raise exception 'FALHOU: fora sem e-mail mudou: %', r->'fora';
   end if;
   if (select jsonb_agg(jsonb_build_array(l->>'nivel', l->>'campanha', l->>'anuncio', (l->>'pedidos')::int, (l->>'pedidos_por_email')::int)
                        order by o)
         from jsonb_array_elements(r->'linhas') with ordinality x(l, o))
-     <> '[["campanha","C1",null,1,0],["conjunto","C1",null,1,0],["anuncio","C1","A1",0,0],["anuncio","C1","A2",1,0],
+     is distinct from '[["campanha","C1",null,1,0],["conjunto","C1",null,1,0],["anuncio","C1","A1",0,0],["anuncio","C1","A2",1,0],
           ["campanha","C2",null,1,0],["conjunto","C2",null,1,0],["anuncio","C2",null,1,0],
           ["campanha",null,null,0,0],["conjunto",null,null,0,0],["anuncio",null,null,0,0]]'::jsonb then
     raise exception 'FALHOU: linhas sem e-mail mudaram: %', r->'linhas';
   end if;
-  if jsonb_array_length(g->'compradores') <> 1
-     or g->'compradores'->0->>'telefone' <> '5511900000101'
-     or g->'compradores'->0->>'nome' <> 'Ana Exemplo'
-     or g->'compradores'->0->>'casou_por' <> 'telefone'
-     or (g->'compradores'->0->>'vendido')::numeric <> 100
-     or g->'sem_compra' <> '[]'::jsonb then
+  if jsonb_array_length(g->'compradores') is distinct from 1
+     or g->'compradores'->0->>'telefone' is distinct from '5511900000101'
+     or g->'compradores'->0->>'nome' is distinct from 'Ana Exemplo'
+     or g->'compradores'->0->>'casou_por' is distinct from 'telefone'
+     or (g->'compradores'->0->>'vendido')::numeric is distinct from 100
+     or g->'sem_compra' is distinct from '[]'::jsonb then
     raise exception 'FALHOU: gaveta sem e-mail mudou: %', g;
   end if;
 end $$;
@@ -204,47 +204,47 @@ begin
     into v_linhas
     from jsonb_array_elements(r->'linhas') l
    where l->>'nivel' = 'anuncio' and l->>'campanha' = 'E';
-  if v_linhas <> '{"A1": [1, 1, 1], "A2": [1, 0, 1], "A3": [1, 0, 1], "A4": [0, 0, 0], "A5": [0, 0, 0], "A6": [1, 1, 1],
+  if v_linhas is distinct from '{"A1": [1, 1, 1], "A2": [1, 0, 1], "A3": [1, 0, 1], "A4": [0, 0, 0], "A5": [0, 0, 0], "A6": [1, 1, 1],
                    "A7": [0, 0, 0], "A8": [1, 1, 1], "A9": [0, 0, 0], "A11": [0, 0, 0], "A12": [1, 1, 1]}'::jsonb then
     raise exception 'FALHOU: crédito por anúncio da campanha E (pedidos, por e-mail, compradores): %', v_linhas;
   end if;
   if (select jsonb_build_array((l->>'pedidos')::int, (l->>'pedidos_por_email')::int, (l->>'vendido')::numeric)
         from jsonb_array_elements(r->'linhas') l where l->>'nivel' = 'campanha' and l->>'campanha' = 'E')
-     <> '[6, 4, 280]'::jsonb then
+     is distinct from '[6, 4, 280]'::jsonb then
     raise exception 'FALHOU: campanha E deveria ter 6 pedidos, 4 só pelo e-mail, 280 vendidos';
   end if;
-  if (r->'total'->>'pedidos')::int <> 8 or (r->'total'->>'pedidos_por_email')::int <> 4 then
+  if (r->'total'->>'pedidos')::int is distinct from 8 or (r->'total'->>'pedidos_por_email')::int is distinct from 4 then
     raise exception 'FALHOU: total de TA deveria ter 8 pedidos e 4 pelo e-mail: %', r->'total';
   end if;
   -- e5 (hash diferente), e6 ("em" não é lista), e7 (outra loja) e o pedido sem origem do bloco 2.
-  if r->'fora' <> '{"entradas_sem_cadastro": 0, "pedidos_sem_origem": 4, "vendido_sem_origem": 250}'::jsonb then
+  if r->'fora' is distinct from '{"entradas_sem_cadastro": 0, "pedidos_sem_origem": 4, "vendido_sem_origem": 250}'::jsonb then
     raise exception 'FALHOU: fora de TA: %', r->'fora';
   end if;
-  if (rb->'total'->>'pedidos')::int <> 0 or (rb->'fora'->>'pedidos_sem_origem')::int <> 1 then
+  if (rb->'total'->>'pedidos')::int is distinct from 0 or (rb->'fora'->>'pedidos_sem_origem')::int is distinct from 1 then
     raise exception 'FALHOU: TB não tem cadastro e não pode receber crédito: %', rb;
   end if;
 
   g := public.attribution_people('5e9c0000-0000-4000-8000-00000000000a', '2026-01-05', '2026-01-07', 'E', 'S', 'A1');
-  if jsonb_array_length(g->'compradores') <> 1 or g->'compradores'->0->>'casou_por' <> 'email'
-     or g->'compradores'->0->>'telefone' <> '5511900000901' then
+  if jsonb_array_length(g->'compradores') is distinct from 1 or g->'compradores'->0->>'casou_por' is distinct from 'email'
+     or g->'compradores'->0->>'telefone' is distinct from '5511900000901' then
     raise exception 'FALHOU: gaveta de A1 (casou pelo e-mail): %', g;
   end if;
   g := public.attribution_people('5e9c0000-0000-4000-8000-00000000000a', '2026-01-05', '2026-01-07', 'E', 'S', 'A2');
-  if jsonb_array_length(g->'compradores') <> 1 or g->'compradores'->0->>'casou_por' <> 'telefone'
-     or (g->'compradores'->0->>'pedidos')::int <> 1 then
+  if jsonb_array_length(g->'compradores') is distinct from 1 or g->'compradores'->0->>'casou_por' is distinct from 'telefone'
+     or (g->'compradores'->0->>'pedidos')::int is distinct from 1 then
     raise exception 'FALHOU: gaveta de A2 (dois braços, um pedido, pelo telefone): %', g;
   end if;
   g := public.attribution_people('5e9c0000-0000-4000-8000-00000000000a', '2026-01-05', '2026-01-07', 'E', 'S', 'A8');
-  if jsonb_array_length(g->'compradores') <> 1 or g->'compradores'->0->'telefone' <> 'null'::jsonb
-     or g->'compradores'->0->>'casou_por' <> 'email' then
+  if jsonb_array_length(g->'compradores') is distinct from 1 or g->'compradores'->0->'telefone' is distinct from 'null'::jsonb
+     or g->'compradores'->0->>'casou_por' is distinct from 'email' then
     raise exception 'FALHOU: gaveta de A8 (pedido sem telefone, pelo e-mail): %', g;
   end if;
   g := public.attribution_people('5e9c0000-0000-4000-8000-00000000000a', '2026-01-05', '2026-01-07', 'E', 'S', 'A12');
-  if jsonb_array_length(g->'compradores') <> 1 or g->'sem_compra' <> '[]'::jsonb then
+  if jsonb_array_length(g->'compradores') is distinct from 1 or g->'sem_compra' is distinct from '[]'::jsonb then
     raise exception 'FALHOU: gaveta de A12 (entrou e comprou com outro telefone): %', g;
   end if;
   g := public.attribution_people('5e9c0000-0000-4000-8000-00000000000a', '2026-01-05', '2026-01-07', 'E', 'S', 'A9');
-  if g->'compradores' <> '[]'::jsonb then
+  if g->'compradores' is distinct from '[]'::jsonb then
     raise exception 'FALHOU: gaveta de A9 recebeu venda pelo contato de outra loja: %', g;
   end if;
 end $$;

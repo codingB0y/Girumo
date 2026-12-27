@@ -13,7 +13,7 @@ begin;
 
 do $$
 begin
-  if (select count(*) from public.leads) > 1000 then
+  if ((select count(*) from public.leads) > 1000) is not false then
     raise exception 'FALHOU: este banco tem contatos de verdade; rode num Postgres local';
   end if;
 end $$;
@@ -48,10 +48,10 @@ declare
   v_total jsonb := public.attribution_report(
     '5e9d0000-0000-4000-8000-00000000000b', '2026-02-01', '2026-02-28') -> 'total';
 begin
-  if jsonb_array_length(v_gaveta -> 'sem_compra') <> 1500 or v_gaveta -> 'compradores' <> '[]'::jsonb then
+  if jsonb_array_length(v_gaveta -> 'sem_compra') is distinct from 1500 or v_gaveta -> 'compradores' is distinct from '[]'::jsonb then
     raise exception 'FALHOU: a gaveta tinha de trazer os 1.500 que entraram e nenhum comprador';
   end if;
-  if (v_total ->> 'cadastros')::int <> 1500 or (v_total ->> 'entraram')::int <> 1500 then
+  if (v_total ->> 'cadastros')::int is distinct from 1500 or (v_total ->> 'entraram')::int is distinct from 1500 then
     raise exception 'FALHOU: total do relatório: %', v_total;
   end if;
 end $$;

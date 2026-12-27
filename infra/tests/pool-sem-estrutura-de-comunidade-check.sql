@@ -25,12 +25,12 @@ begin
   if v_oid is null then
     raise exception 'FALHOU função ausente: app.estados_da_campanha (falta 20261010120000)';
   end if;
-  if position('community_role' in pg_get_functiondef(v_oid)) = 0 then
+  if (position('community_role' in pg_get_functiondef(v_oid)) = 0) is not false then
     raise exception 'FALHOU corpo: app.estados_da_campanha ainda não filtra community_role (migração não aplicada aqui)';
   end if;
-  if has_function_privilege('anon', v_oid, 'execute')
+  if (has_function_privilege('anon', v_oid, 'execute')
      or has_function_privilege('authenticated', v_oid, 'execute')
-     or not has_function_privilege('service_role', v_oid, 'execute') then
+     or not has_function_privilege('service_role', v_oid, 'execute')) is not false then
     raise exception 'FALHOU ACL: execute deveria ser só do service_role';
   end if;
 end $$;

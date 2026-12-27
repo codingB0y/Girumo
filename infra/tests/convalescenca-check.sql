@@ -63,7 +63,7 @@ begin
     raise exception 'FALHOU: constantes da convalescença ausentes ou executáveis por anon/authenticated';
   end if;
 
-  if app.convalescenca_pausa() <> interval '48 hours' or app.convalescenca_duracao() <> interval '14 days' then
+  if (app.convalescenca_pausa() <> interval '48 hours' or app.convalescenca_duracao() <> interval '14 days') is not false then
     raise exception 'FALHOU: janelas da convalescença diferentes de 48 h / 14 dias';
   end if;
 
@@ -91,22 +91,22 @@ do $$
 declare r jsonb;
 begin
   r := public.iniciar_convalescenca('7c0b0000-0000-4000-8000-000000000001', '7c0b0000-0000-4000-8000-0000000000e1', null);
-  if (r->>'iniciada')::boolean or r->>'motivo' <> 'sem_logout' then
+  if ((r->>'iniciada')::boolean or r->>'motivo' <> 'sem_logout') is not false then
     raise exception 'FALHOU: sem logout_at deveria recusar, veio %', r;
   end if;
 
   r := public.iniciar_convalescenca('00000000-0000-4000-8000-000000000000', '7c0b0000-0000-4000-8000-0000000000e1', now() - interval '26 hours');
-  if (r->>'iniciada')::boolean or r->>'motivo' <> 'instancia_desconhecida' then
+  if ((r->>'iniciada')::boolean or r->>'motivo' <> 'instancia_desconhecida') is not false then
     raise exception 'FALHOU: instância de outra loja deveria recusar, veio %', r;
   end if;
 
   r := public.iniciar_convalescenca('7c0b0000-0000-4000-8000-000000000001', '7c0b0000-0000-4000-8000-0000000000e2', now() - interval '26 hours');
-  if (r->>'iniciada')::boolean or r->>'motivo' <> 'nao_e_numero_dos_grupos' then
+  if ((r->>'iniciada')::boolean or r->>'motivo' <> 'nao_e_numero_dos_grupos') is not false then
     raise exception 'FALHOU: número do atendimento deveria recusar, veio %', r;
   end if;
 
   r := public.iniciar_convalescenca('7c0b0000-0000-4000-8000-000000000001', '7c0b0000-0000-4000-8000-0000000000e1', now() - interval '15 days');
-  if (r->>'iniciada')::boolean or r->>'motivo' <> 'derrubada_antiga' then
+  if ((r->>'iniciada')::boolean or r->>'motivo' <> 'derrubada_antiga') is not false then
     raise exception 'FALHOU: derrubada de 15 dias deveria recusar, veio %', r;
   end if;
 
@@ -123,8 +123,8 @@ do $$
 declare k record;
 begin
   select * into k from app.instance_caps('7c0b0000-0000-4000-8000-0000000000e1');
-  if k.perfil <> 'veterano' or k.per_min <> 10 or k.per_hour <> 90 or k.per_day <> 450
-     or k.admin_groups <> 30 or not k.graduated then
+  if (k.perfil <> 'veterano' or k.per_min <> 10 or k.per_hour <> 90 or k.per_day <> 450
+     or k.admin_groups <> 30 or not k.graduated) is not false then
     raise exception 'FALHOU: caps de base esperados veterano/10/90/450, veio %/%/%/%', k.perfil, k.per_min, k.per_hour, k.per_day;
   end if;
   if (select count(*) from app.instance_caps('7c0b0000-0000-4000-8000-0000000000e2')) <> 0 then
@@ -145,37 +145,37 @@ do $$
 declare r jsonb; r2 jsonb; v app.convalescenca;
 begin
   r := public.iniciar_convalescenca('7c0b0000-0000-4000-8000-000000000001', '7c0b0000-0000-4000-8000-0000000000e1', now() - interval '26 hours');
-  if not (r->>'iniciada')::boolean or (r->>'cancelados')::int <> 2 then
+  if (not (r->>'iniciada')::boolean or (r->>'cancelados')::int <> 2) is not false then
     raise exception 'FALHOU: deveria iniciar e cancelar 2, veio %', r;
   end if;
   select * into v from app.convalescenca where instance_id = '7c0b0000-0000-4000-8000-0000000000e1';
-  if v.tenant_id <> '7c0b0000-0000-4000-8000-000000000001'
+  if (v.tenant_id <> '7c0b0000-0000-4000-8000-000000000001'
      or v.posts_pausados_ate not between now() + interval '21 hours 59 minutes' and now() + interval '22 hours 1 minute'
      or v.perfil_ate not between now() + interval '12 days 21 hours 59 minutes' and now() + interval '12 days 22 hours 1 minute'
-     or v.cancelados <> 2 then
+     or v.cancelados <> 2) is not false then
     raise exception 'FALHOU: janelas da convalescença erradas: pausa até %, perfil até %, cancelados %', v.posts_pausados_ate, v.perfil_ate, v.cancelados;
   end if;
   if (select count(*) from public.engine_commands
        where tenant_id = '7c0b0000-0000-4000-8000-000000000001' and status = 'canceled'
-         and error like '%convalescença%') <> 2 then
+         and error like '%convalescença%') is distinct from 2 then
     raise exception 'FALHOU: fila não foi cancelada com o motivo da convalescença';
   end if;
   if (select count(*) from public.notifications
        where tenant_id = '7c0b0000-0000-4000-8000-000000000001' and type = 'antiban_convalescenca'
-         and body like '%pausados até%') <> 1 then
+         and body like '%pausados até%') is distinct from 1 then
     raise exception 'FALHOU: deveria haver exatamente 1 notificação antiban_convalescenca com a pausa';
   end if;
   if (select count(*) from public.logs
        where tenant_id = '7c0b0000-0000-4000-8000-000000000001' and event = 'antiban_convalescenca'
-         and level = 'warn') <> 1 then
+         and level = 'warn') is distinct from 1 then
     raise exception 'FALHOU: deveria haver exatamente 1 log antiban_convalescenca';
   end if;
 
   r2 := public.iniciar_convalescenca('7c0b0000-0000-4000-8000-000000000001', '7c0b0000-0000-4000-8000-0000000000e1', now() - interval '26 hours');
-  if (r2->>'iniciada')::boolean or r2->>'motivo' <> 'ja_registrada' then
+  if ((r2->>'iniciada')::boolean or r2->>'motivo' <> 'ja_registrada') is not false then
     raise exception 'FALHOU: a mesma derrubada deveria vir ja_registrada, veio %', r2;
   end if;
-  if (select count(*) from public.notifications where tenant_id = '7c0b0000-0000-4000-8000-000000000001') <> 1 then
+  if (select count(*) from public.notifications where tenant_id = '7c0b0000-0000-4000-8000-000000000001') is distinct from 1 then
     raise exception 'FALHOU: a mesma derrubada notificou de novo';
   end if;
 end $$;
@@ -186,12 +186,12 @@ do $$
 declare k record;
 begin
   select * into k from app.instance_caps('7c0b0000-0000-4000-8000-0000000000e1');
-  if k.perfil <> 'convalescente' or k.per_min <> 4 or k.per_hour <> 30 or k.per_day <> 60
-     or k.admin_groups <> 30 or not k.graduated then
+  if (k.perfil <> 'convalescente' or k.per_min <> 4 or k.per_hour <> 30 or k.per_day <> 60
+     or k.admin_groups <> 30 or not k.graduated) is not false then
     raise exception 'FALHOU: caps em convalescença esperados convalescente/4/30/60, veio %/%/%/%', k.perfil, k.per_min, k.per_hour, k.per_day;
   end if;
   if (select h.perfil from public.instance_health('7c0b0000-0000-4000-8000-000000000001') h
-       where h.instance_id = '7c0b0000-0000-4000-8000-0000000000e1') <> 'convalescente' then
+       where h.instance_id = '7c0b0000-0000-4000-8000-0000000000e1') is distinct from 'convalescente' then
     raise exception 'FALHOU: instance_health não mostra o perfil convalescente';
   end if;
 end $$;
@@ -211,11 +211,11 @@ begin
   if n <> 0 then
     raise exception 'FALHOU: claim pegou % comando(s) com os posts pausados', n;
   end if;
-  if (select error from public.engine_commands where id = '7c0b0000-0000-4000-8000-0000000000c4')
-       not like '%convalescença%' then
+  if ((select error from public.engine_commands where id = '7c0b0000-0000-4000-8000-0000000000c4')
+       not like '%convalescença%') is not false then
     raise exception 'FALHOU: comando parado durante a pausa deveria ser cancelado com o motivo dela';
   end if;
-  if (select status::text from public.engine_commands where id = '7c0b0000-0000-4000-8000-0000000000c3') <> 'queued' then
+  if (select status::text from public.engine_commands where id = '7c0b0000-0000-4000-8000-0000000000c3') is distinct from 'queued' then
     raise exception 'FALHOU: comando dentro da tolerância deveria seguir na fila';
   end if;
 end $$;
@@ -232,7 +232,7 @@ begin
     raise exception 'FALHOU: com a pausa acabada o claim deveria pegar 1, pegou %', n;
   end if;
   select * into k from app.instance_caps('7c0b0000-0000-4000-8000-0000000000e1');
-  if k.perfil <> 'convalescente' or k.per_hour <> 30 then
+  if k.perfil is distinct from 'convalescente' or k.per_hour is distinct from 30 then
     raise exception 'FALHOU: o ritmo reduzido deveria continuar depois da pausa, veio %/%', k.perfil, k.per_hour;
   end if;
 end $$;
@@ -248,7 +248,7 @@ do $$
 declare k record;
 begin
   select * into k from app.instance_caps('7c0b0000-0000-4000-8000-0000000000e1');
-  if k.perfil <> 'veterano' or k.per_hour <> 90 or k.per_day <> 450 then
+  if k.perfil is distinct from 'veterano' or k.per_hour is distinct from 90 or k.per_day is distinct from 450 then
     raise exception 'FALHOU: passados 14 dias deveria voltar a veterano/90/450, veio %/%/%', k.perfil, k.per_hour, k.per_day;
   end if;
 end $$;
@@ -259,19 +259,19 @@ do $$
 declare r jsonb; v app.convalescenca;
 begin
   r := public.iniciar_convalescenca('7c0b0000-0000-4000-8000-000000000001', '7c0b0000-0000-4000-8000-0000000000e1', now() - interval '2 hours');
-  if not (r->>'iniciada')::boolean then
+  if (r->>'iniciada')::boolean is not true then
     raise exception 'FALHOU: derrubada nova deveria iniciar, veio %', r;
   end if;
   select * into v from app.convalescenca where instance_id = '7c0b0000-0000-4000-8000-0000000000e1';
-  if v.posts_pausados_ate not between now() + interval '45 hours 59 minutes' and now() + interval '46 hours 1 minute' then
+  if (v.posts_pausados_ate not between now() + interval '45 hours 59 minutes' and now() + interval '46 hours 1 minute') is not false then
     raise exception 'FALHOU: a pausa não reiniciou da derrubada nova: %', v.posts_pausados_ate;
   end if;
   if (select count(*) from public.notifications
-       where tenant_id = '7c0b0000-0000-4000-8000-000000000001' and type = 'antiban_convalescenca') <> 2 then
+       where tenant_id = '7c0b0000-0000-4000-8000-000000000001' and type = 'antiban_convalescenca') is distinct from 2 then
     raise exception 'FALHOU: derrubada nova deveria gerar a 2ª notificação';
   end if;
   r := public.iniciar_convalescenca('7c0b0000-0000-4000-8000-000000000001', '7c0b0000-0000-4000-8000-0000000000e1', now() - interval '26 hours');
-  if (r->>'iniciada')::boolean or r->>'motivo' <> 'ja_registrada' then
+  if ((r->>'iniciada')::boolean or r->>'motivo' <> 'ja_registrada') is not false then
     raise exception 'FALHOU: derrubada mais antiga que a registrada deveria ser ignorada, veio %', r;
   end if;
 end $$;
@@ -284,8 +284,8 @@ do $$
 declare k record;
 begin
   select * into k from app.instance_caps('7c0b0000-0000-4000-8000-0000000000e1');
-  if k.perfil <> 'convalescente' or k.per_min <> 4 or k.per_hour <> 30 or k.per_day <> 40
-     or k.graduated or k.warmup_day <> 1 then
+  if (k.perfil <> 'convalescente' or k.per_min <> 4 or k.per_hour <> 30 or k.per_day <> 40
+     or k.graduated or k.warmup_day <> 1) is not false then
     raise exception 'FALHOU: novo em convalescença esperado convalescente/4/30/40 dia 1, veio %/%/%/% dia %', k.perfil, k.per_min, k.per_hour, k.per_day, k.warmup_day;
   end if;
 end $$;

@@ -20,7 +20,7 @@ begin
       raise exception 'FALHOU: anon ou authenticated com privilégio em %', v_c;
     end if;
   end loop;
-  if not (select c.relrowsecurity from pg_class c where c.oid = 'public.yampi_connections'::regclass) then
+  if (select c.relrowsecurity from pg_class c where c.oid = 'public.yampi_connections'::regclass) is not true then
     raise exception 'FALHOU: RLS desligado em yampi_connections';
   end if;
 end $$;

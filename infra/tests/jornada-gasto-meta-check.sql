@@ -14,7 +14,7 @@ declare
   v_t constant text := 'public.meta_ads_connections';
 begin
   if to_regclass(v_t) is null then raise exception 'FALHOU: tabela ausente'; end if;
-  if not (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_t)) then raise exception 'FALHOU: RLS desligado'; end if;
+  if (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_t)) is not true then raise exception 'FALHOU: RLS desligado'; end if;
   if exists (select 1 from pg_policy p where p.polrelid = to_regclass(v_t)) then raise exception 'FALHOU: tem policy'; end if;
   if has_table_privilege('anon', v_t, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
      or has_table_privilege('authenticated', v_t, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
@@ -22,8 +22,8 @@ begin
      or has_any_column_privilege('authenticated', v_t, 'SELECT,INSERT,UPDATE,REFERENCES') then
     raise exception 'FALHOU: anon ou authenticated com privilégio';
   end if;
-  if not (has_table_privilege('service_role', v_t, 'SELECT') and has_table_privilege('service_role', v_t, 'INSERT')
-          and has_table_privilege('service_role', v_t, 'UPDATE') and has_table_privilege('service_role', v_t, 'DELETE')) then
+  if (has_table_privilege('service_role', v_t, 'SELECT') and has_table_privilege('service_role', v_t, 'INSERT')
+          and has_table_privilege('service_role', v_t, 'UPDATE') and has_table_privilege('service_role', v_t, 'DELETE')) is not true then
     raise exception 'FALHOU: service_role sem SELECT/INSERT/UPDATE/DELETE';
   end if;
   if not exists (select 1 from pg_trigger t where t.tgrelid = 'public.tenant_settings'::regclass

@@ -20,7 +20,7 @@ begin
   if not has_function_privilege('service_role', c_f, 'EXECUTE') then
     raise exception 'FALHOU: service_role não executa';
   end if;
-  if not (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p where p.oid = to_regprocedure(c_f)) then
+  if (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p where p.oid = to_regprocedure(c_f)) is not true then
     raise exception 'FALHOU: sem security definer com search_path vazio';
   end if;
 end $$;
@@ -100,16 +100,16 @@ begin
   v_todas := array(select venda from casos);
   v_veio := public.journey_sales_in_group(c_loja, v_todas);
   for c in select * from casos loop
-    if (c.venda = any (v_veio)) <> c.conta then
+    if ((c.venda = any (v_veio)) <> c.conta) is not false then
       raise exception 'FALHOU: % (veio %)', c.nome, c.venda = any (v_veio);
     end if;
   end loop;
 
   -- Só as pedidas, e nada para a loja que não é a dona da venda.
-  if array_length(public.journey_sales_in_group(c_loja, (select array_agg(venda) from casos where fone = '5511900000101')), 1) <> 1 then
+  if array_length(public.journey_sales_in_group(c_loja, (select array_agg(venda) from casos where fone = '5511900000101')), 1) is distinct from 1 then
     raise exception 'FALHOU: devolveu venda que não foi pedida';
   end if;
-  if public.journey_sales_in_group(c_outra, v_todas) <> '{}'::uuid[] or public.journey_sales_in_group(c_loja, '{}') <> '{}'::uuid[] then
+  if public.journey_sales_in_group(c_outra, v_todas) is distinct from '{}'::uuid[] or public.journey_sales_in_group(c_loja, '{}') is distinct from '{}'::uuid[] then
     raise exception 'FALHOU: outra loja, ou nenhuma venda pedida';
   end if;
 end $$;

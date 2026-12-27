@@ -81,7 +81,7 @@ begin
   if exists (select 1 from c4_depois a join public.subscriptions d using (tenant_id) where d.metadata is distinct from a.metadata) then
     raise exception 'FALHOU: a segunda rodada mudou uma assinatura';
   end if;
-  if (select metadata from public.subscriptions where tenant_id = '91c40000-0000-4000-8000-000000000010') ? 'price_cents' then
+  if ((select metadata from public.subscriptions where tenant_id = '91c40000-0000-4000-8000-000000000010') ? 'price_cents') is not false then
     raise exception 'FALHOU: a segunda rodada inventou preço';
   end if;
   if exists ((select * from c4_planos_depois) except (select code, name, price_cents, limits, stripe_price_id from public.plans)) then

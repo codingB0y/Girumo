@@ -32,11 +32,11 @@ declare
 begin
   select * into p from pg_proc where oid = to_regprocedure('app.promote_due_schedules(integer)');
   if p.oid is null then raise exception 'FALHOU: app.promote_due_schedules ausente'; end if;
-  if not p.prosecdef
+  if (not p.prosecdef
      or not exists (select 1 from unnest(p.proconfig) as c(cfg) where c.cfg like 'search_path=%')
      or has_function_privilege('anon', p.oid, 'EXECUTE')
      or has_function_privilege('authenticated', p.oid, 'EXECUTE')
-     or not has_function_privilege('service_role', p.oid, 'EXECUTE') then
+     or not has_function_privilege('service_role', p.oid, 'EXECUTE')) is not false then
     raise exception 'FALHOU: contrato de app.promote_due_schedules (security definer, search_path, execute só service_role)';
   end if;
 end $$;
@@ -57,11 +57,11 @@ declare
   n int;
 begin
   select * into s from public.schedules where id = '7d0b0000-0000-4000-8000-0000000000a1';
-  if s.status::text <> 'failed' then raise exception 'FALHOU: recorrente sem post deveria ser failed, está %', s.status; end if;
-  if s.scheduled_at > now() - interval '7 minutes' then raise exception 'FALHOU: a data do recorrente sem post avançou'; end if;
+  if s.status::text is distinct from 'failed' then raise exception 'FALHOU: recorrente sem post deveria ser failed, está %', s.status; end if;
+  if (s.scheduled_at > now() - interval '7 minutes') is not false then raise exception 'FALHOU: a data do recorrente sem post avançou'; end if;
   if s.last_run_at is null then raise exception 'FALHOU: last_run_at não gravado no recorrente sem post'; end if;
   select * into s from public.schedules where id = '7d0b0000-0000-4000-8000-0000000000a2';
-  if s.status::text <> 'failed' then raise exception 'FALHOU: único sem post deveria ser failed, está %', s.status; end if;
+  if s.status::text is distinct from 'failed' then raise exception 'FALHOU: único sem post deveria ser failed, está %', s.status; end if;
   select count(*) into n from public.notifications
    where tenant_id = '7d0b0000-0000-4000-8000-000000000001' and type = 'agendamento_sem_post'
      and href = '/painel/disparos' and body like '%"Check diário sem post" (diário)%';
@@ -89,7 +89,7 @@ declare
   n int;
 begin
   select * into s from public.schedules where id = '7d0b0000-0000-4000-8000-0000000000a3';
-  if s.status::text <> 'done' then raise exception 'FALHOU: agendamento com post deveria ser done, está %', s.status; end if;
+  if s.status::text is distinct from 'done' then raise exception 'FALHOU: agendamento com post deveria ser done, está %', s.status; end if;
   select count(*) into n from public.notifications
    where tenant_id = '7d0b0000-0000-4000-8000-000000000001' and type = 'agendamento_sem_post';
   if n <> 2 then raise exception 'FALHOU: o agendamento com post gerou notificação de órfão (total %)', n; end if;

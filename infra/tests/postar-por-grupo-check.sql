@@ -45,7 +45,7 @@ begin
   insert into public.subscriptions (tenant_id, plan_id, status)
   select t.id, (select p.id from public.plans p order by p.id limit 1), 'active'
   from (values (v_a), (v_b)) as t(id);
-  if not (app.tenant_concede_plano(v_a) and app.tenant_concede_plano(v_b)) then
+  if (app.tenant_concede_plano(v_a) and app.tenant_concede_plano(v_b)) is not true then
     raise exception 'FALHOU fixture: lojas de teste sem plano (public.plans vazio?)';
   end if;
 
@@ -184,9 +184,9 @@ begin
     if not exists (select 1 from unnest(v_f.proconfig) as c(cfg) where c.cfg like 'search_path=%') then
       raise exception 'FALHOU %: sem set search_path', v_f.sig;
     end if;
-    if has_function_privilege('anon', v_f.oid, 'EXECUTE')
+    if (has_function_privilege('anon', v_f.oid, 'EXECUTE')
        or has_function_privilege('authenticated', v_f.oid, 'EXECUTE')
-       or not has_function_privilege('service_role', v_f.oid, 'EXECUTE') then
+       or not has_function_privilege('service_role', v_f.oid, 'EXECUTE')) is not false then
       raise exception 'FALHOU privilégio de %: anon=% authenticated=% service_role=%', v_f.sig,
         has_function_privilege('anon', v_f.oid, 'EXECUTE'),
         has_function_privilege('authenticated', v_f.oid, 'EXECUTE'),
@@ -259,13 +259,13 @@ begin
   end if;
 
   -- pode_reabrir: só lotado abaixo do limiar. c tem 96 de 100.
-  if (select e.pode_reabrir from public.campaign_group_states(v_a, v_camp) as e
-      where e.whatsapp_group_id = 'pg-c@g.us') then
+  if ((select e.pode_reabrir from public.campaign_group_states(v_a, v_camp) as e
+      where e.whatsapp_group_id = 'pg-c@g.us')) is not false then
     raise exception 'FALHOU pode_reabrir: pg-c com 96 de 100 não pode reabrir';
   end if;
 
   -- Limiar: 95% da capacidade; capacidade 0 ou nula vale 1024.
-  if app.limiar_lotado(100) <> 95 or app.limiar_lotado(0) <> 972.8 or app.limiar_lotado(null) <> 972.8 then
+  if app.limiar_lotado(100) is distinct from 95 or app.limiar_lotado(0) is distinct from 972.8 or app.limiar_lotado(null) is distinct from 972.8 then
     raise exception 'FALHOU limiar: % % %', app.limiar_lotado(100), app.limiar_lotado(0), app.limiar_lotado(null);
   end if;
 
@@ -334,7 +334,7 @@ begin
   if v_g.lotado_em is distinct from now() - interval '2 days' or v_g.lotado_por is distinct from 'auto' then
     raise exception 'FALHOU cruzar descendo: lotado_em=% lotado_por=%', v_g.lotado_em, v_g.lotado_por;
   end if;
-  if not (select e.pode_reabrir from public.campaign_group_states(v_a, v_camp) as e where e.group_id = v_g_c) then
+  if (select e.pode_reabrir from public.campaign_group_states(v_a, v_camp) as e where e.group_id = v_g_c) is not true then
     raise exception 'FALHOU pode_reabrir: pg-c com 90 de 100 deveria poder reabrir';
   end if;
 
@@ -557,8 +557,8 @@ begin
     delete from public.engine_commands where tenant_id = v_a;
     v_bc := app.enqueue_broadcast(v_a, v_caso.id);
     v_got := pg_temp.jids_do_run(v_a, v_caso.id);
-    if v_bc.status is distinct from 'queued' or v_bc.total <> v_caso.total
-       or v_got is distinct from v_caso.jids then
+    if (v_bc.status is distinct from 'queued' or v_bc.total <> v_caso.total
+       or v_got is distinct from v_caso.jids) is not false then
       raise exception 'FALHOU disparo "%": status=% total=% jids=%', v_bc.name, v_bc.status, v_bc.total, v_got;
     end if;
   end loop;
@@ -567,7 +567,7 @@ begin
   -- a mensagem da regra. Nunca cai em "todos" (§7).
   delete from public.campaign_groups where tenant_id = v_a and id = v_camp2;
   v_bc := app.enqueue_broadcast(v_a, 'c0c0c0c0-0000-4000-8000-0000000000d5');
-  if v_bc.campaign_group_id is not null or v_bc.status is distinct from 'failed' or v_bc.total <> 0
+  if v_bc.campaign_group_id is not null or v_bc.status is distinct from 'failed' or v_bc.total is distinct from 0
      or v_bc.error is distinct from 'Nenhum grupo nesta regra agora.'
      or pg_temp.jids_do_run(v_a, 'c0c0c0c0-0000-4000-8000-0000000000d5') is not null then
     raise exception 'FALHOU campanha apagada: campanha=% status=% total=% erro=%',
@@ -626,7 +626,7 @@ begin
   update public.groups set members = 96 where tenant_id = v_a and id in (v_g_a, v_g_b, v_g_e);
 
   v_n := public.enviar_avisos_lotou(500);
-  if v_n < 2 then
+  if (v_n < 2) is not false then
     raise exception 'FALHOU aviso: enviou %, esperava ao menos 2', v_n;
   end if;
 
@@ -671,7 +671,7 @@ begin
   perform public.enviar_avisos_lotou(500);
 
   if (select count(*) from public.broadcasts b
-      where b.tenant_id in (v_a, v_b) and b.name like 'Aviso ao lotar · %') <> 2 then
+      where b.tenant_id in (v_a, v_b) and b.name like 'Aviso ao lotar · %') is distinct from 2 then
     raise exception 'FALHOU aviso: repetiu (segunda varredura ou depois de reabrir)';
   end if;
 end $$;
@@ -706,7 +706,7 @@ begin
   end if;
 
   v_n := public.enviar_avisos_lotou(100000);
-  if v_n <> 0 then
+  if v_n is distinct from 0 then
     raise exception 'FALHOU aviso não-admin: retorno %, esperava 0', v_n;
   end if;
   if exists (select 1 from public.broadcasts b
@@ -754,7 +754,7 @@ begin
   where tenant_id = v_b and id = v_g_alheio;
 
   v_n := public.enviar_avisos_lotou(100000);
-  if v_n <> 1 then
+  if v_n is distinct from 1 then
     raise exception 'FALHOU aviso contagem: retorno %, esperava 1 (só o pg-b, que ficou na fila)', v_n;
   end if;
   if not exists (select 1 from public.broadcasts b
@@ -772,9 +772,9 @@ begin
 
   -- Não tenta de novo a cada 30 s.
   v_n := public.enviar_avisos_lotou(100000);
-  if v_n <> 0
+  if v_n is distinct from 0
      or (select count(*) from public.broadcasts b
-         where b.tenant_id = v_b and b.name like 'Aviso ao lotar · %') <> 1 then
+         where b.tenant_id = v_b and b.name like 'Aviso ao lotar · %') is distinct from 1 then
     raise exception 'FALHOU aviso contagem: repetiu o aviso que falhou (retorno %)', v_n;
   end if;
 end $$;
@@ -806,7 +806,7 @@ begin
   where tenant_id = v_a and id = v_g_b;
 
   v_n := public.enviar_avisos_lotou(100000);
-  if v_n <> 1 then
+  if v_n is distinct from 1 then
     raise exception 'FALHOU frescor: retorno %, esperava 1 (só o pg-b, de 50 min)', v_n;
   end if;
   if exists (select 1 from public.broadcasts b

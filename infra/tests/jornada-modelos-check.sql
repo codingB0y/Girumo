@@ -25,7 +25,7 @@ begin
     if to_regclass(v_t) is null then
       raise exception 'FALHOU: tabela % ausente', v_t;
     end if;
-    if not (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_t)) then
+    if (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_t)) is not true then
       raise exception 'FALHOU: RLS desligado em %', v_t;
     end if;
     if (select count(*) from pg_policy p where p.polrelid = to_regclass(v_t)) <> 1
@@ -46,8 +46,8 @@ begin
        or has_any_column_privilege('authenticated', v_t, 'INSERT,UPDATE,REFERENCES') then
       raise exception 'FALHOU: authenticated deve ter só SELECT em %', v_t;
     end if;
-    if not (has_table_privilege('service_role', v_t, 'SELECT') and has_table_privilege('service_role', v_t, 'INSERT')
-            and has_table_privilege('service_role', v_t, 'UPDATE') and has_table_privilege('service_role', v_t, 'DELETE')) then
+    if (has_table_privilege('service_role', v_t, 'SELECT') and has_table_privilege('service_role', v_t, 'INSERT')
+            and has_table_privilege('service_role', v_t, 'UPDATE') and has_table_privilege('service_role', v_t, 'DELETE')) is not true then
       raise exception 'FALHOU: service_role sem SELECT/INSERT/UPDATE/DELETE em %', v_t;
     end if;
     if not exists (
@@ -79,10 +79,10 @@ begin
       raise exception 'FALHOU: função % ausente', v_f;
     end if;
     select * into v_p from pg_proc where oid = to_regprocedure(v_f);
-    if not ('search_path=""' = any (v_p.proconfig)) then
+    if ('search_path=""' = any (v_p.proconfig)) is not true then
       raise exception 'FALHOU: % sem search_path vazio', v_f;
     end if;
-    if v_p.prosecdef <> (v_f like '%site_publish%') then
+    if (v_p.prosecdef <> (v_f like '%site_publish%')) is not false then
       raise exception 'FALHOU: security definer errado em %', v_f;
     end if;
     if has_function_privilege('anon', v_f, 'EXECUTE') or has_function_privilege('authenticated', v_f, 'EXECUTE')
@@ -108,7 +108,7 @@ declare
 begin
   insert into public.site_settings (tenant_id, slug) values (ta, 'loja-exemplo-5a7e');
   select * into v_s from public.site_settings where tenant_id = ta;
-  if v_s.brand <> '{}'::jsonb or v_s.menu <> '[]'::jsonb or v_s.tracking <> '{}'::jsonb then
+  if v_s.brand is distinct from '{}'::jsonb or v_s.menu is distinct from '[]'::jsonb or v_s.tracking is distinct from '{}'::jsonb then
     raise exception 'FALHOU: site_settings com padrão errado: %', row_to_json(v_s);
   end if;
   update public.site_settings set tracking = '{"pixel": "123456789", "ga4": "G-ABC123"}' where tenant_id = ta;
@@ -116,8 +116,8 @@ begin
 
   insert into public.site_pages (id, tenant_id, path, name, model, model_version) values (p1, ta, '/grupo-vip', 'Grupo', 'grupo-vip', 1);
   select * into v_p from public.site_pages where id = p1;
-  if v_p.status <> 'rascunho' or v_p.draft <> '{}'::jsonb or v_p.published is not null or v_p.published_version is not null
-     or v_p.published_at is not null or v_p.hidden <> '{}' or v_p.confirmed <> '{}' or v_p.seo <> '{}'::jsonb or v_p.rev <> 1 then
+  if v_p.status is distinct from 'rascunho' or v_p.draft is distinct from '{}'::jsonb or v_p.published is not null or v_p.published_version is not null
+     or v_p.published_at is not null or v_p.hidden is distinct from '{}' or v_p.confirmed is distinct from '{}' or v_p.seo is distinct from '{}'::jsonb or v_p.rev is distinct from 1 then
     raise exception 'FALHOU: site_pages com padrão errado: %', row_to_json(v_p);
   end if;
 
@@ -134,7 +134,7 @@ begin
       raise exception 'FALHOU: aceitou o caminho reservado %', v_caminho;
     exception when check_violation then
       get stacked diagnostics v_constraint = constraint_name;
-      if v_constraint <> 'site_pages_path_reservado' then raise exception 'FALHOU: % recusado por %', v_caminho, v_constraint; end if;
+      if v_constraint is distinct from 'site_pages_path_reservado' then raise exception 'FALHOU: % recusado por %', v_caminho, v_constraint; end if;
     end;
   end loop;
   foreach v_caminho in array array['', 'grupo', '/Grupo', '/a/', '//a', '/a--b', '/-a', '/a-', '/a b', '/a?b=1', '/ç', '/a.html',
@@ -144,7 +144,7 @@ begin
       raise exception 'FALHOU: aceitou o caminho torto %', quote_literal(v_caminho);
     exception when check_violation then
       get stacked diagnostics v_constraint = constraint_name;
-      if v_constraint <> 'site_pages_path_formato' then raise exception 'FALHOU: % recusado por %', v_caminho, v_constraint; end if;
+      if v_constraint is distinct from 'site_pages_path_formato' then raise exception 'FALHOU: % recusado por %', v_caminho, v_constraint; end if;
     end;
   end loop;
 
@@ -190,7 +190,7 @@ begin
   insert into public.site_captures (tenant_id, whatsapp, event_id, tags) values
     (ta, '+5511900000000', 'check-m1', array_fill(repeat('ç', 40), array[12]));
   insert into public.site_captures (tenant_id, whatsapp, event_id) values (ta, '+5511900000000', 'check-m2');
-  if (select tags from public.site_captures where tenant_id = ta and event_id = 'check-m2') <> '{}' then
+  if (select tags from public.site_captures where tenant_id = ta and event_id = 'check-m2') is distinct from '{}' then
     raise exception 'FALHOU: cadastro sem etiqueta não ficou com lista vazia';
   end if;
 end $$;
@@ -211,19 +211,19 @@ declare
   v_esperado constant jsonb := '{"conteudo": {"titulo": "Um"}, "escondidas": ["prova"], "versao_do_modelo": 1}';
 begin
   update public.site_pages set draft = '{"titulo": "Um"}', hidden = '{prova}', rev = 2 where id = p1;
-  if public.site_publish(ta, p1, 2, por) <> 1 then raise exception 'FALHOU: a primeira versão não é 1'; end if;
+  if public.site_publish(ta, p1, 2, por) is distinct from 1 then raise exception 'FALHOU: a primeira versão não é 1'; end if;
   select * into v_p from public.site_pages where id = p1;
-  if v_p.status <> 'no_ar' or v_p.published <> v_esperado or v_p.published_version <> 1 or v_p.published_at is null
-     or v_p.rev <> 3 or v_p.draft <> '{"titulo": "Um"}'::jsonb then
+  if (v_p.status <> 'no_ar' or v_p.published <> v_esperado or v_p.published_version <> 1 or v_p.published_at is null
+     or v_p.rev <> 3 or v_p.draft <> '{"titulo": "Um"}'::jsonb) is not false then
     raise exception 'FALHOU: página publicada errada: %', row_to_json(v_p);
   end if;
   select * into v_v from public.site_page_versions where page_id = p1 and version = 1;
-  if v_v.tenant_id <> ta or v_v.content <> v_esperado or v_v.model_version <> 1 or v_v.published_by <> por then
+  if (v_v.tenant_id <> ta or v_v.content <> v_esperado or v_v.model_version <> 1 or v_v.published_by <> por) is not false then
     raise exception 'FALHOU: versão gravada errada: %', row_to_json(v_v);
   end if;
 
   update public.site_pages set draft = '{"titulo": "Dois"}', hidden = '{}' where id = p1;
-  if (select published from public.site_pages where id = p1) <> v_esperado then
+  if ((select published from public.site_pages where id = p1) <> v_esperado) is not false then
     raise exception 'FALHOU: mexer no rascunho mudou o que está no ar';
   end if;
 
@@ -237,9 +237,9 @@ begin
       v_erro := 'aceito';
     exception when raise_exception then v_erro := sqlerrm;
     end;
-    if v_erro <> v_caso.erro then raise exception 'FALHOU: % → %', v_caso.nome, v_erro; end if;
+    if (v_erro <> v_caso.erro) is not false then raise exception 'FALHOU: % → %', v_caso.nome, v_erro; end if;
   end loop;
-  if v_foto <> (select md5(p::text) || (select count(*) from public.site_page_versions) from public.site_pages p where id = p1) then
+  if (v_foto <> (select md5(p::text) || (select count(*) from public.site_page_versions) from public.site_pages p where id = p1)) is not false then
     raise exception 'FALHOU: publicar recusado gravou alguma coisa';
   end if;
 
@@ -248,17 +248,17 @@ begin
   select id into v_v.page_id from public.site_pages where tenant_id = tb;
   perform public.site_publish(tb, v_v.page_id, 1, null);
   for v_n in 2..20 loop
-    if public.site_publish(ta, p1, v_n + 1, null) <> v_n then raise exception 'FALHOU: versão fora de ordem em %', v_n; end if;
+    if (public.site_publish(ta, p1, v_n + 1, null) <> v_n) is not false then raise exception 'FALHOU: versão fora de ordem em %', v_n; end if;
   end loop;
-  if (select status from public.site_pages where id = p1) <> 'no_ar' then raise exception 'FALHOU: publicar não tirou da pausa'; end if;
-  if (select array[count(*), min(version)] from public.site_page_versions where page_id = p1) <> array[20, 1]::bigint[] then
+  if (select status from public.site_pages where id = p1) is distinct from 'no_ar' then raise exception 'FALHOU: publicar não tirou da pausa'; end if;
+  if ((select array[count(*), min(version)] from public.site_page_versions where page_id = p1) <> array[20, 1]::bigint[]) is not false then
     raise exception 'FALHOU: com 20 versões, já apagou';
   end if;
   perform public.site_publish(ta, p1, 22, null);
-  if (select array[count(*), min(version), max(version)] from public.site_page_versions where page_id = p1) <> array[20, 2, 21]::bigint[] then
+  if ((select array[count(*), min(version), max(version)] from public.site_page_versions where page_id = p1) <> array[20, 2, 21]::bigint[]) is not false then
     raise exception 'FALHOU: a 21ª versão não apagou (só) a primeira';
   end if;
-  if (select count(*) from public.site_page_versions where tenant_id = tb) <> 1 then
+  if (select count(*) from public.site_page_versions where tenant_id = tb) is distinct from 1 then
     raise exception 'FALHOU: a faxina de versões tocou em outra página';
   end if;
 end $$;
@@ -299,7 +299,7 @@ begin
       get stacked diagnostics v_constraint = constraint_name;
       v_erro := sqlstate || ' ' || coalesce(nullif(v_constraint, ''), sqlerrm);
     end;
-    if v_erro <> v_caso.estado || ' ' || v_caso.motivo then raise exception 'FALHOU: % → %', v_caso.nome, v_erro; end if;
+    if (v_erro <> v_caso.estado || ' ' || v_caso.motivo) is not false then raise exception 'FALHOU: % → %', v_caso.nome, v_erro; end if;
   end loop;
 
   begin
@@ -375,7 +375,7 @@ begin
       get stacked diagnostics v_constraint = constraint_name;
       v_erro := sqlstate || ' ' || coalesce(nullif(v_constraint, ''), sqlerrm);
     end;
-    if v_erro <> v_caso.estado || ' ' || v_caso.motivo then raise exception 'FALHOU: % → %', v_caso.nome, v_erro; end if;
+    if (v_erro <> v_caso.estado || ' ' || v_caso.motivo) is not false then raise exception 'FALHOU: % → %', v_caso.nome, v_erro; end if;
   end loop;
   insert into public.site_redirects (tenant_id, from_path, to_path, keep) values (tb, '/' || repeat('a', 119), '/produto/cabe', true);
 
@@ -441,12 +441,12 @@ begin
             set_config('request.jwt.claims', json_build_object('sub', v_user, 'role', 'authenticated')::text, true);
     foreach v_t in array array['site_settings', 'site_pages', 'site_page_versions', 'site_redirects'] loop
       execute format('select count(*) from public.%I where tenant_id = $1', v_t) into v_b using tb;
-      if v_b = 0 then raise exception 'FALHOU: a prova de leitura precisa de linha da loja B em %', v_t; end if;
+      if (v_b = 0) is not false then raise exception 'FALHOU: a prova de leitura precisa de linha da loja B em %', v_t; end if;
       set local role authenticated;
       execute format('select count(*) filter (where tenant_id = $1), count(*) filter (where tenant_id <> $1) from public.%I', v_t)
         into v_a, v_b using ta;
       reset role;
-      if v_b <> 0 or (v_a > 0) <> (v_user like '%d1') then
+      if (v_b <> 0 or (v_a > 0) <> (v_user like '%d1')) is not false then
         raise exception 'FALHOU: leitura de %: % linha(s) da loja A e % de outra', v_t, v_a, v_b;
       end if;
     end loop;

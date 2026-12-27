@@ -58,7 +58,7 @@ begin
   if v_claimed < 1 then raise exception 'FALHOU D: claim nao retornou o run'; end if;
   select status, lease_expires_at is not null into v_status, v_ok
     from automation_runs where id = v_run;
-  if v_status <> 'running' or not v_ok then
+  if (v_status <> 'running' or not v_ok) is not false then
     raise exception 'FALHOU D: esperado running com lease, veio % / lease=%', v_status, v_ok;
   end if;
 
@@ -69,7 +69,7 @@ begin
   -- ---------- F) advance agenda o proximo passo (wait 5min) ----------
   perform app.advance_automation_run(v_run, 1, now() + interval '5 minutes');
   select status, current_step into v_status, v_step from automation_runs where id = v_run;
-  if v_status <> 'pending' or v_step <> 1 then
+  if v_status is distinct from 'pending' or v_step is distinct from 1 then
     raise exception 'FALHOU F: esperado pending/step1, veio %/%', v_status, v_step;
   end if;
 
@@ -87,11 +87,11 @@ begin
   update automation_runs
     set status='running', lease_expires_at = now() - interval '10 minutes'
     where id = v_run;
-  if app.requeue_stale_automation_runs('5 minutes') <> 1 then
+  if app.requeue_stale_automation_runs('5 minutes') is distinct from 1 then
     raise exception 'FALHOU I: requeue nao devolveu o run orfao';
   end if;
   select status, attempts into v_status, v_step from automation_runs where id = v_run;
-  if v_status <> 'pending' or v_step <> 1 then
+  if v_status is distinct from 'pending' or v_step is distinct from 1 then
     raise exception 'FALHOU I: esperado pending/attempts=1, veio %/%', v_status, v_step;
   end if;
 
@@ -100,14 +100,14 @@ begin
   perform app.finish_automation_run(v_run, 'done');
   select status into v_status from automation_runs where id = v_run;
   select total_runs into v_runs from automations where id = v_auto;
-  if v_status <> 'done' or v_runs <> 1 then
+  if v_status is distinct from 'done' or v_runs is distinct from 1 then
     raise exception 'FALHOU J: esperado done/total_runs=1, veio %/%', v_status, v_runs;
   end if;
 
   -- ---------- K) nao re-finaliza run terminal (nao infla total_runs) ----------
   perform app.finish_automation_run(v_run, 'done');
   select total_runs into v_runs from automations where id = v_auto;
-  if v_runs <> 1 then raise exception 'FALHOU K: total_runs inflou para %', v_runs; end if;
+  if v_runs is distinct from 1 then raise exception 'FALHOU K: total_runs inflou para %', v_runs; end if;
 
   -- ---------- L) status invalido é rejeitado ----------
   begin

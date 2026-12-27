@@ -12,7 +12,7 @@ declare
   v_papel text;
   v_priv text;
 begin
-  if not (select relrowsecurity from pg_class where oid = 'public.setup_orders'::regclass) then
+  if (select relrowsecurity from pg_class where oid = 'public.setup_orders'::regclass) is not true then
     raise exception 'FALHOU: setup_orders sem RLS';
   end if;
   if exists (select 1 from pg_policy where polrelid = 'public.setup_orders'::regclass) then
@@ -41,7 +41,7 @@ declare
   v_dias interval;
 begin
   insert into public.setup_orders (tenant_id, opened_by) values (v_a, v_admin) returning expires_at - opened_at into v_dias;
-  if v_dias <> interval '30 days' then raise exception 'FALHOU: o prazo é de %', v_dias; end if;
+  if (v_dias <> interval '30 days') is not false then raise exception 'FALHOU: o prazo é de %', v_dias; end if;
   insert into public.setup_orders (tenant_id, opened_by, previous_plan_features) values (v_b, v_admin, '{}');
   if (select previous_plan_features from public.setup_orders where tenant_id = v_a) is not null
      or (select previous_plan_features from public.setup_orders where tenant_id = v_b) is distinct from array[]::text[] then

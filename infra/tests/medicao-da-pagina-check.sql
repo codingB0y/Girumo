@@ -21,7 +21,7 @@ begin
     end;
   end loop;
 
-  if not (select relrowsecurity from pg_class where oid = 'public.acquisition_events'::regclass) then
+  if (select relrowsecurity from pg_class where oid = 'public.acquisition_events'::regclass) is not true then
     raise exception 'FALHOU: acquisition_events sem RLS';
   end if;
   if exists (select 1 from pg_policy where polrelid = 'public.acquisition_events'::regclass) then

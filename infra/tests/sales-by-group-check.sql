@@ -25,7 +25,7 @@ begin
     if not has_function_privilege('service_role', v_f, 'EXECUTE') then
       raise exception 'FALHOU: service_role não executa %', v_f;
     end if;
-    if not (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p where p.oid = to_regprocedure(v_f)) then
+    if (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p where p.oid = to_regprocedure(v_f)) is not true then
       raise exception 'FALHOU: % sem security definer com search_path vazio', v_f;
     end if;
   end loop;
@@ -171,9 +171,9 @@ begin
         raise exception 'FALHOU: % (loja %): veio %, esperado %', c.nome, v_loja, v_veio, c.grupo;
       end if;
       -- O crédito da Jornada diz o mesmo.
-      if v_loja = c_jornada and exists (select 1 from public.journey_sales s where s.order_id = c.pedido)
+      if (v_loja = c_jornada and exists (select 1 from public.journey_sales s where s.order_id = c.pedido)
          and (select public.journey_sales_in_group(c_jornada, array[s.id]) = array[s.id] from public.journey_sales s where s.order_id = c.pedido)
-             <> (c.grupo is not null) then
+             <> (c.grupo is not null)) is not false then
         raise exception 'FALHOU: crédito e tela discordam: %', c.nome;
       end if;
     end loop;
@@ -195,10 +195,10 @@ begin
       raise exception 'FALHOU: nome do grupo (loja %)', v_loja;
     end if;
     -- Quem comprou duas vezes é uma compradora só.
-    if (select g.sales - g.buyers from public.sales_by_group(v_loja, c_de, c_ate) g where g.whatsapp_group_id = 'g1@g.us') <> 1 then
+    if (select g.sales - g.buyers from public.sales_by_group(v_loja, c_de, c_ate) g where g.whatsapp_group_id = 'g1@g.us') is distinct from 1 then
       raise exception 'FALHOU: compradoras (loja %)', v_loja;
     end if;
-    if public.sales_months(v_loja) <> array['2026-04', '2026-03'] then
+    if (public.sales_months(v_loja) <> array['2026-04', '2026-03']) is not false then
       raise exception 'FALHOU: meses com venda: %', public.sales_months(v_loja);
     end if;
   end loop;
@@ -209,7 +209,7 @@ begin
     values (v_bling, c_jornada, '5511900000201', 1000, '2026-03-06 12:00-03', 'bling');
   insert into public.journey_sales (tenant_id, order_id, bling_order_id, yampi_order_id, status, yampi_status, sold_at, value, phone_key)
     values (c_jornada, v_bling, 9001, 'y-9001', 'paga', 'paga', '2026-03-06 12:00-03', 1000, public.phone_key('5511900000201'));
-  if (select sum(g.total) from public.sales_by_group(c_jornada, c_de, c_ate) g) <> v_antes + 1000 then
+  if ((select sum(g.total) from public.sales_by_group(c_jornada, c_de, c_ate) g) <> v_antes + 1000) is not false then
     raise exception 'FALHOU: venda no Bling e na Yampi contou duas vezes';
   end if;
   -- Só na Yampi: conta a paga. Cancelada, em aberto, e venda apagada em Vendas (sem id nenhum), não.
@@ -218,18 +218,18 @@ begin
     (c_jornada, 'y-2', 'cancelada', 'cancelada', '2026-03-06 12:00-03', 4000, public.phone_key('5511900000201')),
     (c_jornada, 'y-3', 'aberta', 'aberta', '2026-03-06 12:00-03', 8000, public.phone_key('5511900000201')),
     (c_jornada, null, 'paga', null, '2026-03-06 12:00-03', 16000, public.phone_key('5511900000201'));
-  if (select sum(g.total) from public.sales_by_group(c_jornada, c_de, c_ate) g) <> v_antes + 3000 then
+  if ((select sum(g.total) from public.sales_by_group(c_jornada, c_de, c_ate) g) <> v_antes + 3000) is not false then
     raise exception 'FALHOU: venda só da Yampi';
   end if;
   -- Com o Bling ativo, a venda da Yampi espera chegar por ele.
   insert into public.bling_connections (tenant_id, status) values (c_jornada, 'ativa');
-  if (select sum(g.total) from public.sales_by_group(c_jornada, c_de, c_ate) g) <> v_antes + 1000 then
+  if ((select sum(g.total) from public.sales_by_group(c_jornada, c_de, c_ate) g) <> v_antes + 1000) is not false then
     raise exception 'FALHOU: com o Bling ativo, a venda só da Yampi contou';
   end if;
   delete from public.bling_connections where tenant_id = c_jornada;
   -- Com a Jornada desligada, só orders.
   update public.tenant_settings set journey_enabled = false where tenant_id = c_jornada;
-  if (select sum(g.total) from public.sales_by_group(c_jornada, c_de, c_ate) g) <> v_antes + 1000 then
+  if ((select sum(g.total) from public.sales_by_group(c_jornada, c_de, c_ate) g) <> v_antes + 1000) is not false then
     raise exception 'FALHOU: Jornada desligada somou venda da Yampi';
   end if;
 
@@ -238,8 +238,8 @@ begin
   select sum(value) into v_antes from public.orders where tenant_id = c_sem;
   insert into public.orders (tenant_id, phone, value, campaign_id, created_at)
     select c_sem, '', 1, v_campanha, '2026-05-10 12:00-03' from generate_series(1, 1200);
-  if (select row(x.total, x.sales) from public.sales_by_campaign(c_sem) x where x.campaign_id = v_campanha) is distinct from row(1200::numeric, 1200)
-     or (select sum(x.total) from public.sales_by_campaign(c_sem) x) <> v_antes + 1200 then
+  if ((select row(x.total, x.sales) from public.sales_by_campaign(c_sem) x where x.campaign_id = v_campanha) is distinct from row(1200::numeric, 1200)
+     or (select sum(x.total) from public.sales_by_campaign(c_sem) x) <> v_antes + 1200) is not false then
     raise exception 'FALHOU: soma por campanha';
   end if;
   if exists (select 1 from public.sales_by_group(c_sem, '2027-01-01', '2027-02-01')) then

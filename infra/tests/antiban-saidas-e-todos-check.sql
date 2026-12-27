@@ -53,7 +53,7 @@ begin
     raise exception 'FALHOU: app.exit_breaker ausente ou legível por anon/authenticated';
   end if;
 
-  if app.mention_all_daily_budget() <> 0 then
+  if app.mention_all_daily_budget() is distinct from 0 then
     raise exception 'FALHOU: orçamento de @todos diferente de 0 (20261103120000)';
   end if;
 end $$;
@@ -63,7 +63,7 @@ do $$
 declare r jsonb;
 begin
   r := public.avaliar_disjuntor_saidas('7a0b0000-0000-4000-8000-000000000001');
-  if (r->>'aberto')::boolean or r->>'motivo' is distinct from 'sem_envio' then
+  if ((r->>'aberto')::boolean or r->>'motivo' is distinct from 'sem_envio') is not false then
     raise exception 'FALHOU: sem envio deveria devolver sem_envio, veio %', r;
   end if;
 end $$;
@@ -96,7 +96,7 @@ do $$
 declare r jsonb;
 begin
   r := public.avaliar_disjuntor_saidas('7a0b0000-0000-4000-8000-000000000001');
-  if (r->>'aberto')::boolean or (r->>'saidas')::int <> 29 or (r->>'limite')::int <> 30 then
+  if ((r->>'aberto')::boolean or (r->>'saidas')::int <> 29 or (r->>'limite')::int <> 30) is not false then
     raise exception 'FALHOU: com 29 saídas válidas e limite 30 não deveria abrir, veio %', r;
   end if;
 end $$;
@@ -118,25 +118,25 @@ do $$
 declare r jsonb; r2 jsonb;
 begin
   r := public.avaliar_disjuntor_saidas('7a0b0000-0000-4000-8000-000000000001');
-  if not (r->>'aberto')::boolean or not (r->>'novo')::boolean or (r->>'cancelados')::int <> 2 then
+  if (not (r->>'aberto')::boolean or not (r->>'novo')::boolean or (r->>'cancelados')::int <> 2) is not false then
     raise exception 'FALHOU: a 30ª saída deveria abrir e cancelar 2, veio %', r;
   end if;
   if (select count(*) from app.exit_breaker b
        where b.tenant_id = '7a0b0000-0000-4000-8000-000000000001'
-         and b.until between now() + interval '5 hours 59 minutes' and now() + interval '6 hours 1 minute') <> 1 then
+         and b.until between now() + interval '5 hours 59 minutes' and now() + interval '6 hours 1 minute') is distinct from 1 then
     raise exception 'FALHOU: app.exit_breaker sem a pausa de 6 h';
   end if;
   if (select count(*) from public.engine_commands
        where tenant_id = '7a0b0000-0000-4000-8000-000000000001' and status = 'canceled'
-         and error like '%muita gente saiu dos grupos%') <> 2 then
+         and error like '%muita gente saiu dos grupos%') is distinct from 2 then
     raise exception 'FALHOU: fila não foi cancelada com o motivo do disjuntor';
   end if;
   r2 := public.avaliar_disjuntor_saidas('7a0b0000-0000-4000-8000-000000000001');
-  if (r2->>'novo')::boolean or not (r2->>'aberto')::boolean then
+  if ((r2->>'novo')::boolean or not (r2->>'aberto')::boolean) is not false then
     raise exception 'FALHOU: segunda avaliação deveria ver o disjuntor já aberto, veio %', r2;
   end if;
   if (select count(*) from public.notifications
-       where tenant_id = '7a0b0000-0000-4000-8000-000000000001' and type = 'antiban_saidas') <> 1 then
+       where tenant_id = '7a0b0000-0000-4000-8000-000000000001' and type = 'antiban_saidas') is distinct from 1 then
     raise exception 'FALHOU: deveria haver exatamente 1 notificação antiban_saidas';
   end if;
 end $$;
@@ -156,11 +156,11 @@ begin
   if n <> 0 then
     raise exception 'FALHOU: claim pegou % comando(s) com o disjuntor aberto', n;
   end if;
-  if (select error from public.engine_commands where id = '7a0b0000-0000-4000-8000-0000000000c4')
-       not like '%muita gente saiu dos grupos%' then
+  if ((select error from public.engine_commands where id = '7a0b0000-0000-4000-8000-0000000000c4')
+       not like '%muita gente saiu dos grupos%') is not false then
     raise exception 'FALHOU: comando parado durante o disjuntor deveria ser cancelado com o motivo dele';
   end if;
-  if (select status::text from public.engine_commands where id = '7a0b0000-0000-4000-8000-0000000000c3') <> 'queued' then
+  if (select status::text from public.engine_commands where id = '7a0b0000-0000-4000-8000-0000000000c3') is distinct from 'queued' then
     raise exception 'FALHOU: comando dentro da tolerância deveria seguir na fila';
   end if;
 end $$;

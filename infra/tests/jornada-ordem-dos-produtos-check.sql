@@ -35,7 +35,7 @@ begin
     if not has_function_privilege('service_role', v_f, 'EXECUTE') then
       raise exception 'FALHOU: service_role não executa %', v_f;
     end if;
-    if not (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p where p.oid = to_regprocedure(v_f)) then
+    if (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p where p.oid = to_regprocedure(v_f)) is not true then
       raise exception 'FALHOU: % sem security definer com search_path vazio', v_f;
     end if;
   end loop;
@@ -56,10 +56,10 @@ begin
   if (select array_agg(x order by x) from unnest(v_salvos) x) is distinct from array['101', '102'] then
     raise exception 'FALHOU: gravados %', v_salvos;
   end if;
-  if (select showcase from public.store_products where tenant_id = c_loja and sku_id = 101) <> c_antes || '{"ordem":10}' then
+  if ((select showcase from public.store_products where tenant_id = c_loja and sku_id = 101) <> c_antes || '{"ordem":10}') is not false then
     raise exception 'FALHOU: a ordem mexeu em outra chave';
   end if;
-  if (select showcase from public.store_products where tenant_id = c_loja and sku_id = 103) <> c_antes then
+  if ((select showcase from public.store_products where tenant_id = c_loja and sku_id = 103) <> c_antes) is not false then
     raise exception 'FALHOU: SKU fora do pedido mudou';
   end if;
   if exists (select 1 from public.store_products where tenant_id = c_outra and showcase <> c_antes) then
@@ -75,7 +75,7 @@ begin
   -- Duas abas, texto primeiro (103) e depois a ordem: os dois ficam.
   perform public.journey_product_showcase(c_loja, 103, c_texto);
   perform public.journey_product_order(c_loja, '[{"sku":"103","ordem":40}]');
-  if (select showcase from public.store_products where tenant_id = c_loja and sku_id = 103) <> c_texto || '{"ordem":40}' then
+  if ((select showcase from public.store_products where tenant_id = c_loja and sku_id = 103) <> c_texto || '{"ordem":40}') is not false then
     raise exception 'FALHOU: a ordem apagou o texto';
   end if;
 

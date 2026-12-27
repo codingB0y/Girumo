@@ -60,7 +60,7 @@ begin
   perform public.record_access(c_dona, c_loja, '203.0.113.20', true);
   update public.access_records set accessed_at = accessed_at - interval '1 microsecond' where auth_user_id = c_dona and source = 'entrada';
   perform public.record_access(c_dona, c_loja, '203.0.113.20', true);
-  if (select count(*) from public.access_records where auth_user_id = c_dona and source = 'entrada') <> 2 then
+  if (select count(*) from public.access_records where auth_user_id = c_dona and source = 'entrada') is distinct from 2 then
     raise exception 'FALHOU: a segunda entrada do dia não ficou';
   end if;
 
@@ -82,10 +82,10 @@ begin
     (c_loja, c_dona, '203.0.113.23', c_meia_noite, 'entrada');
   perform public.record_access(c_dona, c_loja, '203.0.113.22', false);
   perform public.record_access(c_dona, c_loja, '203.0.113.23', false);
-  if (select count(*) from public.access_records where auth_user_id = c_dona and ip = '203.0.113.22') <> 2 then
+  if (select count(*) from public.access_records where auth_user_id = c_dona and ip = '203.0.113.22') is distinct from 2 then
     raise exception 'FALHOU: o acesso de ontem segurou o de hoje';
   end if;
-  if (select count(*) from public.access_records where auth_user_id = c_dona and ip = '203.0.113.23') <> 1 then
+  if (select count(*) from public.access_records where auth_user_id = c_dona and ip = '203.0.113.23') is distinct from 1 then
     raise exception 'FALHOU: o acesso de hoje não segurou o segundo';
   end if;
 
@@ -126,7 +126,7 @@ begin
     (gen_random_uuid(), c_dona, now() - interval '40 days', (c_quatro_dias + interval '8 hours') at time zone 'utc', '203.0.113.27'),
     (gen_random_uuid(), c_outra, now() - interval '40 days', (c_quatro_dias + interval '12 hours') at time zone 'utc', '203.0.113.25');
 
-  if public.keep_access_records(c_loja, array[c_dona, c_outra]) <> 6 then raise exception 'FALHOU: a exclusão não copiou só o que faltava'; end if;
+  if public.keep_access_records(c_loja, array[c_dona, c_outra]) is distinct from 6 then raise exception 'FALHOU: a exclusão não copiou só o que faltava'; end if;
   select string_agg(case auth_user_id when c_dona then 'dona ' else 'outra ' end || host(ip) || ' ' || source || ' '
                     || (now() at time zone 'America/Sao_Paulo')::date - (accessed_at at time zone 'America/Sao_Paulo')::date, ', ' order by accessed_at)
     into v_lista from public.access_records where auth_user_id in (c_dona, c_outra) and source in ('sessao', 'aceite');
@@ -137,10 +137,10 @@ begin
   if not exists (select 1 from public.access_records where auth_user_id = c_dona and accessed_at = c_quatro_dias + interval '11 hours') then
     raise exception 'FALHOU: do mesmo dia não ficou o acesso mais recente';
   end if;
-  if public.keep_access_records(c_loja, array[c_dona]) <> 0 then raise exception 'FALHOU: repetir duplicou'; end if;
+  if public.keep_access_records(c_loja, array[c_dona]) is distinct from 0 then raise exception 'FALHOU: repetir duplicou'; end if;
 
   -- O pedido de exclusão entra mesmo com o dia registrado: é o último acesso.
-  if public.keep_access_records(c_loja, array[c_dona], '203.0.113.20') <> 1 then raise exception 'FALHOU: o pedido de exclusão não ficou'; end if;
+  if public.keep_access_records(c_loja, array[c_dona], '203.0.113.20') is distinct from 1 then raise exception 'FALHOU: o pedido de exclusão não ficou'; end if;
   -- E no lugar da sessão que ainda não estava gravada, mesmo com o relógio do Auth adiantado.
   insert into auth.sessions (id, user_id, created_at, refreshed_at, ip) values
     (gen_random_uuid(), c_dona, now() - interval '40 days', (now() + interval '1 millisecond') at time zone 'utc', '203.0.113.26');
@@ -148,7 +148,7 @@ begin
   select string_agg(source, ', ') into v_lista from public.access_records where auth_user_id = c_dona and ip = '203.0.113.26';
   if v_lista is distinct from 'exclusao' then raise exception 'FALHOU: o pedido de exclusão e a sessão do mesmo dia: %', v_lista; end if;
 
-  if (select count(*) from public.access_records where auth_user_id = c_dona) <> v_antes + 7 then
+  if ((select count(*) from public.access_records where auth_user_id = c_dona) <> v_antes + 7) is not false then
     raise exception 'FALHOU: a exclusão mexeu no que já estava gravado';
   end if;
 end $$;

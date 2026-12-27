@@ -227,25 +227,25 @@ declare
   a4 constant uuid := '6a7e0000-0000-4000-8000-0000000000a4';
   v_atual text[];
 begin
-  if public.reordenar_campanha(ta, a4, array['check-g5@g.us', 'check-g3@g.us'],
-                               array['check-g3@g.us', 'check-g5@g.us']) then
+  if (public.reordenar_campanha(ta, a4, array['check-g5@g.us', 'check-g3@g.us'],
+                               array['check-g3@g.us', 'check-g5@g.us'])) is not false then
     raise exception 'FALHOU: reordenou com esperado desatualizado (faltou check-g6)';
   end if;
-  if public.reordenar_campanha(ta, a4, array['check-g3@g.us', 'check-g5@g.us', 'check-g6@g.us'],
-                               array['check-g3@g.us', 'check-g5@g.us']) then
+  if (public.reordenar_campanha(ta, a4, array['check-g3@g.us', 'check-g5@g.us', 'check-g6@g.us'],
+                               array['check-g3@g.us', 'check-g5@g.us'])) is not false then
     raise exception 'FALHOU: nova sem check-g6 foi aceita';
   end if;
-  if public.reordenar_campanha(ta, a4, array['check-g3@g.us', 'check-g5@g.us', 'check-g6@g.us'],
-                               array['check-g3@g.us', 'check-g3@g.us', 'check-g5@g.us', 'check-g6@g.us']) then
+  if (public.reordenar_campanha(ta, a4, array['check-g3@g.us', 'check-g5@g.us', 'check-g6@g.us'],
+                               array['check-g3@g.us', 'check-g3@g.us', 'check-g5@g.us', 'check-g6@g.us'])) is not false then
     raise exception 'FALHOU: nova com repetido foi aceita';
   end if;
-  if public.reordenar_campanha(ta, a4, array['check-g3@g.us', 'check-g5@g.us', 'check-g6@g.us'],
-                               array['check-g3@g.us', 'check-g5@g.us', 'check-g6@g.us', 'check-g8@g.us']) then
+  if (public.reordenar_campanha(ta, a4, array['check-g3@g.us', 'check-g5@g.us', 'check-g6@g.us'],
+                               array['check-g3@g.us', 'check-g5@g.us', 'check-g6@g.us', 'check-g8@g.us'])) is not false then
     raise exception 'FALHOU: nova com grupo a mais foi aceita';
   end if;
-  if public.reordenar_campanha('6a7e0000-0000-4000-8000-000000000002', a4,
+  if (public.reordenar_campanha('6a7e0000-0000-4000-8000-000000000002', a4,
                                array['check-g3@g.us', 'check-g5@g.us', 'check-g6@g.us'],
-                               array['check-g3@g.us', 'check-g6@g.us', 'check-g5@g.us']) then
+                               array['check-g3@g.us', 'check-g6@g.us', 'check-g5@g.us'])) is not false then
     raise exception 'FALHOU: reordenou campanha de outra loja';
   end if;
   select group_ids into v_atual from public.campaign_groups where id = a4;
@@ -254,8 +254,8 @@ begin
   end if;
 
   -- Válido: esperado em qualquer ordem; o conflito antigo de check-g3 não trava.
-  if not public.reordenar_campanha(ta, a4, array['check-g3@g.us', 'check-g5@g.us', 'check-g6@g.us'],
-                                   array['check-g3@g.us', 'check-g6@g.us', 'check-g5@g.us']) then
+  if public.reordenar_campanha(ta, a4, array['check-g3@g.us', 'check-g5@g.us', 'check-g6@g.us'],
+                                   array['check-g3@g.us', 'check-g6@g.us', 'check-g5@g.us']) is not true then
     raise exception 'FALHOU: permutacao valida recusada';
   end if;
   select group_ids into v_atual from public.campaign_groups where id = a4;
@@ -264,9 +264,9 @@ begin
   end if;
 
   -- Repetido dentro da campanha some na ordem nova (A2 era [g7, g3, g7, g3]).
-  if not public.reordenar_campanha(ta, '6a7e0000-0000-4000-8000-0000000000a2',
+  if public.reordenar_campanha(ta, '6a7e0000-0000-4000-8000-0000000000a2',
                                    array['check-g3@g.us', 'check-g7@g.us'],
-                                   array['check-g3@g.us', 'check-g7@g.us']) then
+                                   array['check-g3@g.us', 'check-g7@g.us']) is not true then
     raise exception 'FALHOU: reordenar A2 (com repetido) recusado';
   end if;
   select group_ids into v_atual from public.campaign_groups where id = '6a7e0000-0000-4000-8000-0000000000a2';
