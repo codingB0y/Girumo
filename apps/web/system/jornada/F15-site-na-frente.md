@@ -14,6 +14,8 @@ Vale em `GET /s/_raiz[/<caminho>]` e em `/api/p/site/{cadastro,frete,sacola,vist
   e sem teste A/B): pode ficar guardada por esses segundos, **trocando o nonce no HTML e na CSP a cada entrega**. Sem o cabeçalho, não se guarda.
 - **`x-girumo-incompleta: 1`** quando uma leitura falhou e a página abriu sem o que viria dela (os produtos, por exemplo): se o site tem a página de hoje, ela é melhor.
 - **Nada sai `public`:** na Girumo a URL é a mesma para todas as lojas, e só a chave as separa.
+- **O Lead de um só:** o site que já avisa a Meta dos próprios cadastros manda `x-girumo-lead: site` em `/api/p/site/cadastro`. A Girumo grava o cadastro e a pessoa, devolve o link e o
+  `event_id` com `pixel: null`, e não manda o Lead da campanha, nem direto nem pela fila de conversões. O site usa esse `event_id`. Sem o cabeçalho, quem avisa é a Girumo, como sempre.
 - **Endereços:** `/_next/image`, `/fonts/` e `/api/p/media/` saem com `https://www.girumo.com.br`; `/r/<link>`, com o domínio de links da loja, ou com `/r/` na Girumo se ela não tem um.
 
 ### Quais endereços: `GET /api/p/site/frente`

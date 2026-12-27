@@ -6,7 +6,7 @@ import type { CustomDomain, DomainPurpose } from "@/lib/stores/custom-domains";
 
 import { caminhoValido } from "./caminho";
 import { montarContexto } from "./contexto";
-import { pelaFrente, type DepsDaFrente } from "./frente";
+import { pelaFrente, type DepsDaFrente, type Frente } from "./frente";
 import { lerMarca } from "./marca";
 import { MODELOS_PRONTOS } from "./registro";
 import { renderPagina } from "./render";
@@ -26,6 +26,7 @@ type Cadastro = Partial<Pick<CustomDomain, "status" | "hostname">> | null;
 function mundo(o: { site?: Cadastro; links?: Cadastro; quebra?: "chave" | "dominio" } = {}) {
   const lidos: string[] = [];
   const recebidos: Request[] = [];
+  const ditos: (Frente | undefined)[] = [];
   const linha = (tenantId: string, purpose: DomainPurpose, hostname: string, c: Cadastro | undefined): CustomDomain | null =>
     c === null
       ? null
@@ -50,11 +51,13 @@ function mundo(o: { site?: Cadastro; links?: Cadastro; quebra?: "chave" | "domin
   return {
     lidos,
     recebidos,
+    ditos,
     pedir: (req: Request, resposta: Response | (() => Response) = new Response("ok")) =>
       pelaFrente(
         req,
-        async (r) => {
+        async (r, frente) => {
           recebidos.push(r);
+          ditos.push(frente);
           return typeof resposta === "function" ? resposta() : resposta;
         },
         deps,
@@ -130,6 +133,14 @@ test("quem responde vê o pedido como se ele tivesse chegado no domínio da loja
   assert.equal(r.headers.get("x-forwarded-for"), IP);
   for (const nome of ["authorization", "x-girumo-ip", "x-real-ip", "x-vercel-ip-city", "x-vercel-ip-country-region"]) assert.equal(r.headers.get(nome), null, nome);
   for (const [nome, valor] of [["cookie", "_gj=1; b=2"], ["user-agent", "Celular"], ["origin", `https://${SITE}`], ["sec-gpc", "1"]]) assert.equal(r.headers.get(nome), valor, nome);
+});
+
+test("o site da frente diz que o Lead é dele; sem a chave o mesmo cabeçalho não quer dizer nada", async () => {
+  const m = mundo();
+  for (const cabecalhos of [{ "x-girumo-lead": "site" }, { "x-girumo-lead": "sim" }, {}]) await m.pedir(pedido("/api/p/site/cadastro", { cabecalhos: cabecalhos as Record<string, string> }));
+  await m.pedir(pedido("/api/p/site/cadastro", { ip: null, cabecalhos: { "x-girumo-lead": "site" } }));
+  assert.deepEqual(m.ditos, [{ leadDoSite: true }, { leadDoSite: false }, { leadDoSite: false }, undefined]);
+  assert.equal(m.recebidos[0].headers.get("x-girumo-lead"), null);
 });
 
 test("o corpo de um envio chega inteiro", async () => {

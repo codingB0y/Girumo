@@ -21,8 +21,12 @@ export type DepsDaFrente = typeof DEPS;
 
 /** O ip de quem visita: o do pedido é o do servidor do site. */
 const IP_DA_VISITA = "x-girumo-ip";
+/** `site`: quem avisa a Meta deste cadastro é o site da loja, com o `event_id` da resposta. */
+const DE_QUEM_E_O_LEAD = "x-girumo-lead";
+/** O que o site da frente diz do pedido. Só chega aqui com a chave dele. */
+export type Frente = { leadDoSite: boolean };
 /** Só da conversa entre os dois servidores. A cidade é a do servidor do site, não a de quem visita. */
-const DO_CAMINHO = ["authorization", IP_DA_VISITA, "x-real-ip", "x-vercel-ip-city", "x-vercel-ip-country-region"];
+const DO_CAMINHO = ["authorization", IP_DA_VISITA, DE_QUEM_E_O_LEAD, "x-real-ip", "x-vercel-ip-city", "x-vercel-ip-country-region"];
 
 const GIRUMO = `https://${PUBLIC_SITE_HOST}`;
 /** Começo de endereço, com ou sem o host: nem pedaço de um caminho maior nem trecho codificado. */
@@ -39,7 +43,7 @@ export async function lojaDaChave(req: Request, integracao: DepsDaFrente["integr
   return chave ? ((await integracao(hashDaChave(chave)))?.tenantId ?? null) : null;
 }
 
-export async function pelaFrente(req: Request, responder: (req: Request) => Promise<Response>, deps: DepsDaFrente = DEPS): Promise<Response> {
+export async function pelaFrente(req: Request, responder: (req: Request, frente?: Frente) => Promise<Response>, deps: DepsDaFrente = DEPS): Promise<Response> {
   const ip = req.headers.get(IP_DA_VISITA);
   if (ip === null || !isFirstPartyHost(hostnameFromHostHeader(req.headers.get("host")))) return responder(req);
 
@@ -58,7 +62,7 @@ export async function pelaFrente(req: Request, responder: (req: Request) => Prom
     console.error("[frente] loja não lida");
     return recusa(503, "erro");
   }
-  return comEnderecos(await responder(comoNoDominio(req, site, ip)), site, links);
+  return comEnderecos(await responder(comoNoDominio(req, site, ip), { leadDoSite: req.headers.get(DE_QUEM_E_O_LEAD) === "site" }), site, links);
 }
 
 /** O pedido como ele chegaria se o domínio da loja apontasse para cá. */

@@ -78,6 +78,8 @@ export type PedidoDeCadastro = {
   userAgent: string;
   ip: string | null;
   host: string;
+  /** O site da loja, na frente, já avisa a Meta com este `eventId`: aqui o cadastro é gravado, e o Lead não sai. */
+  leadDoSite?: boolean;
 };
 
 export type Cadastrado = { redirect: string | null; pixel: string | null; evento: string; eventId: string };
@@ -399,11 +401,11 @@ export async function cadastrar(p: PedidoDeCadastro, deps: DepsDoCadastro = DEPS
   // O da campanha ganha; sem ele, o do link, como no /r/ (que vai calar). Só o da campanha tem token para o servidor.
   // No quiz, sem pixel na campanha (ou sem campanha), o da loja: escolher campanha não pode calar o Lead.
   const reserva = [String(c?.link.metadata?.pixelId ?? ""), p.naPagina?.pixel ?? ""].find((id) => PIXEL_RE.test(id));
-  let pixel = !robo && podeIrAoMeta ? c?.meta.pixel_id || reserva || null : null;
+  let pixel = !robo && podeIrAoMeta && !p.leadDoSite ? c?.meta.pixel_id || reserva || null : null;
   // Um Lead por número e campanha (ou página, sem ela) em 24 h. O reenvio (mesmo id) passa: a Meta junta os dois.
   const repetido = () => deps.limitar(`cadastro-lead:${p.tenantId}:${c ? p.campanha?.id : p.naPagina?.paginaId}:${sha256(p.whatsapp).slice(0, 32)}`, 1, DIA_MS);
   if (pixel && gravado.novo && (await repetido())) pixel = null;
-  if (!robo && (pixel || !podeIrAoMeta) && gravado.novo && c?.meta.pixel_id && c.meta.capi_token) {
+  if (!robo && !p.leadDoSite && (pixel || !podeIrAoMeta) && gravado.novo && c?.meta.pixel_id && c.meta.capi_token) {
     const lead: LeadDaPagina = {
       meta: c.meta, cadastro, campanha: c.campanha.name, eventId: gravado.eventId, cadastroId: gravado.id,
       podeNaVersao: cookies.resposta?.c === 1 && !p.gpc ? cookies.resposta.versao : null, liberado: pixel !== null, repetido, identificada,
