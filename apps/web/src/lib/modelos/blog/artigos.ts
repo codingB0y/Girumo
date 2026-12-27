@@ -99,6 +99,9 @@ export function resumirArtigos(lidos: readonly ArtigoLido[]): ArtigoNaLista[] {
     const publicadoEm = datas?.publicadoEm ?? new Date(0).toISOString();
     const minutos = a.busca.minutos;
     const autorFoto = valorDe(c, "autor_foto") as ValorDeFoto | null;
+    const capa = (valorDe(c, "capa") as ValorDeFoto | null) ?? null;
+    const escolhida = typeof a.busca.imagem === "string" ? a.busca.imagem.trim() : "";
+    const imagemDoLink = escolhida || (capa && "midia" in capa ? capa.midia : "");
     const resumo: ArtigoNaLista = {
       caminho: a.caminho,
       titulo: linha("titulo"),
@@ -106,7 +109,8 @@ export function resumirArtigos(lidos: readonly ArtigoLido[]): ArtigoNaLista[] {
       categoria: linha("categoria"),
       autor: linha("autor"),
       ...(autorFoto ? { autorFoto } : {}),
-      capa: (valorDe(c, "capa") as ValorDeFoto | null) ?? null,
+      capa,
+      ...(imagemDoLink ? { imagemDoLink } : {}),
       publicadoEm,
       ...(datas ? { atualizadoEm: datas.atualizadoEm } : {}),
       minutos: typeof minutos === "number" && Number.isInteger(minutos) && minutos > 0 ? minutos : 1,

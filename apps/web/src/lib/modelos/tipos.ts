@@ -245,6 +245,8 @@ export type ArtigoNaLista = {
   /** A foto própria de quem escreveu; sem ela, o cartão usa a da página do blog. */
   autorFoto?: ValorDeFoto;
   capa: ValorDeFoto | null;
+  /** O id da mídia que o link do artigo mostra numa conversa: a escolhida em "Como aparece na busca", ou a capa. */
+  imagemDoLink?: string;
   /** ISO 8601. */
   publicadoEm: string;
   /** O mesmo `atualizadoEm` da página do artigo; ausente no que o cache guardou antes de ele existir. */

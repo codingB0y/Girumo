@@ -70,7 +70,7 @@ export function CartaoDaPagina({ modelo, resposta, conteudo, escondidas, produto
   }, [sujo, aoMudarSujo]);
 
   const prefixo = prefixoDoEndereco({ site: getPublicSiteUrl(), endereco: resposta.endereco, dominio, dominioDoSite, caminho: pagina.caminho });
-  const padrao = buscaPadrao({ modelo, conteudo, marca, escondidas });
+  const padrao = buscaPadrao({ modelo, conteudo, marca, escondidas, artigos: resposta.blog?.artigos });
   const imagem = b.imagem ?? padrao.imagem;
   const daPagina = imagem ? urlDaImagem(imagem, 640) : null;
   // Cada produto tem a busca dele: o cartão mostra a do primeiro (sem catálogo, a do exemplo), pela mesma função da página.

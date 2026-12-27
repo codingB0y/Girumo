@@ -746,6 +746,17 @@ test("blog fora do banco: o artigo abre mesmo assim, sem moldura; outra página 
   assert.equal(outra.pedidos.some((p) => p.startsWith("blog:")), false);
 });
 
+test("lista do blog: o link mostra a imagem do artigo mais novo até a loja escolher uma", async () => {
+  const imagem = async (busca: Record<string, unknown>) => {
+    const doBlog: PaginaLida = { ...doArtigo(), modelo: "blog", busca, publicada: { conteudo: { titulo: "Blog" }, escondidas: [], versaoDoModelo: 1 } };
+    const artigos = [{ ...naLista("/blog/novo"), imagemDoLink: "do-novo" }, { ...naLista("/blog/velho"), imagemDoLink: "do-velho" }];
+    const html = await (await cenario({ paginas: { "/blog": doBlog, "/blog/novo": doArtigo(), "/blog/velho": doArtigo() }, artigos }).abrir("/s/loja-a/blog")).text();
+    return /property="og:image" content="[^"]*media%2F([^&"]+)/.exec(html)?.[1];
+  };
+  assert.equal(await imagem({}), "do-novo");
+  assert.equal(await imagem({ imagem: "da-loja" }), "da-loja");
+});
+
 test("blog fora do banco: a lista responde 503, e não uma lista vazia", async (t) => {
   t.mock.method(console, "error", () => {});
   const doBlog: PaginaLida = { ...doArtigo(), modelo: "blog", publicada: { conteudo: { titulo: "Blog" }, escondidas: [], versaoDoModelo: 1 } };

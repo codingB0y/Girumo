@@ -8,7 +8,7 @@ import { lerMarca } from "../marca";
 import { modeloInicio } from "../inicio";
 import { blocos } from "../partes";
 import { buscaPadrao } from "../publicar";
-import type { BlocoRico } from "../tipos";
+import type { ArtigoNaLista, BlocoRico, Modelo } from "../tipos";
 import { modeloArtigo } from "./artigo";
 import { blocosDoArtigo, destinoNoTexto } from "./blocos";
 import { contarPalavras } from "../rico/blocos";
@@ -132,6 +132,19 @@ test("foto do autor do artigo: conferida como mídia da loja e cobra descrição
 
 test("o rosto de quem escreveu não vira a imagem da busca do artigo", () => {
   assert.equal(buscaPadrao({ modelo: modeloArtigo, conteudo: { titulo: "x", autor_foto: FOTO_DO_AUTOR }, marca, escondidas: [] }).imagem, null);
+});
+
+test("o link da lista mostra a imagem do artigo mais novo; sem artigo, a primeira foto da página; nenhum outro modelo segue os artigos", () => {
+  const [novo, velho] = ["novo", "velho"].map((n) => ({
+    caminho: `/blog/${n}`, titulo: n, texto: "", categoria: "", autor: "", capa: null, imagemDoLink: `img-${n}`, publicadoEm: "2026-11-01T12:00:00Z", minutos: 1,
+  }));
+  const imagem = (modelo: Modelo, artigos?: readonly ArtigoNaLista[]) =>
+    buscaPadrao({ modelo, conteudo: { titulo: "x", autor_foto: FOTO_DO_AUTOR }, marca, escondidas: [], artigos }).imagem;
+  assert.equal(imagem(modeloBlog, [novo, velho]), "img-novo");
+  assert.equal(imagem(modeloBlog, [{ ...novo, imagemDoLink: undefined }, velho]), FOTO_DO_AUTOR.midia);
+  assert.equal(imagem(modeloBlog, []), FOTO_DO_AUTOR.midia);
+  assert.equal(imagem(modeloBlog), FOTO_DO_AUTOR.midia);
+  assert.equal(imagem(modeloArtigo, [novo, velho]), null);
 });
 
 test("caixa em destaque: a nota com o fundo da marca", () => {

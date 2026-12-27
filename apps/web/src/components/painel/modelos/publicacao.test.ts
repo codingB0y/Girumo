@@ -7,6 +7,7 @@ import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
 import type { Aviso } from "@/lib/modelos/avisos";
 import type { Falta } from "@/lib/modelos/publicar";
 import type { Conteudo } from "@/lib/modelos/tipos";
+import { modeloBlog } from "@/lib/modelos/blog/lista";
 import { modeloProduto } from "@/lib/modelos/produto";
 import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
 
@@ -268,6 +269,7 @@ test("botões do cabeçalho em cada situação", () => {
   assert.doesNotMatch(pausada, />Pausar</);
 });
 
+const ARTIGO = { caminho: "/blog/x", titulo: "X", texto: "", categoria: "", autor: "", capa: null, publicadoEm: "2026-11-01T12:00:00Z", minutos: 1 };
 function cartao(resposta = RESPOSTA, modelo = modeloDeTeste, produtos: ProdutoDoEditor[] | null = null): string {
   return renderToStaticMarkup(createElement(CartaoDaPagina, {
     modelo, resposta, conteudo: modeloDeTeste.exemplo, escondidas: [], produtos, podeAgir: true,
@@ -290,6 +292,16 @@ test("cartão da página: endereço, busca com o padrão como sugestão e funil"
   assert.match(h, /Conta no funil /);
   const publicada = { ...RESPOSTA, pagina: { ...RESPOSTA.pagina, versao: 1 } };
   assert.match(cartao(publicada), /endereço antigo passa a levar para o novo/);
+});
+
+test("cartão da página do blog: a imagem do link é a do artigo mais novo até a loja enviar uma", () => {
+  const doBlog = (busca: Record<string, unknown>) => cartao({
+    ...RESPOSTA, pagina: { ...RESPOSTA.pagina, modelo: "blog", busca },
+    blog: { artigos: [{ ...ARTIGO, imagemDoLink: "do-novo" }, { ...ARTIGO, imagemDoLink: "do-velho" }], moldura: null },
+  }, modeloBlog);
+  assert.match(doBlog({}), /<figure[^>]*>[\s\S]*?<img src="[^"]*do-novo/);
+  assert.match(doBlog({ imagem: "da-loja" }), /<figure[^>]*>[\s\S]*?<img src="[^"]*da-loja/);
+  assert.doesNotMatch(doBlog({ imagem: "da-loja" }), /do-novo/);
 });
 
 test("cartão da página de produto: a ajuda das marcas e o exemplo já preenchido", () => {
