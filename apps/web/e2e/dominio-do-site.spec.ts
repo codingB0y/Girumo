@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
-  abrir, abrirBanco, ARTIGO_DA_A, cabecalho, GENTE, LINKS_DA_A, SITE_DA_A, SITE_DA_B, SITE_PENDENTE, semearDominios, TEM_BANCO, type Resposta,
+  abrir, abrirBanco, ARTIGO_DA_A, cabecalho, chaveDaLoja, GENTE, LINKS_DA_A, SITE_DA_A, SITE_DA_B, SITE_PENDENTE, semearDominios, TEM_BANCO, type Resposta,
 } from "./dominio-cenario";
 
 /**
@@ -105,17 +105,25 @@ test("o blog diz onde está o feed, e o navegador lê nele cada artigo no ar; se
     const texto = (dentro: ParentNode, tag: string) => dentro.querySelector(tag)?.textContent;
     return {
       erro: doc.querySelector("parsererror")?.textContent, titulo: texto(doc, "feed > title"), resumo: texto(doc, "feed > subtitle"), proprio: doc.querySelector('link[rel="self"]')?.getAttribute("href"),
+      hub: doc.querySelector('link[rel="hub"]')?.getAttribute("href"),
       artigos: [...doc.querySelectorAll("entry")].map((e) => [texto(e, "title"), e.querySelector("link")?.getAttribute("href"), texto(e, "published"), texto(e, "summary")]),
     };
   }, feed.corpo);
   expect(lido).toEqual({
-    erro: undefined, titulo: "Dicas da Loja Exemplo A", resumo: "Guias da loja A", proprio: `https://${SITE_DA_A}/blog/feed.xml`,
+    erro: undefined, titulo: "Dicas da Loja Exemplo A", resumo: "Guias da loja A", proprio: `https://${SITE_DA_A}/blog/feed.xml`, hub: "https://pubsubhubbub.appspot.com/",
     artigos: [["Peças & medidas", `https://${SITE_DA_A}${ARTIGO_DA_A}`, "2026-03-05T15:00:00.000Z", "Resumo do artigo"]],
   });
   for (const [host, caminho] of [[SITE_DA_B, "/blog/feed.xml"], [SITE_DA_A, "/vip/feed.xml"], [LINKS_DA_A, "/s/blog/feed.xml"], [LINKS_DA_A, "/blog/feed.xml"], ["www.girumo.com.br", "/s/e2e-dominio-a/blog/feed.xml"]]) {
     expect((await abrir(host, caminho)).status, `${host}${caminho}`).toBe(404);
   }
   expect((await abrir("www.girumo.com.br", "/s/e2e-dominio-a/blog")).corpo).not.toContain("atom+xml");
+});
+
+test("a chave dos avisos aos buscadores abre no domínio do site da loja, e só nele", async () => {
+  const { arquivo, texto } = chaveDaLoja(a);
+  const r = await abrir(SITE_DA_A, arquivo);
+  expect([r.status, cabecalho(r, "content-type"), r.corpo]).toEqual([200, ["text/plain; charset=utf-8"], texto]);
+  for (const host of [SITE_DA_B, LINKS_DA_A, "www.girumo.com.br"]) expect((await abrir(host, arquivo)).status, host).toBe(404);
 });
 
 test("a loja B não aparece no domínio da A; par, host sem dono, pendente e site desligado", async () => {

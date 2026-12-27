@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { after, before, beforeEach, test } from "node:test";
+import { after, before, beforeEach, test, type TestContext } from "node:test";
 
 import type { WorkStore } from "next/dist/server/app-render/work-async-storage.external";
 
@@ -268,6 +268,8 @@ let restaurarRota: RotaDeVersao;
 let verTeste: Rota, comecarRota: Rota, pararRota: Rota;
 let resultado: unknown;
 let tags: string[] = [];
+/** O que ficou para depois da resposta (`after`). */
+let depoisDaResposta: (() => Promise<void>)[] = [];
 let noEscopo: <T>(f: () => Promise<T>) => Promise<T>;
 const ambiente = process.env.NEXT_PUBLIC_SITE_URL;
 
@@ -283,7 +285,10 @@ before(async () => {
   (globalThis as { AsyncLocalStorage?: unknown }).AsyncLocalStorage = AsyncLocalStorage;
   const { workAsyncStorage } = await import("next/dist/server/app-render/work-async-storage.external");
   noEscopo = async (f) => {
-    const escopo = { route: "/api/site", incrementalCache: {}, pendingRevalidatedTags: [] as string[] };
+    const escopo = {
+      route: "/api/site", incrementalCache: {}, pendingRevalidatedTags: [] as string[],
+      afterContext: { after: (tarefa: () => Promise<void>) => void depoisDaResposta.push(tarefa) },
+    };
     try {
       return await workAsyncStorage.run(escopo as unknown as WorkStore, f);
     } finally {
@@ -313,6 +318,7 @@ beforeEach(() => {
   planoFora = false;
   antesDe = {};
   tags = [];
+  depoisDaResposta = [];
   resultado = { opcoes: [{ pessoas: 0, converteram: 0 }, { pessoas: 0, converteram: 0 }], fora: 0 };
 });
 
@@ -1067,6 +1073,117 @@ test("busca: imagem de outra loja ou que não existe é 400", async () => {
     assert.equal((await erroDe(r)).campo, "imagem");
   }
   assert.deepEqual(escritas(), []);
+});
+
+// ---- buscadores ----
+
+const siteDaLoja = (): void => {
+  banco.custom_domains = [{ id: randomUUID(), tenant_id: LOJA, hostname: "loja.test", alias_hostname: null, status: "active", purpose: "site" }];
+};
+
+/** O app em produção, com os buscadores respondidos aqui. `colhe` = roda o que ficou para depois da resposta e diz o que saiu. */
+function emProducao(t: TestContext, resposta: () => Response = () => new Response(null, { status: 202 })) {
+  const antes = process.env.NEXT_PUBLIC_APP_ENV;
+  process.env.NEXT_PUBLIC_APP_ENV = "production";
+  t.after(() => {
+    if (antes === undefined) delete process.env.NEXT_PUBLIC_APP_ENV;
+    else process.env.NEXT_PUBLIC_APP_ENV = antes;
+  });
+  const saiu: { para: string; metodo?: string; tipo: string | null; corpo: string }[] = [];
+  const deVerdade = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (para: string | URL | Request, o?: RequestInit) => {
+    const url = para instanceof Request ? para.url : String(para);
+    if (url.startsWith("http://127.0.0.1:")) return deVerdade(para, o);
+    saiu.push({ para: url, metodo: o?.method, tipo: new Headers(o?.headers).get("content-type"), corpo: String(o?.body) });
+    return resposta();
+  });
+  return {
+    async colhe() {
+      for (const tarefa of depoisDaResposta.splice(0)) await tarefa();
+      return saiu.splice(0);
+    },
+  };
+}
+const avisados = (saiu: { corpo: string }[]) => saiu.map((s) => (JSON.parse(s.corpo) as { urlList: string[] }).urlList);
+
+test("buscadores: publicar avisa depois da resposta, com o endereço no domínio do site; de novo sem mudar nada, não", async (t) => {
+  const { chaveDosAvisos } = await import("@/lib/modelos/buscadores");
+  siteDaLoja();
+  const { colhe } = emProducao(t);
+  assert.equal((await POSTPublicar()).status, 200);
+  assert.equal(depoisDaResposta.length, 1);
+  chamadas.length = 0;
+  assert.deepEqual(await colhe(), [{
+    para: "https://api.indexnow.org/indexnow", metodo: "POST", tipo: "application/json; charset=utf-8",
+    corpo: JSON.stringify({ host: "loja.test", key: chaveDosAvisos(LOJA), urlList: ["https://loja.test/grupo-vip"] }),
+  }]);
+  soDaLoja();
+  assert.equal((await POSTPublicar()).status, 200);
+  assert.equal(depoisDaResposta.length, 0, "nada mudou");
+  await PATCHRascunho({ titulo: "Outro título" });
+  assert.equal(depoisDaResposta.length, 0, "rascunho ninguém vê");
+  assert.equal((await POSTPublicar()).status, 200);
+  assert.deepEqual(avisados(await colhe()), [["https://loja.test/grupo-vip"]]);
+  assert.equal((await POSTRestaurar("1")).status, 200);
+  assert.deepEqual(avisados(await colhe()), [["https://loja.test/grupo-vip"]], "voltar versão também é publicar");
+});
+
+test("buscadores: pausar, religar, mudar a busca e o endereço também avisam", async (t) => {
+  siteDaLoja();
+  const { colhe } = emProducao(t);
+  await POSTPublicar();
+  await colhe();
+  const passos: [string, () => Promise<Response>, string[][]][] = [
+    ["pausar", () => POSTSituacao("pausada"), [["https://loja.test/grupo-vip"]]],
+    ["pausar o que já está pausado", () => POSTSituacao("pausada"), []],
+    ["busca de página pausada", () => PUTBusca(), []],
+    ["endereço de página pausada", () => PUTEndereco("/pausada"), []],
+    ["religar", () => POSTSituacao("no_ar"), [["https://loja.test/pausada"]]],
+    ["religar o que já está no ar", () => POSTSituacao("no_ar"), []],
+    ["pausar de novo", () => POSTSituacao("pausada"), [["https://loja.test/pausada"]]],
+    ["religar pelo publicar", () => POSTPublicar(), [["https://loja.test/pausada"]]],
+    ["título na busca", () => PUTBusca({ titulo: "Outro" }), [["https://loja.test/pausada"]]],
+    ["endereço", () => PUTEndereco("/natal"), [["https://loja.test/pausada", "https://loja.test/natal"]]],
+    ["o mesmo endereço", () => PUTEndereco("/natal"), []],
+    ["tirar da busca", () => PUTBusca({ aparecer: false }), [["https://loja.test/natal"]]],
+    ["fora da busca", () => PUTBusca({ titulo: "Mais outro" }), []],
+    ["voltar para a busca", () => PUTBusca({ aparecer: true }), [["https://loja.test/natal"]]],
+  ];
+  for (const [nome, muda, esperado] of passos) {
+    assert.equal((await muda()).status, 200, nome);
+    assert.deepEqual(avisados(await colhe()), esperado, nome);
+  }
+});
+
+test("buscadores: recusa, rascunho e ambiente que não é o de produção não agendam nada", async (t) => {
+  siteDaLoja();
+  await POSTPublicar();
+  assert.equal(depoisDaResposta.length, 0, "fora de produção");
+  emProducao(t);
+  for (const r of [await POSTPublicar({ rev: 1 }), await POSTSituacao("pausada", 1), await PUTBusca({ rev: 1 }), await PUTEndereco("/natal", 1)]) assert.equal(r.status, 409);
+  banco.site_pages.push(pagina(LOJA, VIP, "/rascunho"));
+  for (const r of [await PUTBusca({}, VIP), await PUTEndereco("/outro", undefined, VIP)]) assert.equal(r.status, 200);
+  assert.equal(depoisDaResposta.length, 0);
+});
+
+test("buscadores: aviso recusado, banco fora ou `after` que não existe nunca derrubam quem mudou a página", async (t) => {
+  siteDaLoja();
+  const log = t.mock.method(console, "error", () => undefined);
+  const { colhe } = emProducao(t, () => new Response("chave não confere", { status: 403 }));
+  assert.equal((await POSTPublicar()).status, 200);
+  await colhe();
+  await PATCHRascunho({ titulo: "Outro título" });
+  assert.equal((await POSTPublicar()).status, 200);
+  quebrado = { "GET custom_domains": "antes" };
+  assert.deepEqual(await colhe(), []);
+  quebrado = {};
+  // Fora de um pedido do Next o `after` lança.
+  assert.equal((await situacaoRota(pedir("POST", { rev: rev(), situacao: "pausada" }), ctx())).status, 200);
+  assert.equal(depoisDaResposta.length, 0);
+  const linhas = log.mock.calls.map((c) => String(c.arguments[0])).filter((l) => /aviso|buscadores/.test(l));
+  assert.equal(linhas.length, 3, JSON.stringify(linhas));
+  assert.equal(linhas[0], `[site] aviso IndexNow ${LOJA}: HTTP 403`);
+  assert.ok(linhas.every((l) => l.includes(LOJA) && !/loja\.test|grupo-vip/.test(l)), JSON.stringify(linhas));
 });
 
 // ---- versões ----

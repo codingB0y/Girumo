@@ -1,8 +1,11 @@
 // apps/web/src/lib/modelos/publicacao.ts
 import "server-only";
 
+import { after } from "next/server";
+
 import { campanhasDaLoja, resposta } from "@/lib/bio/painel-api";
 import { getPublicSiteUrl } from "@/lib/brand";
+import { isProduction } from "@/lib/environment";
 import { listarChats } from "@/lib/stores/chat-flows";
 import { getCustomDomain } from "@/lib/stores/custom-domains";
 import { registrarPaginasDoModelo } from "@/lib/stores/jornada-paginas-do-modelo";
@@ -16,6 +19,7 @@ import { faltaPedidoDeFrete } from "@/lib/stores/yampi-conexoes";
 
 import { avisosDaPublicacao, slugsDosLinks } from "./avisos";
 import { ehCaminhoDeRascunho, minutosDoArtigo, slugDoTitulo } from "./blog/artigos";
+import { avisarBuscadores } from "./buscadores";
 import { invalidarPaginaDoSite } from "./cache";
 import { conteudoSeguro, skusDoModelo } from "./campos";
 import { trocarLoja } from "./contexto";
@@ -56,6 +60,26 @@ export async function registrarNoFunil(tenantId: string, pagina: { modelo: strin
     await registrarPaginasDoModelo(tenantId, enderecos, funil);
   } catch (e) {
     console.error(`[site] jornada ${tenantId}: ${(e as Error).message}`);
+  }
+}
+
+/**
+ * Os buscadores ficam sabendo da mudança depois da resposta, e só em produção. `antes` = a página como estava. Nunca derruba
+ * quem chamou.
+ */
+export function avisarDaMudanca(tenantId: string, antes: PaginaDoEditor, caminho = antes.caminho): void {
+  if (!isProduction()) return;
+  const falhou = (e: unknown) => console.error(`[site] buscadores ${tenantId}: ${(e as Error).message}`);
+  try {
+    after(async () => {
+      try {
+        await avisarBuscadores(tenantId, await dominiosAtivos(tenantId), antes, caminho);
+      } catch (e) {
+        falhou(e);
+      }
+    });
+  } catch (e) {
+    falhou(e);
   }
 }
 
@@ -221,6 +245,8 @@ export async function publicarAPagina(o: {
   }
 
   await registrarNoFunil(tenantId, { modelo: pagina.modelo, caminho });
+  // Publicar de novo o que já está no ar não muda nada para ninguém.
+  if (versao !== pagina.versao || pagina.situacao !== "no_ar") avisarDaMudanca(tenantId, pagina, caminho);
   const url = enderecoPublico({ site: getPublicSiteUrl(), loja, dominios, caminho });
   const mudou = caminho === pagina.caminho ? {} : { caminho };
   return resposta({ rev, versao, url, situacao: "no_ar", avisos, ...mudou } satisfies RespostaDaPublicacao, 200);

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { falhou, resposta } from "@/lib/bio/painel-api";
 import { midiasPublicasDaLoja } from "@/lib/media-store";
 import { conflito, naoAchou, pedidoDeEscrita, recusa, REV_MAX, type RespostaDaBusca } from "@/lib/modelos/painel-api";
-import { invalidar } from "@/lib/modelos/publicacao";
+import { avisarDaMudanca, invalidar } from "@/lib/modelos/publicacao";
 import { paginaDaLoja, salvarPagina } from "@/lib/stores/site-paginas";
 
 export const runtime = "nodejs";
@@ -49,6 +49,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       if (pagina.versao !== null) invalidar(tenantId, [pagina.caminho]);
     }
     if (!salvo.ok) return conflito();
+    if (pagina.situacao === "no_ar") avisarDaMudanca(tenantId, pagina);
     return resposta({ rev: salvo.rev } satisfies RespostaDaBusca, 200);
   } catch (e) {
     return falhou("api/site/paginas/[id]/busca PUT", tenantId, e, "Não deu pra salvar a busca.");

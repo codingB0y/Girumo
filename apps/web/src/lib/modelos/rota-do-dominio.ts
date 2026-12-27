@@ -10,6 +10,7 @@ import { getTrackedLinkBySlug } from "@/lib/stores/tracked-links";
 
 import { feedDoBlog } from "./blog/feed";
 import { modeloBlog } from "./blog/lista";
+import { chaveDosAvisos } from "./buscadores";
 import { paginasDaBusca, produtosDaBusca } from "./cache";
 import { conteudoSeguro } from "./campos";
 import { enderecosMantidos } from "./endereco-mantido";
@@ -78,6 +79,8 @@ async function servir(pedido: Request, nonce: string, caminho: string, deps: Dep
   if (caminho === "/robots.txt") return doSite(robots(host));
   if (caminho === "/sitemap.xml") return doSite(sitemap(host, await enderecosDaBusca(loja, deps)));
   if (caminho === feedDaLoja(loja.mapa, deps.modelo)) return doSite(await feed(host, loja, caminho, deps));
+  const chave = chaveDosAvisos(loja.tenantId);
+  if (caminho === `/${chave}.txt`) return doSite(new Response(chave, { status: 200, headers: { ...DA_BUSCA, "content-type": "text/plain; charset=utf-8" } }));
   const icone = await iconeDoSite(caminho, loja.marca, deps.imagem);
   if (icone) return doSite(icone);
   return noSite(comNonce(pedido, nonce, ""), loja, caminho, slug, deps);

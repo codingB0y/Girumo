@@ -22,6 +22,7 @@ test("o feed diz de qual blog é, com o nome da loja, e traz cada artigo com o e
     "<title>Blog · Loja Exemplo</title>",
     "<subtitle>Guias da Loja Exemplo</subtitle>",
     '<link rel="self" href="https://loja-exemplo.test/blog/feed.xml"/>',
+    '<link rel="hub" href="https://pubsubhubbub.appspot.com/"/>',
     '<link rel="alternate" type="text/html" href="https://loja-exemplo.test/blog"/>',
     "<id>https://loja-exemplo.test/blog</id>",
     "<updated>2026-11-02T09:00:00.000Z</updated>",

@@ -21,4 +21,4 @@
 - O endereço do feed sai de `feedDaLoja(mapa, modelo)` (`rota-publica.ts`), e o arquivo, de `feedDoBlog` (`blog/feed.ts`, puro).
 - Texto da loja no XML passa por `paraXml`: a quebra de linha que vem do Word é um caractere que o XML não aceita, e um só faz o
   leitor recusar o arquivo inteiro.
-- O feed ainda não aponta para um hub (WebSub) nem alguém avisa os buscadores quando a loja publica: é o próximo PR.
+- O hub (WebSub) e o aviso aos buscadores quando a loja publica estão em `F20-aviso-aos-buscadores.md`.

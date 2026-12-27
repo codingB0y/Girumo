@@ -5,6 +5,7 @@ import type { ActiveDomain } from "@/lib/stores/custom-domains";
 
 import { modeloArtigo } from "./blog/artigo";
 import { modeloBlog } from "./blog/lista";
+import { chaveDosAvisos } from "./buscadores";
 import type { PaginaLida } from "./leitura";
 import { responderNoDominio, type DepsDoDominio } from "./rota-do-dominio";
 import { problemasDoHtml } from "./teste/conferir";
@@ -291,6 +292,19 @@ test("feed do blog: só o da página que está no ar; banco fora é 503, e não 
     assert.match(await r.text(), /Página não encontrada[\s\S]*Loja A/, caminho);
   }
   assert.equal((await mundo({ ...COM_BLOG, semBlog: true }).abrir("loja-a.test", "/blog/feed.xml")).status, 503);
+});
+
+test("a chave dos avisos abre no domínio da loja dona dela, sem mais nada no texto; a de outra loja, em lugar nenhum", async () => {
+  const m = mundo();
+  const doA = await m.abrir("loja-a.test", `/${chaveDosAvisos(A)}.txt`);
+  assert.deepEqual([doA.status, doA.headers.get("content-type"), await doA.text()], [200, "text/plain; charset=utf-8", chaveDosAvisos(A)]);
+  assert.equal(await (await m.abrir("www.loja-b.test", `/${chaveDosAvisos(B)}.txt`)).text(), chaveDosAvisos(B));
+  const daB = await m.abrir("loja-a.test", `/${chaveDosAvisos(B)}.txt`);
+  assert.equal(daB.status, 404);
+  assert.match(await daB.text(), /Página não encontrada[\s\S]*Loja A/);
+  await seco(await m.abrir("www.links-b.test", `/${chaveDosAvisos(B)}.txt`), "domínio de links");
+  await seco(await mundo({ desligada: true }).abrir("loja-a.test", `/${chaveDosAvisos(A)}.txt`), "páginas prontas desligadas");
+  assert.equal((await m.abrir("www.girumo.com.br", `/${chaveDosAvisos(A)}.txt`)).status, 404);
 });
 
 test("o topo da lista e de cada artigo diz onde está o feed; o das outras páginas não", async () => {
