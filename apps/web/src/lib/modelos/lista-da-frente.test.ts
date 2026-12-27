@@ -30,14 +30,20 @@ const MAPA: MapaDoSite = {
 };
 const MAPA_DA_B: MapaDoSite = { paginas: { "/so-da-b": "no_ar" }, modelos: { "/so-da-b": "grupo-vip" }, redirecionamentos: {}, mantidos: {} };
 
-function mundo(o: { frente?: string[] | null; site?: Partial<CustomDomain> | null; desligado?: boolean; mapa?: Partial<MapaDoSite>; quebra?: "chave" | "dominio" | "mapa" } = {}) {
+type Deps = NonNullable<Parameters<typeof responderLista>[1]>;
+const AJUSTES: AjustesDaLoja = { endereco: "loja", marca: { nome: "Loja" }, rastreio: { pixel: null, ga4: null } };
+
+function mundo(o: {
+  frente?: string[] | null; site?: Partial<CustomDomain> | null; desligado?: boolean; mapa?: Partial<MapaDoSite>; quebra?: "chave" | "dominio" | "mapa" | "produtos";
+  ajustes?: Partial<AjustesDaLoja>; produto?: object; brinde?: Awaited<ReturnType<Deps["brinde"]>>; aviso?: Awaited<ReturnType<Deps["aviso"]>>; medidor?: { chave: string };
+} = {}) {
   const lidos: string[] = [];
   const ler = <T>(o_que: string, valor: T): T => {
     lidos.push(o_que);
     if (o.quebra && o_que.startsWith(o.quebra)) throw new Error(`banco fora ${CHAVE_A.chave}`);
     return valor;
   };
-  const deps: NonNullable<Parameters<typeof responderLista>[1]> = {
+  const deps: Deps = {
     integracao: async (hash) => {
       const tenantId = hash === CHAVE_A.hash ? A : hash === CHAVE_B.hash ? B : null;
       return ler("chave", tenantId ? { tenantId, keyLast4: "", trackedLinkId: "", createdAt: "", rotatedAt: null, lastUsedAt: null } : null);
@@ -47,15 +53,22 @@ function mundo(o: { frente?: string[] | null; site?: Partial<CustomDomain> | nul
         id: "x", tenantId, purpose: uso, hostname: "loja-exemplo.com.br", aliasHostname: "www.loja-exemplo.com.br", verificationToken: "t",
         status: "active", lastError: null, checkedAt: null, verifiedAt: null, frontPaths: o.frente === undefined ? ["/*"] : o.frente, ...o.site,
       }),
-    ajustes: async (tenantId) => ler(`ajustes ${tenantId}`, o.desligado ? null : ({ endereco: "loja" } as unknown as AjustesDaLoja)),
+    ajustes: async (tenantId) => ler(`ajustes ${tenantId}`, o.desligado ? null : { ...AJUSTES, ...o.ajustes }),
     mapa: async (tenantId) => ler(`mapa ${tenantId}`, tenantId === A ? { ...MAPA, ...o.mapa } : MAPA_DA_B),
     modelo: modeloPronto,
+    produtos: async (tenantId) => ler(`produtos ${tenantId}`, [{ sku_id: 1, price: 100, ...o.produto }]),
+    brinde: async (tenantId) => ler(`brinde ${tenantId}`, o.brinde ?? null),
+    aviso: async (tenantId) => ler(`aviso ${tenantId}`, o.aviso ?? null),
+    medidor: async (tenantId) => ler(`medidor ${tenantId}`, o.medidor ?? null),
   };
   const pedir = (chave: string | null = CHAVE_A.chave) =>
     responderLista(new Request("https://www.girumo.com.br/api/p/site/frente", { headers: chave === null ? {} : { authorization: `Bearer ${chave}` } }), deps);
   return { lidos, pedir };
 }
-const lista = async (frente: string[] | null, o: Parameters<typeof mundo>[0] = {}) => (await mundo({ frente, ...o }).pedir()).json();
+const lista = async (frente: string[] | null, o: Parameters<typeof mundo>[0] = {}) => {
+  const { paginas, outras } = await (await mundo({ frente, ...o }).pedir()).json();
+  return { paginas, outras };
+};
 const erro = async (r: Response) => [r.status, ((await r.json()) as { error: string }).error, r.headers.get("cache-control")];
 
 test("só a loja dona da chave: sem chave, torta ou desconhecida, 401; e cada chave lê a sua", async () => {
@@ -65,8 +78,10 @@ test("só a loja dona da chave: sem chave, torta ou desconhecida, 401; e cada ch
   assert.deepEqual(await erro(await m.pedir(gerarChave().chave)), [401, "chave", "no-store"]);
   assert.deepEqual(m.lidos, ["chave"]);
 
-  assert.deepEqual(await (await m.pedir(CHAVE_B.chave)).json(), { paginas: ["/so-da-b"], outras: ["/"] });
-  assert.deepEqual(m.lidos.slice(2), [`dominio ${B} site`, `ajustes ${B}`, `mapa ${B}`]);
+  const { versao, ...daB } = await (await m.pedir(CHAVE_B.chave)).json();
+  assert.deepEqual(daB, { paginas: ["/so-da-b"], outras: ["/"] });
+  assert.match(versao, /^[\w-]{16}$/);
+  assert.deepEqual(m.lidos.slice(2), ["dominio", "ajustes", "mapa", "ajustes", "mapa", "produtos", "brinde", "aviso", "medidor"].map((l) => `${l} ${B}${l === "dominio" ? " site" : ""}`));
 });
 
 test("sem o domínio do site verificado: 409, que o site trata como lista vazia", async () => {
@@ -117,9 +132,30 @@ test("endereço mantido que não abre produto nenhum fica com o site da loja", a
   assert.deepEqual(await lista([KIT], { mapa: { mantidos: {} } }), { paginas: [], outras: [] });
 });
 
+test("a versão é a mesma enquanto as páginas mostram o mesmo, e outra quando algo nelas muda", async () => {
+  const versao = async (o: Parameters<typeof mundo>[0] = {}) => (await (await mundo(o).pedir()).json()).versao as string;
+  const de = await versao();
+  assert.equal(await versao(), de);
+  const mudancas: Record<string, Parameters<typeof mundo>[0]> = {
+    "página republicada": { mapa: { mudouEm: "2026-01-02T10:00:00+00:00" } },
+    "página pausada": { mapa: { paginas: { ...MAPA.paginas, "/blog": "pausada" } } },
+    "marca da loja": { ajustes: { marca: { nome: "Outro nome" } } },
+    "preço de um produto": { produto: { price: 101 } },
+    brinde: { brinde: { sku: "9", nome: "Brinde", minimo: 100, foto: null } },
+    "aviso de cookies": { aviso: { versao: 1 } },
+    medição: { medidor: { chave: "gs_0123456789abcdef" } },
+  };
+  const vistas = new Map([[de, "nada"]]);
+  for (const [caso, o] of Object.entries(mudancas)) {
+    const agora = await versao(o);
+    assert.equal(vistas.get(agora), undefined, caso);
+    vistas.set(agora, caso);
+  }
+});
+
 test("banco fora: 503 sem dizer o motivo, e nem a chave nem o erro vão para o log", async (t) => {
   const ditos: unknown[] = [];
   t.mock.method(console, "error", (...a: unknown[]) => void ditos.push(...a));
-  for (const quebra of ["chave", "dominio", "mapa"] as const) assert.deepEqual(await erro(await mundo({ quebra }).pedir()), [503, "erro", "no-store"], quebra);
-  assert.deepEqual(ditos, Array(3).fill("[frente] lista não lida"));
+  for (const quebra of ["chave", "dominio", "mapa", "produtos"] as const) assert.deepEqual(await erro(await mundo({ quebra }).pedir()), [503, "erro", "no-store"], quebra);
+  assert.deepEqual(ditos, Array(4).fill("[frente] lista não lida"));
 });

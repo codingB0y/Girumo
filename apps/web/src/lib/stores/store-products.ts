@@ -220,6 +220,18 @@ export async function listarCatalogo(tenantId: string): Promise<{ produtos: Prod
   };
 }
 
+/** Daqui para cima, vender uma unidade não muda a página: o carimbo da loja conta até 15 (`FAIXAS_DO_CARIMBO`). */
+const ESTOQUE_QUE_NAO_APARECE = 16;
+
+/**
+ * Tudo o que as páginas mostram de cada produto e usam para vender, como está no banco. Serve para saber se algo mudou
+ * (`modelos/lista-da-frente.ts`), não para desenhar: leva o link de pagamento e o que a loja escondeu.
+ */
+export async function lerProdutosParaAVersao(tenantId: string): Promise<object[]> {
+  const linhas = await lerTodas(tenantId, `${COLUNAS}, checkout_host, checkout_token`, false);
+  return linhas.map((l) => ({ ...l, stock: l.stock && Math.min(l.stock, ESTOQUE_QUE_NAO_APARECE) }));
+}
+
 /** Sobra para os 6 produtos que a página mostra, mesmo com muitas variações em cada um. */
 const PARECIDOS_LIDOS = 300;
 

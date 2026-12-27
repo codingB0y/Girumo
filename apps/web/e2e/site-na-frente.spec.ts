@@ -22,6 +22,8 @@ const GIRUMO = "www.girumo.com.br";
 /** Reservado para documentação (RFC 5737): nunca é de ninguém. */
 const IP = "203.0.113.7";
 const CHAVE = gerarChave();
+/** O código que muda junto com as páginas: é por ele que o site da loja sabe se a cópia que guardou ainda vale. */
+const VERSAO = expect.stringMatching(/^[\w-]{16}$/);
 
 let banco: SupabaseClient;
 let a = "";
@@ -101,10 +103,11 @@ test("a lista do que o site busca é o que a loja escolheu e está no ar, e cada
     const r = await banco.from("custom_domains").update({ front_paths }).eq("tenant_id", a).eq("purpose", "site");
     if (r.error) throw new Error(r.error.message);
   };
-  const com = (paginas: string[], outras: string[]) => [200, ["no-store"], { paginas, outras }];
+  const com = (paginas: string[], outras: string[]) => [200, ["no-store"], { paginas, outras, versao: VERSAO }];
   try {
     await escolher(null);
-    expect(await lista()).toEqual(com([], []));
+    // Sem endereço escolhido não há página para guardar, nem versão.
+    expect(await lista()).toEqual([200, ["no-store"], { paginas: [], outras: [] }]);
     // `/antiga` leva a `/vip`, e `/so-da-b` é de outra loja.
     await escolher(["/vip", "/antiga", "/so-da-b", "/e2e-dom-dobrado/*"]);
     expect(await lista()).toEqual(com(["/antiga", "/vip"], ["/e2e-dom-dobrado/"]));
@@ -115,7 +118,7 @@ test("a lista do que o site busca é o que a loja escolheu e está no ar, e cada
       "/antiga": [301, ["/vip"]], "/index.php": [301, ["/"]], "/produtos/Grupo%20VIP": [301, ["/vip"]],
       "/e2e-dom-direto": [302, [expect.stringMatching(/^https:\/\/chat\.whatsapp\.com\//)]],
     };
-    expect(tudo).toEqual({ paginas: ["/", "/e2e-dom-dobrado", "/escondida", "/vip", ...Object.keys(levam)].sort(), outras: ["/"] });
+    expect(tudo).toEqual({ paginas: ["/", "/e2e-dom-dobrado", "/escondida", "/vip", ...Object.keys(levam)].sort(), outras: ["/"], versao: VERSAO });
     for (const caminho of tudo.paginas) {
       const r = await daFrente(`/s/_raiz${caminho === "/" ? "" : caminho}`);
       expect([r.status, cabecalho(r, "location")], caminho).toEqual(levam[caminho] ?? [200, []]);
@@ -217,7 +220,9 @@ test("a página publicada muda de endereço e o site continua buscando o antigo 
     expect(religada.status(), await religada.text()).toBe(200);
 
     const lista = async () => JSON.parse((await abrir(GIRUMO, "/api/p/site/frente", { cabecalhos: { authorization: `Bearer ${chave.chave}` } })).corpo);
-    expect(await lista()).toEqual({ paginas: [de], outras: [] });
+    const antesDaMudanca = await lista();
+    expect(antesDaMudanca).toEqual({ paginas: [de], outras: [], versao: VERSAO });
+    expect(await lista(), "nada mudou, a versão também não").toEqual(antesDaMudanca);
 
     const { rev } = ok(await banco.from("site_pages").select("rev").eq("id", pagina).single()) as { rev: number };
     const r = await api.put(`/api/site/paginas/${pagina}/endereco`, { data: { rev, caminho: para } });
@@ -225,7 +230,9 @@ test("a página publicada muda de endereço e o site continua buscando o antigo 
     expect(await r.json()).toMatchObject({ caminho: para, url: `https://e2e-frente-endereco.test${para}`, dominioDoSite: "e2e-frente-endereco.test" });
     // A gravação compara a lista lida com a do banco: aqui, contra o PostgREST de verdade.
     expect(ok(await banco.from("custom_domains").select("front_paths").eq("tenant_id", loja).eq("purpose", "site").single())).toEqual({ front_paths: [de, para] });
-    expect(await lista()).toEqual({ paginas: [de, para].sort(), outras: [] });
+    const depois = await lista();
+    expect(depois).toEqual({ paginas: [de, para].sort(), outras: [], versao: VERSAO });
+    expect(depois.versao, "a página mudou, a versão também").not.toBe(antesDaMudanca.versao);
   } finally {
     await api.dispose();
     if (pagina) await banco.from("site_pages").delete().eq("tenant_id", loja).eq("id", pagina);

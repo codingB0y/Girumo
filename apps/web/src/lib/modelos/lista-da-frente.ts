@@ -1,10 +1,15 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import { naFrente } from "@/lib/custom-domains/frente";
+import { avisoDaLoja } from "@/lib/jornada/servidor";
 import { getCustomDomain } from "@/lib/stores/custom-domains";
 import { integracaoPelaChave } from "@/lib/stores/site-integrations";
+import { lerBrindeDaLoja } from "@/lib/stores/store-product-sync";
+import { lerProdutosParaAVersao } from "@/lib/stores/store-products";
 
-import { ajustesDaLoja, mapaDaLoja } from "./cache";
+import { ajustesDaLoja, mapaDaLoja, medidorDaLoja } from "./cache";
 import { enderecosMantidos } from "./endereco-mantido";
 import { lojaDaChave, recusa } from "./frente";
 import type { MapaDoSite } from "./leitura";
@@ -15,7 +20,10 @@ import { FILHOS } from "./rota-publica";
  * `GET /api/p/site/frente`: quais endereços o site da loja, que está na frente (`frente.ts`), busca aqui. Quem escolhe é
  * `custom_domains.front_paths`, e só sai o que existe agora: o site não pergunta pelo que a Girumo não tem.
  */
-const DEPS = { integracao: integracaoPelaChave, dominio: getCustomDomain, ajustes: ajustesDaLoja, mapa: mapaDaLoja, modelo: modeloPronto };
+const DEPS = {
+  integracao: integracaoPelaChave, dominio: getCustomDomain, ajustes: ajustesDaLoja, mapa: mapaDaLoja, modelo: modeloPronto,
+  produtos: lerProdutosParaAVersao, brinde: lerBrindeDaLoja, aviso: avisoDaLoja, medidor: medidorDaLoja,
+};
 
 export type ListaDaFrente = {
   /** Os endereços em que a Girumo responde no lugar do site da loja: a página, ou o caminho até ela se mudou de endereço. */
@@ -31,11 +39,23 @@ export async function responderLista(req: Request, deps = DEPS): Promise<Respons
     const site = await deps.dominio(tenantId, "site");
     if (site?.status !== "active") return recusa(409, "dominio");
     const lista = await listaDaFrente(tenantId, site.frontPaths ?? [], deps);
-    return Response.json(lista, { headers: { "cache-control": "no-store" } });
+    const versao = lista.paginas.length || lista.outras.length ? await versaoDasPaginas(tenantId, deps) : undefined;
+    return Response.json({ ...lista, versao }, { headers: { "cache-control": "no-store" } });
   } catch {
     console.error("[frente] lista não lida");
     return recusa(503, "erro");
   }
+}
+
+/**
+ * Outra a cada mudança no que as páginas mostram: é por ela que o site da loja sabe se a cópia que guardou ainda vale. O
+ * que não está aqui (chat desligado, link de campanha trocado, teste A/B que começou) chega quando a cópia é renovada.
+ */
+async function versaoDasPaginas(tenantId: string, deps: typeof DEPS): Promise<string> {
+  const lido = await Promise.all([
+    deps.ajustes(tenantId), deps.mapa(tenantId), deps.produtos(tenantId), deps.brinde(tenantId), deps.aviso(tenantId), deps.medidor(tenantId),
+  ]);
+  return createHash("sha256").update(JSON.stringify(lido)).digest("base64url").slice(0, 16);
 }
 
 /** O que a lista lê da loja. */

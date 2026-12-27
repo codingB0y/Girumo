@@ -55,6 +55,8 @@ export type MapaDoSite = {
   mantidos?: Record<string, string>;
   /** Caminho → modelo da página. Diz se `/produto` abre produto e quais são a Loja e o Catálogo. */
   modelos: Record<string, string>;
+  /** Quando uma destas páginas mudou pela última vez. Ausente no que o cache guardou antes de ela existir. */
+  mudouEm?: string;
 };
 
 export type FonteDoSite = {
@@ -102,6 +104,7 @@ export const fonteDoSite: FonteDoSite = {
       paginas: Object.fromEntries(paginas.map((p) => [p.caminho, p.situacao])),
       ...antigos,
       modelos: Object.fromEntries(paginas.map((p) => [p.caminho, p.modelo])),
+      mudouEm: paginas.map((p) => p.atualizadaEm).sort().at(-1),
     };
   },
   async blog(tenantId) {
