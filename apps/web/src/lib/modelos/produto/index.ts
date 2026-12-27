@@ -705,6 +705,7 @@ export const modeloProduto: Modelo = {
   nome: "Produto",
   descricao: "Uma página para cada produto, com fotos, vídeo, frete e a compra",
   funil: "catalogo",
+  corDoNavegador: "principal",
   filhos: "produto",
   prateleirasDaLoja: true,
   partes: PARTES,

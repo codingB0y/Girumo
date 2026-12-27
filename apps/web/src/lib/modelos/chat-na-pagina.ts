@@ -18,12 +18,13 @@ export const COMO_O_CHAT_ABRE: Campo = {
 };
 
 /**
- * O balão no celular: acima da barra, e fora da tela enquanto ela está fora (no alto, onde a página já tem o botão). Só
- * `translate` funciona: o carregador escreve o resto em linha, com `!important`. A conversa aberta não sai do lugar.
+ * O balão em toda largura que tem a barra do pé (até o tablet): acima dela, e fora da tela enquanto ela está fora (no alto,
+ * onde a página já tem o botão). Só `translate` funciona: o carregador escreve o resto em linha, com `!important`. A
+ * conversa aberta não sai do lugar.
  * `--barra` é a altura dela, que o script da página mede: o texto do botão pode quebrar em duas linhas.
  */
 export const CSS_DO_BALAO = `
-@media (max-width:760px){
+@media (max-width:899px){
 body:has(.barra)>iframe[data-girumo-chat-quadro=balao]{translate:0 calc(-1*var(--barra,71px))}
 body:has(.barra.off)>iframe[data-girumo-chat-quadro=balao]{translate:0 200%}
 }

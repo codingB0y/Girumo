@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { modeloArtigo } from "../src/lib/modelos/blog/artigo";
@@ -212,6 +212,55 @@ test("chat no botão, no celular: o balão espera a barra e fica acima dela; o t
   await expect(barra).toHaveClass(/off/);
   expect(await pe()).toBe(800);
   expect(erros).toEqual([]);
+});
+
+test("chat no botão, com o celular deitado e no tablet: o balão também fica acima da barra", async ({ page }) => {
+  for (const tela of [{ width: 844, height: 390 }, { width: 768, height: 1024 }]) {
+    await page.setViewportSize(tela);
+    expect((await page.goto(NO_BOTAO))?.status()).toBe(200);
+    const quadro = page.locator(`body > ${QUADRO}`), barra = page.locator(".barra");
+    await expect(quadro).toHaveCSS("visibility", "visible");
+    await page.evaluate(() => scrollTo(0, 1200));
+    await expect(barra).not.toHaveClass(/off/);
+    await expect.poll(async () => {
+      const [q, b] = [await quadro.boundingBox(), await barra.boundingBox()];
+      return Math.abs(q!.y + q!.height - b!.y);
+    }, { message: `${tela.width} px` }).toBeLessThanOrEqual(1);
+  }
+});
+
+test("iPhone com recorte na tela: em pé a barra encosta no pé, com o botão acima do risco do sistema; deitado, nenhum texto fica embaixo do recorte", async ({ page }) => {
+  const tela = await page.context().newCDPSession(page);
+  const recorte = (insets: { bottom: number; left?: number; right?: number }) => tela.send("Emulation.setSafeAreaInsetsOverride", { insets });
+  expect((await page.goto(PAGINA))?.status()).toBe(200);
+  await recorte({ bottom: 34 });
+  const barra = page.locator(".barra");
+  await page.evaluate(() => scrollTo(0, 1200));
+  await expect(barra).not.toHaveClass(/off/);
+  const pe = async (o: Locator) => { const c = (await o.boundingBox())!; return Math.round(800 - c.y - c.height); };
+  await expect.poll(() => pe(barra)).toBe(0);
+  expect(await pe(barra.locator("a").last())).toBeGreaterThanOrEqual(34);
+
+  await page.setViewportSize({ width: 844, height: 390 });
+  await recorte({ bottom: 21, left: 47, right: 47 });
+  const embaixo = await page.evaluate(() => {
+    const achados: string[] = [];
+    const textos = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (textos.nextNode()) {
+      const no = textos.currentNode, trecho = document.createRange();
+      trecho.selectNodeContents(no);
+      const c = trecho.getBoundingClientRect();
+      // Faixa que passa de lado, texto só para leitor de tela e menu fechado ficam fora da conta.
+      const passa = no.parentElement!.closest("script,style,.avisos,.esteira,.sr,.gs-sr,[inert]");
+      if (!no.textContent!.trim() || passa || !no.parentElement!.checkVisibility() || c.width < 2) continue;
+      if (c.left < 47 || c.right > 844 - 47) achados.push(`${Math.round(c.left)} a ${Math.round(c.right)}: ${no.textContent!.trim().slice(0, 40)}`);
+    }
+    return achados;
+  });
+  expect(embaixo).toEqual([]);
+  const sacola = (await page.locator("header .saco").boundingBox())!;
+  expect(sacola.x + sacola.width).toBeLessThanOrEqual(844 - 47);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
 test("chat no botão, com o chat fora: em 4 segundos o botão abre o WhatsApp", async ({ page }) => {
