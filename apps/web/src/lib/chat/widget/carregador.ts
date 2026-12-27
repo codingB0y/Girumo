@@ -147,10 +147,13 @@ function iniciar(w: Janela): void {
     const vv = w.visualViewport;
     const vista = { largura: w.innerWidth, altura: vv ? vv.height : w.innerHeight, topo: vv ? vv.offsetTop : 0 };
     const altura = encaixe ? alturaDoEncaixe(encaixe.getAttribute("data-altura")) : null;
-    pintar(quadro, estiloDoQuadro(pronto ? pedido : null, vista, altura, semBalao));
+    // Só há pedido depois do `pronto`.
+    pintar(quadro, estiloDoQuadro(pedido, vista, altura, semBalao));
+    // O modo, para o CSS da página: o balão pode dar lugar a uma barra dela, e a conversa aberta não.
+    quadro.setAttribute(ATRIBUTO_DO_QUADRO, pedido ? pedido.modo : "");
     // Encaixado fica no fluxo da página: sem camada por cima do cabeçalho fixo e dos modais do site.
     if (encaixe) quadro.style.setProperty("z-index", "auto", "important");
-    travar(pronto && !encaixe && pedido !== null && pedido.modo === "tela");
+    travar(!encaixe && pedido !== null && pedido.modo === "tela");
   }
 
   /** Cria o iframe se não há um na página, e troca o flutuante pelo encaixado se o bloco apareceu depois (SPA). */
@@ -165,7 +168,6 @@ function iniciar(w: Janela): void {
     pronto = false;
     pedido = null;
     const q = document.createElement("iframe");
-    q.setAttribute(ATRIBUTO_DO_QUADRO, "");
     q.title = "Chat";
     // Sem query: é a chave do cache da CDN. Tudo o que é da visita vai no `ola`.
     q.src = `${base}/chat/${id}`;

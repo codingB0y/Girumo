@@ -3,6 +3,7 @@
  * relativa). O cabeçalho e a gaveta são os da Loja. No fim, o que o original não tem: os fundos que se alternam quando
  * uma parte some, o chat encaixado e os ajustes para cor da loja.
  */
+import { CSS_DO_BALAO } from "../chat-na-pagina";
 import { CSS_DO_CABECALHO } from "../loja/css";
 import { CSS_DA_GAVETA_COMPLETA } from "../loja/gaveta";
 import { CSS_DA_SACOLA } from "../sacola/css";
@@ -297,4 +298,4 @@ body:has(.barra){padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 @media (prefers-reduced-motion:reduce){:where(.anima) .rv{opacity:1;transform:none;transition:none}.avisos-trilho,.cab-gaveta,.esteira ul,.faq p,.h-hero *{animation:none}.post-card,.post-card .foto img,.mapa img,.cats a,.btn-compra,.btn-2,.phone .capa{transition:none}.post-card:hover,.cats a:hover,.btn-compra:hover,.btn-2:hover{transform:none}}
 `;
 
-export const CSS = [FONTE, RAIZ, BASE, CSS_DO_CABECALHO, AJUSTES, CSS_DA_SACOLA, CSS_DA_GAVETA_COMPLETA].join("");
+export const CSS = [FONTE, RAIZ, BASE, CSS_DO_CABECALHO, AJUSTES, CSS_DO_BALAO, CSS_DA_SACOLA, CSS_DA_GAVETA_COMPLETA].join("");

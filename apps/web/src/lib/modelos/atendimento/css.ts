@@ -2,6 +2,8 @@
  * As cores da marca ficam nas variáveis do topo, com as do original como padrão. Onde o navegador tem cor relativa, os
  * azuis e o tom das etiquetas acompanham o matiz da cor que a loja escolher.
  */
+import { CSS_DO_BALAO } from "../chat-na-pagina";
+
 const CORES = `:root{--marca-principal:#173F68;--marca-destaque:#E98B2B;--marca-fundo:#FFFFFF;--marca-texto:#16304F;--marca-sobre-principal:#FFFFFF;--marca-sobre-destaque:#142A44;--marca-principal-no-fundo:#173F68;
 --noite:var(--marca-principal);--laranja:var(--marca-destaque);--tinta:var(--marca-texto);--tinta-btn:var(--marca-sobre-destaque);--gelo:#E9EAE4;--papel:#F6F6F2;--azul:#286AA6;--tinta-2:#4A6285;--escuro:#0C223A;--mostarda:#D7A85A;
 --fio:rgb(23 63 104 / .13);--sombra-2:0 14px 40px -20px rgb(23 63 104 / .35);--f:"Lexend","Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;--ease:cubic-bezier(.22,1,.36,1)}
@@ -257,4 +259,4 @@ body:has(>.at){padding-bottom:0}
 .at-hero .capa~.txt{padding:64px 0 88px;background:none}}
 `;
 
-export const CSS = `${FONTE}${CORES}${REGRAS}`;
+export const CSS = `${FONTE}${CORES}${REGRAS}${CSS_DO_BALAO}`;

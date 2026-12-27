@@ -251,6 +251,21 @@ test("busca: marcas resolvidas ou o texto some; nada de marca no título", () =>
   assert.equal(b.descricao, "Veja o catálogo da Loja Exemplo");
 });
 
+test("chat no botão: nada aberto na página, só de onde carregar; sem escolher, ou em 'pagina', o HTML é o mesmo, byte a byte", () => {
+  const hoje = desenhar();
+  assert.equal(desenhar({ conteudo: { ...TUDO, chat_abre: "pagina" } }), hoje);
+  const conteudo: Conteudo = { ...TUDO, chat_abre: "botao" };
+  const html = corpo(desenhar({ conteudo }));
+  assert.deepEqual(problemasDoHtml(desenhar({ conteudo })), []);
+  assert.doesNotMatch(html, /data-girumo-chat-inline|class="chat"|reserva/);
+  assert.match(html, new RegExp(`<div hidden data-chat="${CHAT}" data-src="[^"]*/chat/w\\.js"></div><a class="btn-l btn-wa" href="https://wa\\.me/[^"]*" data-girumo-chat-abrir`));
+  const abrem = (t: string) => t.match(/data-girumo-chat-abrir="" data-girumo-chat-contexto="[^"]*"/g);
+  assert.deepEqual(abrem(html), abrem(corpo(hoje)));
+  assert.doesNotMatch(corpo(desenhar({ conteudo, chats: [] })), /data-chat|data-src/);
+  assert.match(desenhar({ modo: "previa" }), /data-chat-aqui/);
+  assert.doesNotMatch(desenhar({ modo: "previa", conteudo }), /data-chat-aqui/);
+});
+
 const topoDe = (html: string) => /<header class="cab"[\s\S]*?<\/header>/.exec(html)![0];
 
 test("cabeçalho: os botões de conversa abrem o chat publicado, também sem WhatsApp", () => {

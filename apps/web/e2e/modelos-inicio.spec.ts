@@ -27,6 +27,9 @@ const ENDERECO_B = "e2e-inicio-b";
 /** Outra, com a Loja no ar e duas prateleiras. */
 const ENDERECO_C = "e2e-inicio-c";
 const CHAT = "gw_e2einiciolojaaaa";
+/** O da loja C, que abre no botão. */
+const CHAT_C = "gw_e2einiciolojaccc";
+const NO_BOTAO = `/s/${ENDERECO_C}/no-botao`;
 const PAGAR = "pagar.loja-exemplo.com.br";
 
 const produto = (sku_id: number, name: string, category: string, price: number) => ({
@@ -78,6 +81,17 @@ async function semearLoja(slug: string, endereco: string): Promise<string> {
   return id;
 }
 
+async function semearChat(dona: string, publico: string): Promise<void> {
+  const chat = ok(await banco.from("chat_flows").select("id, published_version").eq("tenant_id", dona).eq("public_id", publico).limit(1))[0] ?? ok(
+    await banco
+      .from("chat_flows")
+      .insert({ tenant_id: dona, public_id: publico, name: "Chat do início (e2e)", draft: ROTEIRO, settings: { destino: { tipo: "mensagem" } }, allowed_domains: [] })
+      .select("id, published_version")
+      .single(),
+  );
+  if (chat.published_version === null) ok(await banco.rpc("chat_publicar", { p_tenant: dona, p_flow: chat.id, p_roteiro: ROTEIRO, p_por: null }));
+}
+
 async function publicar(dona: string, caminho: string, model: string, versao: number, conteudo: unknown, hidden: string[] = []): Promise<void> {
   const achada = ok(await banco.from("site_pages").select("id, rev").eq("tenant_id", dona).eq("path", caminho).limit(1));
   const pagina = achada[0] ?? ok(
@@ -111,14 +125,7 @@ test.beforeAll(async () => {
   loja = await semearLoja(LOJA, ENDERECO);
   lojaB = await semearLoja(`${LOJA}-b`, ENDERECO_B);
   ok(await banco.from("store_products").upsert(PRODUTOS.map((p) => ({ tenant_id: loja, ...p })), { onConflict: "tenant_id,sku_id" }).select("sku_id"));
-  const chat = ok(await banco.from("chat_flows").select("id, published_version").eq("tenant_id", loja).eq("public_id", CHAT).limit(1))[0] ?? ok(
-    await banco
-      .from("chat_flows")
-      .insert({ tenant_id: loja, public_id: CHAT, name: "Chat do início (e2e)", draft: ROTEIRO, settings: { destino: { tipo: "mensagem" } }, allowed_domains: [] })
-      .select("id, published_version")
-      .single(),
-  );
-  if (chat.published_version === null) ok(await banco.rpc("chat_publicar", { p_tenant: loja, p_flow: chat.id, p_roteiro: ROTEIRO, p_por: null }));
+  await semearChat(loja, CHAT);
   await publicar(loja, "/produto", "produto", modeloProduto.versao, modeloProduto.exemplo);
   await publicar(loja, "/catalogo", "catalogo", modeloCatalogo.versao, modeloCatalogo.exemplo);
   await publicar(loja, "/blog/um", "artigo", modeloArtigo.versao, { ...modeloArtigo.exemplo, titulo: "Artigo do início", data: "05/03/2026", capa: foto(6) });
@@ -135,6 +142,8 @@ test.beforeAll(async () => {
   });
   await publicar(lojaC, "/produto", "produto", modeloProduto.versao, modeloProduto.exemplo);
   await publicar(lojaC, "/", "inicio", modeloInicio.versao, { ...conteudoDoInicio(), botao_comprar_abre: "produto" });
+  await semearChat(lojaC, CHAT_C);
+  await publicar(lojaC, "/no-botao", "inicio", modeloInicio.versao, { ...conteudoDoInicio(), chat: CHAT_C, chat_abre: "botao" });
 });
 
 let erros: string[] = [];
@@ -171,6 +180,48 @@ for (const largura of [360, 390, 768, 1280]) {
     expect(erros).toEqual([]);
   });
 }
+
+const QUADRO = "iframe[data-girumo-chat-quadro]";
+
+test("chat no botão, no celular: o balão espera a barra e fica acima dela; o toque abre a conversa por cima da página", async ({ page }) => {
+  expect((await page.goto(NO_BOTAO))?.status()).toBe(200);
+  const quadro = page.locator(`body > ${QUADRO}`), barra = page.locator(".barra"), botao = page.locator(".at-atende .btn-wa");
+  await expect(quadro).toHaveCSS("visibility", "visible");
+  await expect(page.locator("[data-girumo-chat-inline]")).toHaveCount(0);
+  // No alto, a barra está fora da tela e o balão também: ali a página já tem o botão.
+  await expect(barra).toHaveClass(/off/);
+  expect((await quadro.boundingBox())!.y).toBeGreaterThanOrEqual(800);
+
+  await botao.scrollIntoViewIfNeeded();
+  await expect(barra).not.toHaveClass(/off/);
+  await expect.poll(async () => {
+    const [q, b] = [await quadro.boundingBox(), await barra.boundingBox()];
+    return Math.abs(q!.y + q!.height - b!.y);
+  }).toBeLessThanOrEqual(1);
+
+  const rolagem = await page.evaluate(() => scrollY);
+  await botao.click();
+  await expect(page.frameLocator(QUADRO).getByRole("button", { name: "Quero escolher" })).toBeVisible();
+  // A conversa aberta fica na borda da tela: a regra do balão não vale para ela, nem no alto da página.
+  const pe = async () => { const q = await quadro.boundingBox(); return q!.y + q!.height; };
+  await expect.poll(pe).toBe(800);
+  await page.waitForTimeout(4200);
+  await expect(page).toHaveURL(new RegExp(`${NO_BOTAO}$`));
+  expect(await page.evaluate(() => scrollY)).toBe(rolagem);
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect(barra).toHaveClass(/off/);
+  expect(await pe()).toBe(800);
+  expect(erros).toEqual([]);
+});
+
+test("chat no botão, com o chat fora: em 4 segundos o botão abre o WhatsApp", async ({ page }) => {
+  await page.route(`**/chat/${CHAT_C}`, () => {}); // nunca responde
+  await page.route("https://wa.me/**", (r) => r.fulfill({ contentType: "text/html", body: "WhatsApp" }));
+  await page.goto(NO_BOTAO, { waitUntil: "domcontentloaded" }); // o "load" esperaria o quadro que não responde
+  await expect(page.locator(QUADRO)).toHaveCount(1);
+  await page.locator(".at-atende .btn-wa").click();
+  await expect(page).toHaveURL(/^https:\/\/wa\.me\/5511900000001/, { timeout: 6_000 });
+});
 
 test("o desenho dos ícones não ocupa lugar nem engole toque no alto da página", async ({ page }) => {
   for (const caminho of [PAGINA, `/s/${ENDERECO_C}/loja`, `${PAGINA}/produto/p-990001`]) {
