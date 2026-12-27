@@ -1,4 +1,5 @@
 import "server-only";
+import { acrescimosDaFrente } from "@/lib/custom-domains/frente";
 import { apexOf } from "@/lib/custom-domains/hostname";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -9,6 +10,8 @@ const TABLE = "custom_domains";
  */
 const COLS = "*";
 const UNIQUE_VIOLATION = "23505";
+/** O teto do CHECK `custom_domains_front_paths_check`. */
+const MAX_NA_FRENTE = 100;
 
 export type CustomDomainStatus = "pending" | "active";
 
@@ -191,6 +194,38 @@ export async function saveVerification(
     throw new Error(error.message);
   }
   return data ? { ok: true, domain: toDomain(data as Row) } : { ok: false, reason: "gone" };
+}
+
+/**
+ * Página publicada que mudou de endereço com o site da loja na frente: o novo entra em `front_paths`. Nunca derruba quem
+ * chamou, e só grava por cima do que leu: duas mudanças juntas não apagam o item uma da outra.
+ */
+export async function levarEnderecoNaFrente(tenantId: string, antigo: string, novo: string): Promise<void> {
+  const avisar = (o_que: string) => console.error(`[site] endereço na frente ${tenantId}: ${o_que}`);
+  try {
+    for (let tentativa = 0; tentativa < 2; tentativa++) {
+      const padroes = (await getCustomDomain(tenantId, "site"))?.frontPaths;
+      if (!padroes) return;
+      const mais = acrescimosDaFrente(padroes, antigo, novo);
+      const cabem = mais.slice(0, Math.max(0, MAX_NA_FRENTE - padroes.length));
+      if (cabem.length < mais.length) avisar("lista cheia");
+      if (!cabem.length) return;
+      const { data, error } = await getSupabaseAdmin()
+        .from(TABLE)
+        .update({ front_paths: [...padroes, ...cabem] })
+        .eq("tenant_id", tenantId)
+        .eq("purpose", "site")
+        // Lista vai no filtro como literal do Postgres; o formato dos itens não tem vírgula, aspas nem chave.
+        .eq("front_paths", `{${padroes.join(",")}}`)
+        .select("id");
+      if (error) throw new Error(error.message);
+      if (data.length) return;
+    }
+    avisar("não gravado");
+  } catch {
+    // Sem a mensagem: o erro do banco pode trazer a linha inteira.
+    avisar("não gravado");
+  }
 }
 
 export async function deleteCustomDomain({ tenantId, id }: Pick<CustomDomain, "tenantId" | "id">): Promise<void> {

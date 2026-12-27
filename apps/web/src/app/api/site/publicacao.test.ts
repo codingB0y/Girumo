@@ -110,7 +110,8 @@ function passa(linha: Linha, url: URL): boolean {
     if (NAO_FILTRA.has(coluna)) continue;
     const valor = linha[coluna] ?? null;
     if (filtro.startsWith("eq.")) {
-      if (String(valor) !== filtro.slice(3)) return false;
+      // Coluna de lista vai no filtro como literal do Postgres.
+      if ((Array.isArray(valor) ? `{${valor.join(",")}}` : String(valor)) !== filtro.slice(3)) return false;
     } else if (filtro.startsWith("in.(")) {
       if (!lista(filtro).includes(String(valor))) return false;
     } else if (filtro === "is.null") {
@@ -839,6 +840,40 @@ test("endereço: publicada grava o redirecionamento antes, invalida os dois e re
   assert.ok(tags.includes(noCaminho("/grupo-vip")) && tags.includes(noCaminho("/natal")));
   assert.ok(banco.journey_pages.some((p) => p.path === "/s/loja-exemplo/natal"));
   soDaLoja();
+});
+
+const naLista = () => banco.custom_domains[0].front_paths;
+
+test("endereço: com o site da loja na frente, o novo entra na lista antes do funil, e o antigo fica", async () => {
+  siteNaFrente(["/grupo-vip"]);
+  await POSTPublicar();
+  chamadas.length = 0;
+  const r = await PUTEndereco("/natal");
+  assert.deepEqual(await r.json(), { rev: 5, caminho: "/natal", url: "https://loja-exemplo.com.br/natal" });
+  assert.deepEqual(naLista(), ["/grupo-vip", "/natal"]);
+  assert.ok(banco.journey_pages.some((p) => p.host === "loja-exemplo.com.br" && p.path === "/natal"));
+  soDaLoja();
+});
+
+test("endereço: sem a frente cobrir o antigo, em rascunho ou sem site na frente, a lista não muda", async () => {
+  for (const [frente, publicar] of [[["/comprar"], true], [null, true], [["/grupo-vip"], false]] as const) {
+    banco = bancoInicial();
+    siteNaFrente(frente && [...frente]);
+    if (publicar) await POSTPublicar();
+    assert.equal((await PUTEndereco("/natal")).status, 200);
+    assert.deepEqual(naLista(), frente, JSON.stringify(frente));
+  }
+});
+
+test("endereço: mudança que não vale não mexe na lista, e a lista que não grava não derruba a mudança", async (t) => {
+  t.mock.method(console, "error", () => undefined);
+  siteNaFrente(["/grupo-vip"]);
+  await POSTPublicar();
+  assert.equal((await PUTEndereco("/natal", 1)).status, 409);
+  assert.deepEqual(naLista(), ["/grupo-vip"]);
+  quebrado["PATCH custom_domains"] = "antes";
+  assert.equal((await PUTEndereco("/natal")).status, 200);
+  assert.equal(daPagina().path, "/natal");
 });
 
 test("endereço: rev antigo, inválido, reservado e em uso não gravam; o mesmo é sem efeito", async () => {

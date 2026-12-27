@@ -7,6 +7,7 @@ import { conflito, naoAchou, pedidoDeEscrita, recusa, REV_MAX, type RespostaDoEn
 import { dominiosAtivos, invalidar, registrarNoFunil } from "@/lib/modelos/publicacao";
 import { conferirCaminho, enderecoPublico } from "@/lib/modelos/publicar";
 import { levarTesteAoEndereco } from "@/lib/modelos/teste-ab/no-painel";
+import { levarEnderecoNaFrente } from "@/lib/stores/custom-domains";
 import { ajustesDoSite } from "@/lib/stores/site-ajustes";
 import {
   gravarRedirecionamento, listarPaginas, paginaDaLoja, salvarPagina, type ResultadoDoRedirecionamento,
@@ -126,6 +127,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       }
       if (mudado instanceof Response) return mudado;
       rev = mudado;
+      // Antes do funil e da resposta: os dois perguntam se o site da loja busca o endereço novo.
+      if (publicada) await levarEnderecoNaFrente(tenantId, pagina.caminho, caminho);
       if (pagina.situacao === "no_ar") await registrarNoFunil(tenantId, { modelo: pagina.modelo, caminho });
       await levarTesteAoEndereco(tenantId, id, caminho);
     }

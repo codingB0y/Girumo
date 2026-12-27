@@ -8,6 +8,7 @@ import {
   deleteCustomDomain,
   getActiveDomainTenant,
   getCustomDomain,
+  levarEnderecoNaFrente,
   saveVerification,
 } from "./custom-domains";
 
@@ -15,6 +16,8 @@ import {
 type Pedido = { metodo: string; url: URL; corpo: unknown };
 const pedidos: Pedido[] = [];
 let resposta: { status: number; corpo: unknown } = { status: 200, corpo: [] };
+/** Respostas em ordem, para quem lê e grava mais de uma vez; vazia, vale `resposta`. */
+const fila: (typeof resposta)[] = [];
 
 const postgrest = createServer((req, res) => {
   let bruto = "";
@@ -27,9 +30,10 @@ const postgrest = createServer((req, res) => {
       url: new URL(req.url ?? "/", "http://postgrest.falso"),
       corpo: bruto ? JSON.parse(bruto) : undefined,
     });
-    res.statusCode = resposta.status;
+    const agora = fila.shift() ?? resposta;
+    res.statusCode = agora.status;
     res.setHeader("Content-Type", "application/json");
-    res.end(JSON.stringify(resposta.corpo));
+    res.end(JSON.stringify(agora.corpo));
   });
 });
 
@@ -46,6 +50,7 @@ after(() => {
 
 beforeEach(() => {
   pedidos.length = 0;
+  fila.length = 0;
 });
 
 const LINHA = {
@@ -220,4 +225,64 @@ test("ativação marca verified_at", async () => {
 test("domínio apagado no meio da verificação: gone", async () => {
   resposta = { status: 200, corpo: [] };
   assert.deepEqual(await saveVerification({ tenantId: "loja-a", id: "id-links" }, { status: "pending", lastError: "txt" }), { ok: false, reason: "gone" });
+});
+
+const lida = (front_paths: string[] | null) => ({ status: 200, corpo: [{ ...DO_SITE, front_paths }] });
+const GRAVOU = { status: 200, corpo: [{ id: "id-site" }] };
+const NAO_GRAVOU = { status: 200, corpo: [] };
+const gravadas = () => pedidos.filter((p) => p.metodo === "PATCH");
+
+test("endereço novo na frente: acrescenta sem tirar o antigo, na loja, no site e só sobre o que leu", async () => {
+  fila.push(lida(["/comprar", "/comprar/*"]), GRAVOU);
+  await levarEnderecoNaFrente("loja-a", "/comprar", "/loja");
+  assert.deepEqual(gravadas().map((p) => p.corpo), [{ front_paths: ["/comprar", "/comprar/*", "/loja", "/loja/*"] }]);
+  assert.deepEqual(filtros(gravadas()[0].url), { tenant_id: "eq.loja-a", purpose: "eq.site", front_paths: "eq.{/comprar,/comprar/*}" });
+});
+
+test("sem site na frente, ou endereço que não era dele: nada é gravado", async () => {
+  for (const front_paths of [null, [], ["/vip"]]) {
+    resposta = lida(front_paths);
+    await levarEnderecoNaFrente("loja-a", "/comprar", "/loja");
+  }
+  assert.deepEqual(gravadas(), []);
+});
+
+test("a lista mudou no meio: lê de novo e grava por cima da nova, uma vez só", async (t) => {
+  const ditos: unknown[] = [];
+  t.mock.method(console, "error", (...a: unknown[]) => void ditos.push(...a));
+  fila.push(lida(["/comprar"]), NAO_GRAVOU, lida(["/comprar", "/outra"]), GRAVOU);
+  await levarEnderecoNaFrente("loja-a", "/comprar", "/loja");
+  assert.deepEqual(gravadas().at(-1)?.corpo, { front_paths: ["/comprar", "/outra", "/loja"] });
+  assert.equal(filtros(gravadas().at(-1)!.url).front_paths, "eq.{/comprar,/outra}");
+  assert.deepEqual(ditos, []);
+
+  pedidos.length = 0;
+  fila.push(lida(["/comprar"]), NAO_GRAVOU, lida(["/comprar"]), NAO_GRAVOU);
+  await levarEnderecoNaFrente("loja-a", "/comprar", "/loja");
+  assert.equal(gravadas().length, 2);
+  assert.deepEqual(ditos, ["[site] endereço na frente loja-a: não gravado"]);
+});
+
+test("teto de 100 do banco: entra o que cabe, e o resto só vai para o log", async (t) => {
+  const ditos: unknown[] = [];
+  t.mock.method(console, "error", (...a: unknown[]) => void ditos.push(...a));
+  const cheia = (n: number) => ["/comprar", "/comprar/*", ...Array.from({ length: n - 2 }, (_, i) => `/p${i}`)];
+  fila.push(lida(cheia(100)));
+  await levarEnderecoNaFrente("loja-a", "/comprar", "/loja");
+  assert.deepEqual(gravadas(), []);
+  fila.push(lida(cheia(99)), GRAVOU);
+  await levarEnderecoNaFrente("loja-a", "/comprar", "/loja");
+  assert.deepEqual(gravadas()[0].corpo, { front_paths: [...cheia(99), "/loja"] });
+  assert.deepEqual(ditos, Array(2).fill("[site] endereço na frente loja-a: lista cheia"));
+});
+
+test("erro do banco, na leitura ou na escrita: não lança, e o log não leva dado da loja", async (t) => {
+  const ditos: unknown[] = [];
+  t.mock.method(console, "error", (...a: unknown[]) => void ditos.push(...a));
+  const erro = { status: 500, corpo: { code: "23514", message: "Failing row contains (loja-exemplo.com.br)" } };
+  for (const respostas of [[erro], [lida(["/comprar"]), erro]]) {
+    fila.push(...respostas);
+    await levarEnderecoNaFrente("loja-a", "/comprar", "/loja");
+  }
+  assert.deepEqual(ditos, Array(2).fill("[site] endereço na frente loja-a: não gravado"));
 });
