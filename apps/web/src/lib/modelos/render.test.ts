@@ -242,5 +242,7 @@ test("404 com a cara da loja: nome escapado, cor dela, noindex", () => {
   assert.match(html, /noindex/);
   assert.match(html, /href="\/s\/loja-exemplo"/);
   assert.match(html, /#AA0000/);
+  // O 404 não vai até a borda da tela: é a mesma resposta de sempre no domínio de links, que está em anúncio.
+  assert.match(html, /<meta name="viewport" content="width=device-width,initial-scale=1">/);
   assert.equal(renderNaoEncontrada({ marca: lerMarca(null), inicio: null, nonce: NONCE }).includes("<a "), false);
 });

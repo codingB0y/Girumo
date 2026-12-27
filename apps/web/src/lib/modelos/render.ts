@@ -147,10 +147,16 @@ const CSS_404 =
   "img{max-width:160px;max-height:96px}h1{margin:16px 0 8px;font-size:22px;line-height:1.25}p{margin:0}" +
   "a{display:inline-block;margin-top:20px;padding:13px 22px;border-radius:8px;background:var(--marca-principal);color:var(--marca-sobre-principal);text-decoration:none}";
 
+/**
+ * O 404 não tem nada na borda da tela, então não vai até ela. E ele também sai no domínio de links, que está em anúncio no ar:
+ * lá nada muda sem querer (`e2e/dominio-de-links.spec.ts`).
+ */
+const META_DO_404 = '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">';
+
 /** O 404 de uma loja que está no ar: nome, logo e cor dela. `inicio` = endereço da página inicial, se ela existe. */
 export function renderNaoEncontrada(o: { marca: Marca; inicio: string | null; nonce: string | null }): string {
   const nonce = nonceAttribute(o.nonce);
   const nome = escapeHtml(o.marca.nome);
   const logo = o.marca.logo ? urlDaImagem(o.marca.logo, 384) : null;
-  return `<!doctype html><html lang="pt-BR"><head>${META_DO_CELULAR}<meta name="robots" content="noindex"><title>Página não encontrada</title>${icone(o.marca, false)}<style${nonce}>${CSS_404}${variaveisDaMarca(o.marca, CSS_404)}</style></head><body><main>${logo ? `<img src="${escapeHtml(logo)}" alt="${nome}">` : nome ? `<p>${nome}</p>` : ""}<h1>Página não encontrada</h1><p>Ela mudou de endereço ou saiu do ar.</p>${o.inicio ? `<a href="${escapeHtml(o.inicio)}">Ir para o início</a>` : ""}</main></body></html>`;
+  return `<!doctype html><html lang="pt-BR"><head>${META_DO_404}<meta name="robots" content="noindex"><title>Página não encontrada</title>${icone(o.marca, false)}<style${nonce}>${CSS_404}${variaveisDaMarca(o.marca, CSS_404)}</style></head><body><main>${logo ? `<img src="${escapeHtml(logo)}" alt="${nome}">` : nome ? `<p>${nome}</p>` : ""}<h1>Página não encontrada</h1><p>Ela mudou de endereço ou saiu do ar.</p>${o.inicio ? `<a href="${escapeHtml(o.inicio)}">Ir para o início</a>` : ""}</main></body></html>`;
 }

@@ -11,6 +11,8 @@ Sem migração, sem campo novo, e a `versao` dos modelos não muda.
 - `corDoNavegador` do modelo (`principal`, `destaque`, `fundo` ou `texto`) é a cor da barra do navegador no celular, já com a cor
   da loja e o ajuste do contraste. Sem ele, o navegador decide. Hoje: `loja` e `produto` com a principal, `quiz` com o fundo.
 - O balão do chat fica acima da barra do pé em toda largura que tem a barra: até 899 px.
+- A página "não encontrada" da loja não muda: não tem nada na borda, e ela também responde no domínio de links, que está em
+  anúncio (`e2e/dominio-de-links.spec.ts` compara letra por letra).
 
 ## Passagem
 
