@@ -32,7 +32,7 @@ export const textoComQuebras = (c: Lista, campo: string): string => texto(c, cam
 /** Só `true` gravado liga. */
 export const ligado = (c: Lista, campo: string): boolean => valorDe(c, campo) === true;
 
-export function itens(c: ContextoDaPagina, campo: string): ItemDeLista[] {
+export function itens(c: Pick<ContextoDaPagina, "conteudo">, campo: string): ItemDeLista[] {
   const v = valorDe(c.conteudo, campo);
   return Array.isArray(v) ? (v as ItemDeLista[]).filter((i) => typeof i === "object" && i !== null) : [];
 }
@@ -69,6 +69,12 @@ export function ligadoNaLinha(c: ContextoDaPagina, skus: readonly string[], id: 
   return linhaQueDiz(c, campo, skus, (l) => ligado(l, id)) >= 0;
 }
 
+/** A foto `id` da linha deste produto; null sem ela. */
+export function fotoDaLinha(c: ContextoDaPagina, skus: readonly string[], id: string, campo = "extras"): ReturnType<ContextoDaPagina["foto"]> {
+  const i = linhaQueDiz(c, campo, skus, (l) => Boolean(l[id]));
+  return i < 0 ? null : c.foto(`${campo}.${i}.${id}`);
+}
+
 /**
  * A imagem do cartão de um produto NESTA página: a que a loja pôs na linha dele ou, sem ela, a primeira do produto. O
  * `alt` fica vazio: o nome está ao lado.
@@ -76,8 +82,7 @@ export function ligadoNaLinha(c: ContextoDaPagina, skus: readonly string[], id: 
 export function fotoDoCartao(
   c: ContextoDaPagina, p: { skus: readonly string[]; fotos: ProdutoNaPagina["fotos"] }, o: Omit<OpcoesDaFoto, "sizes"> & { sizes?: string }, campo = "extras",
 ): string {
-  const i = linhaQueDiz(c, campo, p.skus, (l) => Boolean(l.foto));
-  const sua = i < 0 ? null : c.foto(`${campo}.${i}.foto`);
+  const sua = fotoDaLinha(c, p.skus, "foto", campo);
   if (sua) return imagemDaFoto({ ...sua, alt: "" }, { ...o, sizes: o.sizes ?? "100vw" });
   return p.fotos[0] ? imagemDoProduto({ url: p.fotos[0].url, alt: "" }, o) : "";
 }

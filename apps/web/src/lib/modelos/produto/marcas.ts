@@ -1,7 +1,7 @@
 /** As marcas da página de produto (`{preco}`, `{produto}`…). Sem import: a tela Produtos confere o que foi digitado. */
 
 const MARCAS_DO_PRODUTO = [
-  "loja", "produto", "kit", "idades", "pecas", "unidade", "cada", "um", "varias", "ordinal", "no", "do", "os_outros", "preco_peca", "preco",
+  "loja", "produto", "kit", "idades", "pecas", "unidade", "cada", "um", "varias", "ordinal", "o", "os", "no", "do", "os_outros", "preco_peca", "preco",
   "total", "revenda", "sobra", "paga_em", "sobram", "lucro", "cnpj",
 ] as const;
 export type MarcaDoProduto = (typeof MARCAS_DO_PRODUTO)[number];

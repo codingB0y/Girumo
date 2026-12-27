@@ -4,6 +4,7 @@
  */
 import { SCRIPT_DO_CHAT, scriptDaBarra } from "../chat-na-pagina-script";
 import { SCRIPT_DO_MENU } from "../loja/menu";
+import { SCRIPT_DO_VIDEO } from "../video-no-toque";
 
 export const SCRIPT = `(function () {
   var d = document;
@@ -27,30 +28,5 @@ ${scriptDaBarra(".h-hero .ctas", ".h-hero h1")}
     todos(".rv").forEach(function (el) { rev.observe(el); });
   }
 
-  d.addEventListener("click", function (e) {
-    var b = e.target.closest && e.target.closest(".phone [data-video]");
-    if (!b) return;
-    var quadro = b.closest(".phone"), titulo = b.getAttribute("data-titulo") || "";
-    var arquivo = b.getAttribute("data-tipo") === "arquivo";
-    var v = d.createElement(arquivo ? "video" : "iframe");
-    var src = b.getAttribute("data-video");
-    v.setAttribute("aria-label", titulo);
-    if (arquivo) {
-      v.controls = true;
-      v.playsInline = true;
-      v.src = src;
-    } else {
-      v.title = titulo;
-      v.allow = "autoplay; fullscreen; encrypted-media; picture-in-picture";
-      v.referrerPolicy = "strict-origin-when-cross-origin";
-      v.src = src + (src.indexOf("?") < 0 ? "?" : "&") + "autoplay=1";
-    }
-    // Um vídeo por vez.
-    todos(".phone video").forEach(function (o) { o.pause(); });
-    quadro.appendChild(v);
-    quadro.classList.add("on");
-    v.focus({ preventScroll: true });
-    if (arquivo) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
-    else if (window.Girumo && window.Girumo.evento) window.Girumo.evento("video", { rotulo: titulo });
-  });
+${SCRIPT_DO_VIDEO}
 })();`.replace(/^ +/gm, "");

@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { iniciarHistorico } from "@/lib/modelos/editor";
 import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
+import { modeloCatalogo } from "@/lib/modelos/catalogo";
 import { modeloInicio } from "@/lib/modelos/inicio";
 import { modeloLoja } from "@/lib/modelos/loja";
 import { modeloProduto } from "@/lib/modelos/produto";
@@ -106,6 +107,31 @@ test("página publicada não oferece excluir; parte que pode esconder oferece", 
   const escondida = html({ rascunho: { conteudo: modeloDeTeste.exemplo, escondidas: ["beneficios"] } }, "beneficios");
   assert.match(escondida, />Mostrar esta parte</);
   assert.match(escondida, />escondida</);
+});
+
+test("catálogo com página por produto: as partes dela só com a opção ligada, e escolher uma abre um produto na prévia", () => {
+  const vitrine = { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] };
+  const produtos = ["Alfa", "Beta"].map((nome, i) => ({
+    sku: `10${i}`, produto: `p${i}`, nome: `Kit ${nome}`, slug: `kit-${nome.toLowerCase()}`, preco: 100, precoPromocional: null, temEstoque: true, fotos: [], categoria: null, vitrine,
+  }));
+  const tela = (cartao_abre: string, parte: string) => html({
+    modelo: modeloCatalogo, produtos, rascunho: { conteudo: { ...modeloCatalogo.exemplo, cartao_abre }, escondidas: [] },
+    resposta: { ...RESPOSTA, pagina: { ...RESPOSTA.pagina, modelo: "catalogo", caminho: "/catalogo" } },
+  }, parte);
+  const naPrevia = (h: string) => /srcDoc="([^"]*)"/i.exec(h)![1]!;
+  const daLista = tela("aqui", "ficha");
+  assert.match(daLista, />Página do produto</);
+  assert.doesNotMatch(naPrevia(daLista), /k-hero/);
+  assert.doesNotMatch(daLista, /Ver com o produto/);
+  const doProduto = tela("aqui", "pagina-conta");
+  assert.match(doProduto, /<h2[^>]*>Página do produto: conta da revenda<\/h2>/);
+  assert.match(naPrevia(doProduto), /k-hero[\s\S]*Kit Alfa/);
+  assert.match(doProduto, /Ver com o produto[\s\S]*Kit Alfa[\s\S]*Kit Beta/);
+  // Desligada depois de escolhida: o editor volta à primeira parte, e a prévia, à lista.
+  const desligada = tela("compra", "pagina-conta");
+  assert.doesNotMatch(desligada, />Página do produto/);
+  assert.match(desligada, new RegExp(`<h2[^>]*>${modeloCatalogo.partes[0]!.nome}</h2>`));
+  assert.doesNotMatch(naPrevia(desligada), /k-hero/);
 });
 
 test("situação do salvamento", () => {

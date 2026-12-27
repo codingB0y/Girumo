@@ -59,8 +59,14 @@ function htmlDaPrevia(p: Pick<Props, "modelo" | "resposta" | "conteudo" | "escon
  * dentro do iframe, que o Safari não entrega).
  */
 export function Previa({ modelo, resposta, conteudo, escondidas, produtos, largura, selecao, aoEscolherParte }: Props) {
-  // A página de produto é uma para todos: a loja escolhe com qual deles ver. Sem catálogo, o modelo mostra o de exemplo.
-  const opcoes = useMemo(() => (modelo.filhos === "produto" ? produtosDaPrevia(produtos) : []), [modelo, produtos]);
+  // A página de produto é uma para todos: a loja escolhe com qual deles ver. Sem catálogo, o modelo mostra o de exemplo. No
+  // catálogo, só as partes da página de um produto a abrem; as outras mostram a lista.
+  const doProduto = modelo.partes.some((p) => p.id === selecao.parte && p.doProduto);
+  const { caminho } = resposta.pagina;
+  const opcoes = useMemo(() => {
+    if (modelo.filhos === "produto") return produtosDaPrevia(produtos);
+    return doProduto ? (modelo.comPagina?.({ conteudo, produtos: produtosVisiveis(produtos), caminho }) ?? []) : [];
+  }, [modelo, produtos, doProduto, conteudo, caminho]);
   const [escolhido, setEscolhido] = useState("");
   const filho = (opcoes.find((o) => o.slug === escolhido) ?? opcoes[0])?.slug ?? null;
   const dados = useMemo(() => ({ modelo, resposta, conteudo, escondidas, produtos, filho }), [modelo, resposta, conteudo, escondidas, produtos, filho]);

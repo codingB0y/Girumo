@@ -329,8 +329,9 @@ export const FILHOS: Readonly<Record<NonNullable<Modelo["filhos"]>, Filhos>> = {
           if (typeof doFilho === "string") return doFilho;
           return {
             ...busca,
-            titulo: `${doFilho.titulo} · ${busca.titulo}`.slice(0, 120),
+            titulo: doFilho.inteiro ? doFilho.titulo : `${doFilho.titulo} · ${busca.titulo}`.slice(0, 120),
             descricao: doFilho.descricao.slice(0, 300) || busca.descricao,
+            imagem: doFilho.imagem ?? busca.imagem,
           };
         },
       };

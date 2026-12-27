@@ -59,7 +59,17 @@ export type Campo =
   /** `precisaDeUm`: item com todos esses campos vazios não aparece na página, e o editor avisa. */
   | (Base & { tipo: "lista"; min: number; max: number; item: readonly Campo[]; precisaDeUm?: { campos: readonly string[]; aviso: string } });
 
-export type Parte = { id: string; nome: string; podeEsconder?: true; campos: readonly Campo[] };
+export type Parte = {
+  id: string;
+  nome: string;
+  podeEsconder?: true;
+  campos: readonly Campo[];
+  /**
+   * A parte é da página de um produto que o modelo de lista também atende, e só vale com `campo` em `valor`. Fora disso o
+   * editor não a mostra e ela não trava publicar; escolhida, a prévia abre um produto.
+   */
+  doProduto?: { campo: string; valor: string };
+};
 
 export type Foco = { x: number; y: number }; // 0..1, como no link da bio
 export type ValorDeFoto =
@@ -133,6 +143,8 @@ export type Modelo = {
   exemplo: Conteudo;
   /** Igual ao original; nenhum style= no HTML. As cores da marca: ver `variaveisDaMarca`. */
   css: string;
+  /** O CSS que só esta visita usa, depois de `css`: o da página de um produto dentro do catálogo. */
+  cssDaPagina?(c: ContextoDaPagina): string;
   /** HTML por concatenação, tudo por `escapeHtml` (ou pelas funções de `partes.ts`). */
   corpo(c: ContextoDaPagina): string;
   /** Recebe `brinde` no contexto, na página e na prévia. */
@@ -145,13 +157,20 @@ export type Modelo = {
    * `filhos: "categoria"`: o título e a descrição da página de `c.filho`. `"vazio"` = a categoria existe e não tem o que
    * mostrar (leva à geral); `"nao_existe"` = 404. `conhecidas` = os slugs de toda categoria que a loja já teve.
    */
-  resolverFilho?(c: ContextoDaPagina, conhecidas: readonly string[]): { titulo: string; descricao: string } | "vazio" | "nao_existe";
+  resolverFilho?(c: ContextoDaPagina, conhecidas: readonly string[]): FilhoNaBusca | "vazio" | "nao_existe";
+  /** `filhos: "categoria"`: os produtos que também têm página embaixo desta (`<caminho>/<slug>`), na ordem da lista. */
+  comPagina?(c: OndeTemPagina): readonly { slug: string; nome: string }[];
   /**
    * Página que grava o cadastro e segue nela mesma (quiz): vale sem campanha e a resposta não leva link de grupo.
    * `etiquetas` confere o que o navegador mandou contra o conteúdo publicado e devolve o que vai em `site_captures.tags`.
    */
   cadastro?: { etiquetas(conteudo: Conteudo, respostas: string, marca: Marca): string[] };
 };
+
+/** `inteiro`: o título já está pronto, sem o da página de cima depois dele. Sem `imagem`, vale a dela. */
+export type FilhoNaBusca = { titulo: string; descricao: string; inteiro?: true; imagem?: string | null };
+/** O que basta para saber quais produtos têm página: o mapa do site e a prévia perguntam sem montar a página. */
+export type OndeTemPagina = Pick<ContextoDaPagina, "conteudo" | "produtos" | "caminho">;
 
 export type NomeDaCor = "principal" | "destaque" | "fundo" | "texto";
 export type Marca = {
