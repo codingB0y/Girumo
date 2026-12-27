@@ -65,7 +65,7 @@ begin
 
   if (select md5(btrim(regexp_replace(regexp_replace(p.prosrc, '--[^\n]*', '', 'g'), '\s+', ' ', 'g')))
         from pg_proc p where p.oid = to_regprocedure('app.record_send(uuid,uuid)'))
-     <> 'd3cf06ff734ad93b31d8f2df9eae0376' then
+     is distinct from 'd3cf06ff734ad93b31d8f2df9eae0376' then
     raise exception 'FALHOU: corpo de app.record_send difere da migração 20261105140000';
   end if;
 end $$;

@@ -80,7 +80,7 @@ begin
   if (select sum(cost) from public.journey_spend(v_a, date '2026-12-20', date '2026-12-20')) is distinct from 10 then
     raise exception 'FALHOU: o gasto da loja A sumiu ou dobrou';
   end if;
-  if exists (select 1 from public.journey_spend(v_b, date '2026-12-20', date '2026-12-20') where cost <> 0) then
+  if exists (select 1 from public.journey_spend(v_b, date '2026-12-20', date '2026-12-20') where cost is distinct from 0) then
     raise exception 'FALHOU: a loja B vê gasto da A';
   end if;
   if public.journey_ad_match(v_a, '120000000003', null) is null then raise exception 'FALHOU: o anúncio não achou a campanha'; end if;

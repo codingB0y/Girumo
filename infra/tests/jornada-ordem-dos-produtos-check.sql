@@ -62,7 +62,7 @@ begin
   if ((select showcase from public.store_products where tenant_id = c_loja and sku_id = 103) <> c_antes) is not false then
     raise exception 'FALHOU: SKU fora do pedido mudou';
   end if;
-  if exists (select 1 from public.store_products where tenant_id = c_outra and showcase <> c_antes) then
+  if exists (select 1 from public.store_products where tenant_id = c_outra and showcase is distinct from c_antes) then
     raise exception 'FALHOU: a ordem mudou outra loja';
   end if;
 
@@ -82,7 +82,7 @@ begin
   if public.journey_product_showcase(c_loja, 999, c_texto) is not null then
     raise exception 'FALHOU: SKU de fora devolveu vitrine';
   end if;
-  if exists (select 1 from public.store_products where tenant_id = c_outra and showcase <> c_antes) then
+  if exists (select 1 from public.store_products where tenant_id = c_outra and showcase is distinct from c_antes) then
     raise exception 'FALHOU: o texto mudou outra loja';
   end if;
 

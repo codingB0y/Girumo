@@ -53,7 +53,7 @@ declare
 begin
   select * into p from pg_proc where oid = to_regprocedure('app.enqueue_broadcast(uuid,uuid)');
   if p.oid is null then raise exception 'FALHOU: app.enqueue_broadcast ausente'; end if;
-  if md5(btrim(regexp_replace(regexp_replace(p.prosrc, '--[^\n]*', '', 'g'), '\s+', ' ', 'g'))) <> '28f0a17697786251d87d8ae8bf927f67' then
+  if md5(btrim(regexp_replace(regexp_replace(p.prosrc, '--[^\n]*', '', 'g'), '\s+', ' ', 'g'))) is distinct from '28f0a17697786251d87d8ae8bf927f67' then
     raise exception 'FALHOU: corpo de app.enqueue_broadcast não é o da migração 20261109140000';
   end if;
   select * into p from pg_proc where oid = to_regprocedure('app.avisos_que_cobrem(uuid,text[])');

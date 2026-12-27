@@ -33,7 +33,7 @@ begin
   alter table public.__prova_auth_2 add column x int;
   c3 := has_column_privilege('authenticated', 'public.__prova_auth_2', 'id', 'UPDATE');
 
-  if (c1 is null and c2 is null and c3) is not false then
+  if c1 is null and c2 is null and c3 then
     raise exception 'PROVA OK (desfeita): tabela nova sem escrita (com e sem default privilege); grant por coluna sobreviveu ao ALTER';
   end if;
   raise exception 'PROVA FALHOU (desfeita): caso1=% caso2=% caso3_grant_sobreviveu=%',

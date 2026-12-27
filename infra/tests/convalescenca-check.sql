@@ -75,12 +75,12 @@ begin
 
   if (select md5(btrim(regexp_replace(regexp_replace(p.prosrc, '--[^\n]*', '', 'g'), '\s+', ' ', 'g')))
         from pg_proc p where p.oid = to_regprocedure('app.claim_send_commands(integer,uuid)'))
-     <> '6626ee339918e46214a93ec035c1b40f' then
+     is distinct from '6626ee339918e46214a93ec035c1b40f' then
     raise exception 'FALHOU: corpo de app.claim_send_commands difere da migração 20261105130000';
   end if;
   if (select md5(btrim(regexp_replace(regexp_replace(p.prosrc, '--[^\n]*', '', 'g'), '\s+', ' ', 'g')))
         from pg_proc p where p.oid = to_regprocedure('app.instance_caps(uuid)'))
-     <> '5a6f3fc7b8ebb101d7fc8400b46973c0' then
+     is distinct from '5a6f3fc7b8ebb101d7fc8400b46973c0' then
     raise exception 'FALHOU: corpo de app.instance_caps difere da migração 20261105130000';
   end if;
 end $$;
