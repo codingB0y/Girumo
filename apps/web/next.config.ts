@@ -302,13 +302,14 @@ const nextConfig: NextConfig = {
       { source: "/chat/c.js", headers: cacheDaConversa },
       { source: "/chat/c.css", headers: cacheDaConversa },
       {
-        // Fonte do link da bio: 30 dias. Sem `immutable` porque o nome do
+        // Fontes do link da bio e das páginas da loja: 30 dias. Sem `immutable` porque o nome do
         // arquivo não tem versão — uma troca de fonte precisa chegar um dia.
-        source: "/fonts/bio/:path*",
+        source: "/fonts/:path+",
         headers: [
           { key: "Cache-Control", value: "public, max-age=2592000" },
-          // A prévia roda num iframe srcdoc sandbox="" (origem opaca): o @font-face vira pedido
-          // CORS com `Origin: null`. Fonte pública, sem credencial.
+          // A prévia roda num iframe srcdoc sandbox="" (origem opaca), e a página entregue pelo site
+          // da loja (Jornada, F15) busca a letra aqui: nos dois, o @font-face vira pedido CORS.
+          // Fonte pública, sem credencial.
           { key: "Access-Control-Allow-Origin", value: "*" },
         ],
       },

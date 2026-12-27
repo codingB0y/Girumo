@@ -238,12 +238,12 @@ test("o middleware roda em toda /bio/* (entrada própria no matcher, como /p/ /r
   assert.match(MIDDLEWARE, /"\/bio\/:path\*"/);
 });
 
-test("a fonte do link da bio tem cache de 30 dias, sem immutable (o nome não tem versão)", () => {
-  const bloco = /source:\s*"\/fonts\/bio\/:path\*",\s*headers:\s*\[([\s\S]*?)\],\s*\}/.exec(NEXT_CONFIG)?.[1] ?? "";
+test("as fontes têm cache de 30 dias, sem immutable (o nome não tem versão), e abrem de outra origem", () => {
+  const bloco = /source:\s*"\/fonts\/:path\+",\s*headers:\s*\[([\s\S]*?)\],\s*\}/.exec(NEXT_CONFIG)?.[1] ?? "";
   assert.match(bloco, /key:\s*"Cache-Control",\s*value:\s*"public, max-age=2592000"\s*\}/);
-  // A prévia (iframe srcdoc sandbox="") tem origem opaca: a fonte é pedida com `Origin: null`.
+  // A prévia (iframe srcdoc sandbox="") tem origem opaca, e a página pode ser entregue pelo site da loja (Jornada, F15).
   assert.match(bloco, /key:\s*"Access-Control-Allow-Origin",\s*value:\s*"\*"\s*\}/);
-  assert.doesNotMatch(NEXT_CONFIG, /fonts\/bio[\s\S]{0,200}immutable/);
+  assert.doesNotMatch(bloco, /immutable/);
 });
 
 const CAMINHOS = ["/rastreio", "/rastreio/loja-exemplo", "/rastreio/loja-exemplo/0123456789abcdef0123456789abcdef/parar"];
@@ -295,7 +295,7 @@ test("CSP das páginas da loja (contrato M2)", () => {
     `style-src 'nonce-${nonce}'`,
     "img-src 'self' data: https:",
     "media-src https:",
-    "font-src 'self'",
+    `font-src 'self' https://${PUBLIC_SITE_HOST}`,
     `connect-src 'self' https://${PUBLIC_SITE_HOST} https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com`,
     // 'self': o chat encaixado numa página no próprio www (ou num preview, onde a origem é outra).
     `frame-src 'self' https://${PUBLIC_SITE_HOST} https://www.youtube-nocookie.com https://player.vimeo.com`,
@@ -316,6 +316,8 @@ test("as páginas da loja saem da CSP estática, rodam no middleware e ficam só
   assert.match(NEXT_CONFIG, /\.\.\.siteDomainRedirects\(\)/);
   assert.match(MIDDLEWARE, /"\/s\/:path\*"/);
   assert.match(MIDDLEWARE, /route === "site"\) return siteResponse\(req\)/);
+  // `/s/_raiz/…` pedido na Girumo pelo site da loja (F15): a CSP é da rota, e sai antes da daqui.
+  assert.match(MIDDLEWARE, /if \(firstParty && ehDaRaiz\(pathname\)\) return NextResponse\.next\(\);\s*const nonceSurface/);
 });
 
 const diretiva = (csp: string, nome: string): string => csp.split("; ").find((d) => d.startsWith(`${nome} `)) ?? "";

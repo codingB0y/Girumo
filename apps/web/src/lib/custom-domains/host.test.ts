@@ -9,6 +9,7 @@ import {
   FIRST_PARTY_HOST_PATTERN,
   campaignLinkPath,
   customHostRoute,
+  ehDaRaiz,
   hostnameFromHostHeader,
   isFirstPartyHost,
   LINK_NAO_ENCONTRADO,
@@ -164,4 +165,9 @@ test("no formato de site, a rota decide a raiz, o slug e o que o domínio de lin
   for (const p of ["/r/vip", "/c/vip", "/p/x", "/api/p/site/cadastro", "/api", "/api/links", "/rastreio", "/s/vip"]) assert.equal(vaiParaARaiz(site, p), false, p);
   assert.equal(slugDaRaiz("/vip"), "vip");
   for (const p of ["/", "/a/b", "/r", "/Vip", "/robots.txt"]) assert.equal(slugDaRaiz(p), null, p);
+});
+
+test("`/s/_raiz` e o que vem depois dele; endereço de loja parecido não entra", () => {
+  for (const p of ["/s/_raiz", "/s/_raiz/", "/s/_raiz/vip", "/s/_raiz/a/b.html"]) assert.equal(ehDaRaiz(p), true, p);
+  for (const p of ["/", "/s", "/s/", "/s/_raizes", "/s/_dominio/_raiz", "/s/loja/_raiz", "/_raiz", "/S/_raiz"]) assert.equal(ehDaRaiz(p), false, p);
 });

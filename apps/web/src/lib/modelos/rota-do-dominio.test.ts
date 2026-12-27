@@ -33,7 +33,16 @@ const KIT: ProdutoNaPagina = {
   vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
 };
 
-function mundo(o: { desligada?: boolean; quebra?: boolean; pelaUrlInterna?: boolean; saiu?: boolean; semCatalogo?: boolean; busca?: string[]; mantidos?: Record<string, string> } = {}) {
+const foraDoAr = (): never => {
+  throw new Error("banco fora");
+};
+
+type Mundo = {
+  desligada?: boolean; quebra?: boolean; pelaUrlInterna?: boolean; saiu?: boolean; semCatalogo?: boolean; busca?: string[]; aviso?: boolean; teste?: PaginaLida["teste"]; mantidos?: Record<string, string>;
+  avisoPerdido?: boolean; semLer?: "medidor" | "itens";
+};
+
+function mundo(o: Mundo = {}) {
   const abertos: { que: string; url: string; nonce: string }[] = [];
   const abrir = (que: string) => async (req: Request) => {
     abertos.push({ que, url: req.url, nonce: req.headers.get("x-nonce") ?? "" });
@@ -50,20 +59,20 @@ function mundo(o: { desligada?: boolean; quebra?: boolean; pelaUrlInterna?: bool
       const raiz = (x: string) => x.replace(/^www\./, "");
       return DOMINIOS.filter((d) => raiz(d.hostname) === raiz(h));
     },
-    ajustes: async (t) => (o.desligada ? null : { endereco: t === A ? "loja-a" : "loja-b", marca: t === A ? { nome: "Loja A", icone: "icone_a" } : { nome: "Loja B" }, rastreio: { pixel: null, ga4: null } }),
+    ajustes: async (t) => (o.desligada ? null : { endereco: t === A ? "loja-a" : "loja-b", marca: t === A ? { nome: "Loja A", icone: "icone_a" } : { nome: "Loja B" }, rastreio: { pixel: "123456789012345", ga4: "G-ABC123DEF4" } }),
     mapa: async (t) => ({
       paginas: { ...Object.fromEntries(Object.keys(PAGINAS[t]).map((c) => [c, "no_ar" as const])), "/pausada": "pausada", "/so-pausada": "pausada" },
       modelos: Object.fromEntries(Object.entries(PAGINAS[t]).map(([c, p]) => [c, p.modelo])),
       redirecionamentos: (t === A ? { "/index.php": "/vip", "/promo": "/vip", "/Velha%20Loja": "/", "/vip": "/produto", "/torto": "//evil.test", "/cole%C3%A7%C3%A3o": "/vip", "/so-pausada": "/vip" } : {}) as Record<string, string>,
       ...(t === A && o.mantidos ? { mantidos: o.mantidos } : {}),
     }),
-    pagina: async (t, c) => PAGINAS[t][c] ?? null,
-    medidor: async () => null,
+    pagina: async (t, c) => (PAGINAS[t][c] ? { ...PAGINAS[t][c], teste: o.teste } : null),
+    medidor: async () => (o.semLer === "medidor" ? foraDoAr() : null),
     produtos: async () => [],
-    itens: async () => [],
+    itens: async () => (o.semLer === "itens" ? foraDoAr() : []),
     hostsDaLoja: async () => [],
     brinde: async () => null,
-    aviso: async () => null,
+    aviso: async () => (o.avisoPerdido ? undefined : o.aviso ? { versao: 2 } : null),
     chats: async () => [],
     lojaDoEndereco: async () => null,
     donoDoHost: async () => null,
@@ -84,11 +93,11 @@ function mundo(o: { desligada?: boolean; quebra?: boolean; pelaUrlInterna?: bool
   };
   return {
     abertos,
-    abrir: (host: string, caminho: string) => {
+    abrir: (host: string, caminho: string, cabecalhos: Record<string, string> = {}) => {
       const url = new URL(caminho, "https://interno.test");
       const pedacos = url.pathname === "/" ? [] : url.pathname.slice(1).split("/").map(decodeURIComponent);
       if (o.pelaUrlInterna) url.pathname = `/s/_raiz${url.pathname === "/" ? "" : url.pathname}`;
-      return responderNoDominio(new Request(url, { headers: { host, "x-nonce": "bm9uY2UtZGUtcXVlbS1wZWRl" } }), pedacos, deps);
+      return responderNoDominio(new Request(url, { headers: { host, "x-nonce": "bm9uY2UtZGUtcXVlbS1wZWRl", ...cabecalhos } }), pedacos, deps);
     },
   };
 }
@@ -254,6 +263,41 @@ test("produto no domínio do site: indexável com a canônica dele; fora do cat�
   const saiu = await mundo({ saiu: true }).abrir("loja-a.test", "/produto/kit-1");
   assert.equal(saiu.headers.get("x-robots-tag"), "noindex");
   assert.match(await saiu.text(), /content="noindex"/);
+});
+
+test("a página que o site da frente pode guardar é a mesma para qualquer visita, menos o nonce", async () => {
+  const semNonce = async (r: Response) => (await r.text()).replaceAll(/'nonce-([^']+)'/.exec(csp(r))![1], "N");
+  const m = mundo();
+  for (const caminho of ["/vip", "/produto/kit-1"]) {
+    const primeira = await m.abrir("loja-a.test", caminho);
+    assert.equal(primeira.headers.get("x-girumo-copia"), "60", caminho);
+    const html = await semNonce(primeira);
+    assert.match(html, /123456789012345/, "o Pixel está na página");
+    for (const [query, cabecalhos] of [
+      ["?utm_source=x&fbclid=1", {}], ["?gsem=1&gv=1", { cookie: "_gj=1; _gjc=2.1; _fbp=fb.1.1.1" }], ["", { "user-agent": "Googlebot/2.1", "sec-gpc": "1", "x-forwarded-for": "203.0.113.7" }],
+    ] as [string, Record<string, string>][]) {
+      assert.equal(await semNonce(await m.abrir("loja-a.test", `${caminho}${query}`, cabecalhos)), html, `${caminho}${query}`);
+    }
+  }
+  const mantida = await mundo({ mantidos: { "/comprar/kit-exemplo": "/produto/kit-1" } }).abrir("loja-a.test", "/comprar/kit-exemplo");
+  assert.equal(mantida.headers.get("x-girumo-copia"), "60", "a do endereço mantido também");
+});
+
+test("com aviso de cookies ou teste A/B a página muda com a visita: sem cópia; nem a de 404, de link, de produto que não existe ou de endereço antigo", async () => {
+  const copia = async (o: Mundo, caminho: string) => (await mundo(o).abrir("loja-a.test", caminho)).headers.get("x-girumo-copia");
+  assert.equal(await copia({ aviso: true }, "/vip"), null);
+  assert.equal(await copia({ avisoPerdido: true }, "/vip"), null, "sem saber se há aviso, a página de um não é a de todos");
+  assert.equal(await copia({ teste: { id: "aaaaaaaa-0000-4000-8000-000000000002", field: "titulo", options: ["Um", "Outro"] } }, "/vip"), null);
+  for (const caminho of ["/nada", "/pausada", "/promo", "/index.php", "/produto/kit-9", "/produto", "/robots.txt", "/favicon.ico"]) assert.equal(await copia({}, caminho), null, caminho);
+});
+
+test("leitura que falhou: a página abre e diz que saiu pela metade, sem virar cópia", async (t) => {
+  t.mock.method(console, "error", () => undefined);
+  for (const [caminho, semLer] of [["/vip", "medidor"], ["/produto/kit-1", "itens"], ["/produto/kit-1", "medidor"]] as const) {
+    const r = await mundo({ semLer }).abrir("loja-a.test", caminho);
+    assert.deepEqual([r.status, r.headers.get("x-girumo-incompleta"), r.headers.get("x-girumo-copia")], [200, "1", null], `${caminho} sem ${semLer}`);
+  }
+  for (const o of [{}, { avisoPerdido: true }, { aviso: true }]) assert.equal((await mundo(o).abrir("loja-a.test", "/produto/kit-1")).headers.get("x-girumo-incompleta"), null);
 });
 
 test("endereço mantido no domínio do site: 200 e indexável com a canônica dele, no mapa, e o de dentro leva a ele", async () => {

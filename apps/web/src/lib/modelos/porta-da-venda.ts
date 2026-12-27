@@ -3,6 +3,7 @@ import "server-only";
 import type { z } from "zod";
 
 import { textoAte } from "@/lib/chat/api-publica";
+import { hostnameFromHostHeader } from "@/lib/custom-domains/host";
 import { hashIp } from "@/lib/pages/analytics";
 import type { checkRateLimit } from "@/lib/security/rate-limit";
 import type { getActiveDomainTenant } from "@/lib/stores/custom-domains";
@@ -75,7 +76,7 @@ export async function lojaQueVende(
   const { host, primeiro, caminho } = p;
   const ip = hashIp(req) ?? "sem-ip";
   // Folgado: muita gente divide o IP da operadora, e cada toque no "+" é um pedido.
-  if (await deps.limitar(`${nome}-ip-geral:${ip}`, 240, MINUTO)) return erro("limite", 429);
+  if (await deps.limitar(`${nome}-ip-geral:${hostnameFromHostHeader(host)}:${ip}`, 240, MINUTO)) return erro("limite", 429);
   const loja = await acharLoja(req, primeiro, caminho, deps);
   if (!loja) return erro("pagina", 404);
   const { tenantId } = loja;

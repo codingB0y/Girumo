@@ -114,14 +114,15 @@ export function buildCsp(surface: NonceSurface, nonce: string, isDev: boolean): 
 
   if (surface === "site") {
     // Páginas-modelo (Jornada, M2): HTML montado à mão com conteúdo da loja. Foto de qualquer https (a do produto mora
-    // na Yampi); o chat e o medidor moram no www, que no domínio da loja não é 'self'; formulário só para a própria origem.
+    // na Yampi); o chat e o medidor moram no www, que no domínio da loja não é 'self', e a letra também, quando quem entrega
+    // a página é o site da loja (F15); formulário só para a própria origem.
     return [
       "default-src 'none'",
       scriptSrc(nonce, isDev, RASTREADORES_SCRIPT, true),
       `style-src 'nonce-${nonce}'`,
       "img-src 'self' data: https:",
       "media-src https:",
-      "font-src 'self'",
+      `font-src 'self' https://${PUBLIC_SITE_HOST}`,
       `connect-src 'self' https://${PUBLIC_SITE_HOST} https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com`,
       `frame-src 'self' https://${PUBLIC_SITE_HOST} https://www.youtube-nocookie.com https://player.vimeo.com`,
       "object-src 'none'",

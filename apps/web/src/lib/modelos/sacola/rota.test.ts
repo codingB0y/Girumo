@@ -131,6 +131,18 @@ test("teto por IP (geral e na loja) e por loja: 429, sem ler a tabela", async ()
   }
 });
 
+test("o teto geral é por endereço: o de uma loja não gasta o de outra, e trocar a porta não abre um novo", async () => {
+  const geral = async (host: string) => {
+    const m = mundo();
+    await receberSacola(pedido({ pagina: `https://${host}/loja` }, { host }), m.deps);
+    return m.tetos[0];
+  };
+  const daLoja = await geral("loja-a.com.br");
+  assert.match(daLoja, /^sacola-ip-geral:loja-a\.com\.br:/);
+  assert.equal(await geral("loja-a.com.br:8443"), daLoja);
+  assert.notEqual(await geral("outra.com.br"), daLoja);
+});
+
 test("banco fora: 503 sem detalhe, e nada do erro no log", async (t) => {
   const log = t.mock.method(console, "error", () => undefined);
   const res = await receberSacola(pedido(), mundo({ itens: async () => { throw new Error(`linha com custo ${CUSTO}`); } }).deps);

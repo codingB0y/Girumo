@@ -1,5 +1,6 @@
 import "server-only";
 
+import { hostnameFromHostHeader } from "@/lib/custom-domains/host";
 import { textoLimpo } from "@/lib/jornada/medidor/links";
 import { hashIp } from "@/lib/pages/analytics";
 import { nomeComum } from "@/lib/produtos/tela";
@@ -61,7 +62,7 @@ const responder = (vistos: Vistos, guardar: boolean) =>
 async function ler(req: Request, deps: DepsDosVistos): Promise<Vistos | null> {
   if (!deps.comBanco() || req.headers.get("sec-fetch-site") === "cross-site") return null;
   const ip = hashIp(req) ?? "sem-ip";
-  if (await deps.limitar(`vistos-ip:${ip}`, 60, MINUTO)) return null;
+  if (await deps.limitar(`vistos-ip:${hostnameFromHostHeader(req.headers.get("host"))}:${ip}`, 60, MINUTO)) return null;
 
   const endereco = new URL(req.url).searchParams.get("pagina") ?? "";
   const url = endereco.length <= ENDERECO_MAX ? paginaDoPedido(endereco, req.headers.get("host") ?? "") : null;

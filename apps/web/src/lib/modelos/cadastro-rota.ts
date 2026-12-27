@@ -144,7 +144,7 @@ export async function receberCadastro(req: Request, deps: DepsDaRota = DEPS): Pr
     const ip = hashIp(req) ?? "sem-ip";
     const muitos = () => volta.falha("limite", "Muitas tentativas. Aguarde um pouco.", 429);
     // Antes de qualquer leitura: endereço inventado não vira consulta sem teto.
-    if (await deps.limitar(`cadastro-ip-geral:${ip}`, 30, MINUTO)) return muitos();
+    if (await deps.limitar(`cadastro-ip-geral:${hostnameFromHostHeader(host)}:${ip}`, 30, MINUTO)) return muitos();
     const loja = await acharLoja(req, partes.primeiro, partes.caminho, deps);
     if (!loja || (Object.hasOwn(loja.mapa.paginas, partes.caminho) && loja.mapa.paginas[partes.caminho] === "pausada")) return semPaginaAchada();
     tenantId = loja.tenantId;

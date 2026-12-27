@@ -628,14 +628,14 @@ test("o aviso não depende dos endereços: sai assim que a loja é lida, com ele
 
 test("liberação que não volta em 150 ms é como hoje, e quem vem depois nem espera", async (t) => {
   calado(t);
-  assert.equal(await avisoDaLoja(novaLoja(), cenario({ jornadaLigada: falha }).deps), null);
+  assert.equal(await avisoDaLoja(novaLoja(), cenario({ jornadaLigada: falha }).deps), undefined);
   const c = cenario({ jornadaLigada: nunca });
   const loja = novaLoja();
   const [aviso, tempo] = await medir(() => avisoDaLoja(loja, c.deps));
-  assert.equal(aviso, null);
+  assert.equal(aviso, undefined);
   assert.ok(tempo > 100 && tempo < 400, `${tempo} ms`);
   const [depois, outro] = await medir(() => avisoDaLoja(loja, c.deps));
-  assert.equal(depois, null);
+  assert.equal(depois, undefined);
   assert.ok(outro < 50, `${outro} ms`);
 });
 
