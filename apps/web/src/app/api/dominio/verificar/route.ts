@@ -63,7 +63,9 @@ export async function POST(req: Request) {
       return Response.json({ dominio: toDominioView(atual), desafios: [] });
     }
 
-    if (uso === "site" && saved.domain.status === "active") await registrarSiteNoFunil(ctx.tenantId, saved.domain.hostname);
+    if (uso === "site" && saved.domain.status === "active") {
+      await registrarSiteNoFunil(ctx.tenantId, saved.domain.hostname, saved.domain.frontPaths);
+    }
 
     return Response.json({
       dominio: toDominioView(saved.domain),
