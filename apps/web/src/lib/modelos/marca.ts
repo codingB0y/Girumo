@@ -102,6 +102,10 @@ export function variaveisDaMarca(marca: Pick<Marca, "cores">, css: string): stri
   return mudou.length ? `:root{${mudou.map(([nome, valor]) => `--marca-${nome}:${valor.toUpperCase()}`).join(";")}}` : "";
 }
 
+/** O valor de `var(--marca-<nome>)` na página: o da loja, já com o ajuste do contraste, ou o do original. */
+export const corNaPagina = (marca: Pick<Marca, "cores">, css: string, nome: string): string | null =>
+  doOriginal(variaveisDaMarca(marca, css), nome) ?? doOriginal(css, nome);
+
 /**
  * O que está atrás do logo: fundo claro, fundo escuro com qualquer cor de marca, ou a cor principal. Neste último decide o
  * texto que o CSS do modelo (`principalDe`) escreve sobre ela.
@@ -110,9 +114,8 @@ export type FundoDoLogo = "claro" | "escuro" | { principalDe: string };
 
 /** O texto sobre a cor principal é claro, com as cores da loja aplicadas às do modelo. */
 function textoClaroNaPrincipal(marca: Pick<Marca, "cores">, css: string): boolean {
-  const daLoja = variaveisDaMarca(marca, css);
   const luz = (nome: string) => {
-    const cor = parseHex(doOriginal(daLoja, nome) ?? doOriginal(css, nome) ?? "");
+    const cor = parseHex(corNaPagina(marca, css, nome) ?? "");
     return cor ? relativeLuminance(cor) : 0;
   };
   return luz("sobre-principal") > luz("principal");

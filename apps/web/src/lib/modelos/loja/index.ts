@@ -570,6 +570,7 @@ export const modeloLoja: Modelo = {
   nome: "Loja",
   descricao: "A loja com prateleiras de produtos, sacola e pagamento",
   funil: "catalogo",
+  corDoNavegador: "principal",
   partes: [
     {
       id: "avisos", nome: "Faixa de avisos", podeEsconder: true,

@@ -15,14 +15,21 @@ import { urlHttps } from "./campos";
 import { regrasDoFoco } from "./contexto";
 import { comCoresProntas } from "./cor-pronta";
 import { comJanelas, SCRIPT_DAS_JANELAS } from "./janelas";
-import { variaveisDaMarca } from "./marca";
+import { corNaPagina, variaveisDaMarca } from "./marca";
 import { textoCru } from "./partes";
 import type { ContextoDaPagina, DadosDaPagina, Marca, ModoDaPagina } from "./tipos";
 
 /** A chave pública da etiqueta (`journey_sites.site_key`). */
 export const CHAVE_DO_MEDIDOR_RE = /^gs_[a-z0-9]{16}$/;
 
-const META_DO_CELULAR = '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">';
+/** Com `viewport-fit=cover`, a barra do pé encosta na borda do iPhone, e os `env(safe-area-inset-*)` dos modelos passam a valer. */
+const META_DO_CELULAR = '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">';
+
+/**
+ * O outro lado dele: no celular deitado, o recorte da câmera ficaria em cima do texto. Em pé e no computador, é zero. Vem
+ * antes do CSS do modelo, que pode cuidar disso do jeito dele (o quiz). O que é `position:fixed` conta o recorte por si.
+ */
+const LADOS_LIVRES = "body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}";
 
 /**
  * No domínio do site o ícone tem endereço fixo (`icone-do-site.ts`): é o que o buscador guarda, e trocar a imagem não troca o
@@ -54,11 +61,13 @@ function cabeca(d: DadosDaPagina, publica: boolean): string {
   const descricao = escapeHtml(d.busca.descricao);
   const canonica = d.busca.canonica ? urlHttps(d.busca.canonica) : null;
   const imagem = d.busca.imagem ? urlHttps(d.busca.imagem) : null;
+  const doNavegador = d.modelo.corDoNavegador ? corNaPagina(d.contexto.marca, d.modelo.css, d.modelo.corDoNavegador) : null;
   // A prévia é um iframe que ninguém indexa nem compartilha.
   const paraFora = publica
     ? [
         descricao ? `<meta name="description" content="${descricao}">` : "",
         canonica ? `<link rel="canonical" href="${escapeHtml(canonica)}">` : "",
+        doNavegador ? `<meta name="theme-color" content="${doNavegador}">` : "",
         d.feed ? `<link rel="alternate" type="application/atom+xml" href="${escapeHtml(d.feed)}">` : "",
         og("og:type", d.modelo.blog === "artigo" ? "article" : "website"),
         og("og:locale", "pt_BR"),
@@ -125,7 +134,7 @@ export function renderPagina(d: DadosDaPagina, o: { modo: ModoDaPagina; nonce: s
   const nonce = nonceAttribute(o.nonce);
   // O script em linha do corpo (a tira do último visto) recebe o nonce aqui. Texto de loja sai escapado: não forja um.
   const corpo = d.modelo.corpo(c).replaceAll("<script data-nonce>", () => `<script${nonce}>`);
-  const css = comCoresProntas(`${d.modelo.css}${d.modelo.cssDaPagina?.(c) ?? ""}${variaveisDaMarca(c.marca, d.modelo.css)}${regrasDoFoco(corpo)}`);
+  const css = comCoresProntas(`${LADOS_LIVRES}${d.modelo.css}${d.modelo.cssDaPagina?.(c) ?? ""}${variaveisDaMarca(c.marca, d.modelo.css)}${regrasDoFoco(corpo)}`);
   const publica = o.modo === "publica";
   // Na prévia não há script: a janela fica por conta do navegador.
   const temJanela = publica && corpo.includes(" popover ");

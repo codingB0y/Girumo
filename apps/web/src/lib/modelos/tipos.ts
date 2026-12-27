@@ -144,6 +144,8 @@ export type Modelo = {
   exemplo: Conteudo;
   /** Igual ao original; nenhum style= no HTML. As cores da marca: ver `variaveisDaMarca`. */
   css: string;
+  /** A cor da marca na barra do navegador do celular (`theme-color`). Sem ela, o navegador escolhe pelo fundo da página. */
+  corDoNavegador?: NomeDaCor;
   /** O CSS que só esta visita usa, depois de `css`: o da página de um produto dentro do catálogo. */
   cssDaPagina?(c: ContextoDaPagina): string;
   /** HTML por concatenação, tudo por `escapeHtml` (ou pelas funções de `partes.ts`). */

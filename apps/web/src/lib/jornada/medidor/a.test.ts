@@ -28,7 +28,8 @@ test("barra no topo, primeiro filho do body, com os dois botões iguais e o text
   assert.equal(depois, conteudo);
   const barra = host.sombra!.filhos[0];
   assert.deepEqual([barra.atributos.role, barra.atributos["aria-label"]], ["region", "Aviso de cookies"]);
-  for (const regra of ["position:fixed", "top:0", "max-height:60vh", "overflow:auto", "font-size:14px"]) assert.ok(barra.style.cssText.includes(regra), regra);
+  const recorte = "padding:12px max(12px,env(safe-area-inset-right,0px)) 12px max(12px,env(safe-area-inset-left,0px))";
+  for (const regra of ["position:fixed", "top:0", "max-height:60vh", "overflow:auto", "font-size:14px", recorte]) assert.ok(barra.style.cssText.includes(regra), regra);
   assert.equal(body.style.paddingTop, "128px");
   assert.ok(body.todos().some((e) => e.textContent === "<b>Usamos</b> cookies."));
   const [pode, so] = achar("button");

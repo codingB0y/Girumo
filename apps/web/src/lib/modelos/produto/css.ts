@@ -88,7 +88,7 @@ g-v[hidden]{display:none}
 .fim .linha{margin:0 0 20px;font-size:15px;color:color-mix(in srgb,var(--claro) 90%,transparent)}
 .fim .outros{position:relative;display:inline-block;margin-top:18px;font-size:14px;font-weight:600;color:var(--claro)}
 .fim .outros::after{content:"";position:absolute;top:50%;right:0;left:0;height:44px;transform:translateY(-50%)}
-.barra{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));background:var(--noite);color:var(--claro);box-shadow:0 -12px 30px -12px rgb(0 0 0 / .45);transform:translateY(115%);visibility:hidden;transition:transform .3s var(--ease),visibility 0s .3s}
+.barra{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:10px env(safe-area-inset-right,0px) calc(10px + env(safe-area-inset-bottom,0px)) env(safe-area-inset-left,0px);background:var(--noite);color:var(--claro);box-shadow:0 -12px 30px -12px rgb(0 0 0 / .45);transform:translateY(115%);visibility:hidden;transition:transform .3s var(--ease),visibility 0s .3s}
 .barra.on{transform:none;visibility:visible;transition:transform .3s var(--ease)}
 .barra .in{display:flex;align-items:center;gap:12px}
 .barra .pr{flex:1;min-width:0}

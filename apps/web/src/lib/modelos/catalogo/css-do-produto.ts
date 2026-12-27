@@ -97,7 +97,7 @@ html:has(.lb:popover-open){overflow:hidden}
 @media (min-width:700px){.outros{grid-template-columns:repeat(3,1fr)}}
 .sob.todos{margin-top:22px}
 .k-hero~section~section{padding-top:0}
-.barra{position:fixed;left:0;right:0;bottom:0;z-index:40;background:color-mix(in srgb,var(--marca-fundo) 94%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--fio);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));transition:translate .3s var(--ease)}
+.barra{position:fixed;left:0;right:0;bottom:0;z-index:40;background:color-mix(in srgb,var(--marca-fundo) 94%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--fio);padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));transition:translate .3s var(--ease)}
 .barra.off{translate:0 120%}
 .barra .in{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0}
 .barra .pr{line-height:1.1;min-width:0}

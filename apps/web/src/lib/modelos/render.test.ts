@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { CSS_DO_PRODUTO } from "./catalogo/css-do-produto";
 import { montarContexto, type EntradaDoContexto } from "./contexto";
 import { lerMarca } from "./marca";
+import { MODELOS_PRONTOS } from "./registro";
 import { renderNaoEncontrada, renderPagina } from "./render";
 import { problemasDoHtml } from "./teste/conferir";
 import { modeloDeTeste as M } from "./teste/modelo-de-teste";
@@ -160,6 +162,56 @@ test("cartão do link: nome do site, idioma, endereço e foto grande; o que falt
   assert.equal(/og:(?:site_name|url|image|description)|twitter:card|content=""/.test(vazia), false);
   const hostil = pagina({ marca: lerMarca({ nome: HOSTIL }) });
   assert.deepEqual(problemasDoHtml(hostil), []);
+});
+
+const doNavegador = (html: string) => [...html.matchAll(/<meta name="theme-color" content="([^"]*)">/g)].map((m) => m[1]);
+
+test("barra do navegador: a cor que o modelo escolheu, com a da loja quando ela tem uma; sem escolha, nenhuma", () => {
+  const comCor: Partial<DadosDaPagina> = { modelo: { ...M, corDoNavegador: "principal" } };
+  const daLoja = { marca: lerMarca({ nome: "Loja Exemplo", cores: { principal: "#aa0000" } }) };
+  assert.deepEqual(doNavegador(pagina({}, comCor)), ["#0B6B4F"]);
+  assert.deepEqual(doNavegador(pagina(daLoja, comCor)), ["#AA0000"]);
+  assert.deepEqual(doNavegador(pagina(daLoja)), []);
+  assert.deepEqual(doNavegador(pagina({}, comCor, "previa")), []);
+});
+
+test("nos modelos, a barra do navegador continua o topo: escuro na loja e no produto, claro no quiz", () => {
+  const cores = Object.fromEntries(Object.values(MODELOS_PRONTOS).map(({ modelo }) => {
+    const contexto = montarContexto({
+      modelo, modo: "publica", conteudo: {}, marca: lerMarca({ nome: "Loja Exemplo" }), lugar: { uso: "girumo", loja: "loja-exemplo" }, escondidas: [],
+    });
+    const html = renderPagina({ modelo, contexto, busca: BUSCA, medidor: null, rastreio: { pixel: null, ga4: null } }, { modo: "publica", nonce: NONCE });
+    return [modelo.id, doNavegador(html)] as const;
+  }).filter(([, cor]) => cor.length));
+  assert.deepEqual(cores, { loja: ["#173F68"], produto: ["#173F68"], quiz: ["#F6F6F2"] });
+});
+
+test("a página vai até a borda do celular, e o texto não fica embaixo do recorte da câmera quando ele deita", () => {
+  const lados = "body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}";
+  assert.match(pagina(), /<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">/);
+  assert.ok(pagina().includes(`<style nonce="${NONCE}">${lados}`));
+  // O que é preso na tela não herda a margem da página: conta o recorte na própria regra.
+  const comBarra: string[] = [];
+  for (const { modelo } of Object.values(MODELOS_PRONTOS)) {
+    const css = modelo.css + (modelo.id === "catalogo" ? CSS_DO_PRODUTO : ""); // a página de cada produto traz um estilo a mais
+    for (const [barra] of css.matchAll(/\.barra\{position:fixed;[^}]*\}/g)) {
+      comBarra.push(modelo.id);
+      const noMeio = modelo.id === "quiz"; // coluna estreita, no centro
+      assert.equal(/env\(safe-area-inset-right,0px\)[^}]*env\(safe-area-inset-left,0px\)/.test(barra), !noMeio, `${modelo.id}: ${barra}`);
+    }
+    for (const [gaveta] of css.matchAll(/\.gs\{[^}]*position:fixed;[^}]*\}/g)) assert.match(gaveta, /padding:0 env\(safe-area-inset-right,0px\) 0 0;/, modelo.id);
+  }
+  assert.deepEqual(comBarra.sort(), ["artigo", "atendimento", "blog", "catalogo", "inicio", "oferta", "produto", "quiz"]);
+});
+
+test("o balão do chat sobe em toda largura que tem a barra do pé", () => {
+  const comBalao = Object.values(MODELOS_PRONTOS).map(({ modelo }) => modelo).filter((m) => m.css.includes("quadro=balao"));
+  assert.deepEqual(comBalao.map((m) => m.id).sort(), ["atendimento", "inicio"]);
+  for (const { id, css } of comBalao) {
+    const ate = css.match(/@media \(max-width:(\d+)px\)\{\s*body:has\(\.barra\)>iframe/)?.[1];
+    const some = css.match(/@media \(min-width:(\d+)px\)\{\.barra\{display:none\}/)?.[1];
+    assert.equal(Number(ate) + 1, Number(some), id);
+  }
 });
 
 test("vídeo: player ou arquivo, nunca tocando sozinho", () => {
