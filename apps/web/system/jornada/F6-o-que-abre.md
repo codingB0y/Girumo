@@ -23,3 +23,4 @@ toca ao abrir, para ao fechar e só então põe a capa, que é a imagem já na t
   seção dos envios; sem JavaScript, o link rola até ele.
 - Quem criar outra janela de vídeo usa a classe `.player`, um botão com `popovertarget` e a capa dentro dele: o resto vem do
   script. O modelo Atendimento tem visor próprio (`<dialog>`) e não usa este.
+- O que vale para toda janela (o toque no escuro, navegador sem `popover`) está em [F27-janelas.md](F27-janelas.md).
