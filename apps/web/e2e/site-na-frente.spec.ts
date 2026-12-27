@@ -90,6 +90,40 @@ test("sem a chave, com chave trocada ou com o domínio não verificado, nenhuma 
   expect([pendente.status, pendente.corpo]).toEqual([409, '{"error":"dominio"}']);
 });
 
+test("a lista do que o site busca é o que a loja escolheu e está no ar, e cada endereço dela abre", async () => {
+  const lista = async (chave = CHAVE.chave) => {
+    const r = await abrir(GIRUMO, "/api/p/site/frente", { cabecalhos: { authorization: `Bearer ${chave}` } });
+    return [r.status, cabecalho(r, "cache-control"), JSON.parse(r.corpo)];
+  };
+  const escolher = async (front_paths: string[] | null) => {
+    const r = await banco.from("custom_domains").update({ front_paths }).eq("tenant_id", a).eq("purpose", "site");
+    if (r.error) throw new Error(r.error.message);
+  };
+  const com = (paginas: string[], outras: string[]) => [200, ["no-store"], { paginas, outras }];
+  try {
+    await escolher(null);
+    expect(await lista()).toEqual(com([], []));
+    // `/antiga` leva a `/vip`, e `/so-da-b` é de outra loja.
+    await escolher(["/vip", "/antiga", "/so-da-b", "/e2e-dom-dobrado/*"]);
+    expect(await lista()).toEqual(com(["/antiga", "/vip"], ["/e2e-dom-dobrado/"]));
+    await escolher(["/*"]);
+    const [, , tudo] = await lista();
+    // `/e2e-dom-direto` também é link de campanha, que vence o endereço antigo.
+    const levam: Record<string, unknown[]> = {
+      "/antiga": [301, ["/vip"]], "/index.php": [301, ["/"]], "/produtos/Grupo%20VIP": [301, ["/vip"]],
+      "/e2e-dom-direto": [302, [expect.stringMatching(/^https:\/\/chat\.whatsapp\.com\//)]],
+    };
+    expect(tudo).toEqual({ paginas: ["/", "/e2e-dom-dobrado", "/escondida", "/vip", ...Object.keys(levam)].sort(), outras: ["/"] });
+    for (const caminho of tudo.paginas) {
+      const r = await daFrente(`/s/_raiz${caminho === "/" ? "" : caminho}`);
+      expect([r.status, cabecalho(r, "location")], caminho).toEqual(levam[caminho] ?? [200, []]);
+    }
+    expect(await lista(gerarChave().chave)).toEqual([401, ["no-store"], { error: "chave" }]);
+  } finally {
+    await escolher(null);
+  }
+});
+
 test("o cadastro e a sacola chegam pelo site da loja como se tivessem chegado no domínio dela", async () => {
   const whatsapp = `119${String(randomInt(100_000_000)).padStart(8, "0")}`;
   const origem = { "content-type": "application/json", origin: `https://${SITE_DA_A}`, referer: `https://${SITE_DA_A}/vip` };

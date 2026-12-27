@@ -1,0 +1,56 @@
+import "server-only";
+
+import { getCustomDomain } from "@/lib/stores/custom-domains";
+import { integracaoPelaChave } from "@/lib/stores/site-integrations";
+
+import { ajustesDaLoja, mapaDaLoja } from "./cache";
+import { enderecosMantidos } from "./endereco-mantido";
+import { lojaDaChave, recusa } from "./frente";
+import type { MapaDoSite } from "./leitura";
+import { modeloPronto } from "./registro";
+import { FILHOS } from "./rota-publica";
+
+/**
+ * `GET /api/p/site/frente`: quais endereços o site da loja, que está na frente (`frente.ts`), busca aqui. Quem escolhe é
+ * `custom_domains.front_paths`, e só sai o que existe agora: o site não pergunta pelo que a Girumo não tem.
+ */
+const DEPS = { integracao: integracaoPelaChave, dominio: getCustomDomain, ajustes: ajustesDaLoja, mapa: mapaDaLoja, modelo: modeloPronto };
+
+export type ListaDaFrente = {
+  /** Os endereços em que a Girumo responde no lugar do site da loja: a página, ou o caminho até ela se mudou de endereço. */
+  paginas: string[];
+  /** Começos de endereço em que a Girumo também responde pelo que o site da loja não tem: `/catalogo/`, ou `/` para tudo. */
+  outras: string[];
+};
+
+export async function responderLista(req: Request, deps = DEPS): Promise<Response> {
+  try {
+    const tenantId = await lojaDaChave(req, deps.integracao);
+    if (!tenantId) return recusa(401, "chave");
+    const site = await deps.dominio(tenantId, "site");
+    if (site?.status !== "active") return recusa(409, "dominio");
+    const padroes = site.frontPaths ?? [];
+    // Com as páginas prontas desligadas nada abre aqui: o domínio volta a ser só do site da loja.
+    const mapa = padroes.length && (await deps.ajustes(tenantId)) ? await deps.mapa(tenantId) : null;
+    const lista: ListaDaFrente = mapa ? listar(padroes, mapa, deps.modelo) : { paginas: [], outras: [] };
+    return Response.json(lista, { headers: { "cache-control": "no-store" } });
+  } catch {
+    console.error("[frente] lista não lida");
+    return recusa(503, "erro");
+  }
+}
+
+function listar(padroes: readonly string[], mapa: MapaDoSite, modelo: typeof modeloPronto): ListaDaFrente {
+  const outras = padroes.filter((p) => p.endsWith("/*")).map((p) => p.slice(0, -1));
+  const escolhido = (c: string) => padroes.includes(c) || outras.some((o) => c.startsWith(o));
+  const noAr = Object.keys(mapa.paginas).filter((caminho) => {
+    const pronto = mapa.paginas[caminho] === "no_ar" ? modelo(mapa.modelos[caminho] ?? "") : null;
+    // `/produto` sozinho não é página: leva à vitrine.
+    return pronto && !(pronto.modelo.filhos && FILHOS[pronto.modelo.filhos].naBusca);
+  });
+  const mantidos = enderecosMantidos(mapa, modelo);
+  const abertos = new Set([...noAr, ...mantidos.visto.values()].filter(escolhido));
+  // O endereço de onde a página saiu: fora da lista, o site da loja voltaria a mostrar a página dele ali.
+  const antigos = Object.keys(mapa.redirecionamentos).filter((c) => escolhido(c) && abertos.has(mantidos.destino(mapa.redirecionamentos[c])));
+  return { paginas: [...new Set([...abertos, ...antigos])].sort(), outras };
+}

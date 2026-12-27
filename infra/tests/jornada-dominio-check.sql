@@ -86,6 +86,16 @@ select pg_temp.recusa($q$update public.custom_domains set status = 'active'
 select pg_temp.recusa($q$update public.custom_domains set status = 'active'
   where tenant_id = 'd0a10000-0000-4000-8000-00000000000b' and purpose = 'links'$q$, 'custom_domains_endereco_ativo', 'www do domínio de links de outra loja');
 
+-- 5) O site da loja na frente (20261227060000_site_na_frente.sql): só no do site, e só endereço de página, com ou sem /*.
+update public.custom_domains set front_paths = '{}' where hostname = 'loja-a.exemplo.com.br';
+update public.custom_domains set front_paths = '{/,/*,/comprar,/comprar/*,/a-1/b-2,/a-1/b-2/*}' where hostname = 'loja-a.exemplo.com.br';
+select pg_temp.recusa($q$update public.custom_domains set front_paths = '{}' where hostname = 'links.loja-a.exemplo.com.br'$q$,
+  'custom_domains_front_paths_check', 'site na frente do domínio de links');
+select pg_temp.recusa(format('update public.custom_domains set front_paths = %L where hostname = %L', v, 'loja-a.exemplo.com.br'),
+  'custom_domains_front_paths_check', 'front_paths ' || v)
+from unnest(array['{comprar}', '{/Comprar}', '{/comprar/}', '{//comprar}', '{/comprar*}', '{/*/comprar}', '{/comprar?a=1}', '{/a /b}', '{/a|/b}', '{/a,null}', '{""}',
+                  '{https://x.com/a}', '{/a.html}', (select '{' || string_agg('/a' || n, ',') || '}' from generate_series(1, 101) n)]) v;
+
 rollback;
 
 select 'ok' as r;

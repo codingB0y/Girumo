@@ -31,21 +31,25 @@ const DA_RAIZ = String.raw`(?<![\w%./-])(https:\/\/[\w.:-]+)?\/`;
 const ARQUIVO_RE = new RegExp(String.raw`${DA_RAIZ}(?=_next\/image\?|fonts\/|api\/p\/media\/)`, "g");
 const LINK_RE = new RegExp(String.raw`${DA_RAIZ}r\/([a-z0-9]+(?:-[a-z0-9]+)*)(?![\w/-])`, "g");
 
-const recusa = (status: number, error: string): Response => Response.json({ error }, { status, headers: { "cache-control": "no-store" } });
+export const recusa = (status: number, error: string): Response => Response.json({ error }, { status, headers: { "cache-control": "no-store" } });
+
+/** A loja dona da chave do pedido; null = 401. Chave torta nem vai ao banco. */
+export async function lojaDaChave(req: Request, integracao: DepsDaFrente["integracao"]): Promise<string | null> {
+  const chave = chaveDoCabecalho(req.headers.get("authorization"));
+  return chave ? ((await integracao(hashDaChave(chave)))?.tenantId ?? null) : null;
+}
 
 export async function pelaFrente(req: Request, responder: (req: Request) => Promise<Response>, deps: DepsDaFrente = DEPS): Promise<Response> {
   const ip = req.headers.get(IP_DA_VISITA);
   if (ip === null || !isFirstPartyHost(hostnameFromHostHeader(req.headers.get("host")))) return responder(req);
 
-  const chave = chaveDoCabecalho(req.headers.get("authorization"));
-  if (!chave) return recusa(401, "chave");
   let site: string;
   let links: string | null;
   try {
-    const integracao = await deps.integracao(hashDaChave(chave));
-    if (!integracao) return recusa(401, "chave");
+    const tenantId = await lojaDaChave(req, deps.integracao);
+    if (!tenantId) return recusa(401, "chave");
     if (!isIP(ip)) return recusa(400, "ip");
-    const [doSite, deLinks] = await Promise.all([deps.dominio(integracao.tenantId, "site"), deps.dominio(integracao.tenantId, "links")]);
+    const [doSite, deLinks] = await Promise.all([deps.dominio(tenantId, "site"), deps.dominio(tenantId, "links")]);
     if (doSite?.status !== "active") return recusa(409, "dominio");
     site = doSite.hostname;
     links = deLinks?.status === "active" ? deLinks.hostname : null;

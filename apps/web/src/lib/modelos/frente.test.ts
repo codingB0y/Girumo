@@ -30,7 +30,7 @@ function mundo(o: { site?: Cadastro; links?: Cadastro; quebra?: "chave" | "domin
     c === null
       ? null
       : {
-          id: purpose, tenantId, purpose, hostname, verificationToken: "t", status: "active", lastError: null, checkedAt: null, verifiedAt: null,
+          id: purpose, tenantId, purpose, hostname, verificationToken: "t", status: "active", lastError: null, checkedAt: null, verifiedAt: null, frontPaths: null,
           aliasHostname: purpose === "site" ? `www.${hostname}` : null, ...c,
         };
   const deps: DepsDaFrente = {

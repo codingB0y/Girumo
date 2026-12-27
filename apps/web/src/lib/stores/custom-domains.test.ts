@@ -59,6 +59,7 @@ const LINHA = {
   verified_at: null,
   purpose: "links",
   alias_hostname: null as string | null,
+  front_paths: null as string[] | null,
 };
 const DO_SITE = { ...LINHA, id: "id-site", hostname: "loja.com.br", alias_hostname: "www.loja.com.br", purpose: "site", verification_token: "tok-site" };
 
@@ -80,7 +81,11 @@ test("com os dois domínios, cada uso lê o seu", async () => {
     resposta = { status: 200, corpo };
     assert.equal((await getCustomDomain("loja-a", "links"))?.hostname, "links.loja.com.br");
     const site = await getCustomDomain("loja-a", "site");
-    assert.deepEqual([site?.hostname, site?.aliasHostname, site?.purpose], ["loja.com.br", "www.loja.com.br", "site"]);
+    assert.deepEqual([site?.hostname, site?.aliasHostname, site?.purpose, site?.frontPaths], ["loja.com.br", "www.loja.com.br", "site", null]);
+  }
+  for (const front_paths of [[], ["/comprar"]]) {
+    resposta = { status: 200, corpo: [{ ...DO_SITE, front_paths }] };
+    assert.deepEqual((await getCustomDomain("loja-a", "site"))?.frontPaths, front_paths);
   }
   resposta = { status: 200, corpo: [DO_SITE] };
   assert.equal(await getCustomDomain("loja-a", "links"), null);
@@ -96,6 +101,14 @@ test("banco ainda sem a coluna `purpose` (deploy antes da migração): os links 
   assert.equal(await getActiveDomainTenant("links.loja.com.br"), "loja-a");
   // Pedir uma coluna que não existe daria erro no banco: as leituras do caminho vivo não nomeiam a nova.
   for (const p of pedidos) assert.doesNotMatch(p.url.search, /purpose|alias_hostname/);
+});
+
+test("banco ainda sem `front_paths` (deploy antes da migração): lê como loja sem site na frente", async () => {
+  const antiga: Partial<typeof DO_SITE> = { ...DO_SITE };
+  delete antiga.front_paths;
+  resposta = { status: 200, corpo: [antiga] };
+  assert.equal((await getCustomDomain("loja-a", "site"))?.frontPaths, null);
+  assert.doesNotMatch(pedidos[0].url.search, /front_paths/);
 });
 
 test("domínio do site ativo não é domínio de links: não serve /r, bio nem rastreio", async () => {
@@ -146,6 +159,7 @@ test("cadastro grava pendente com o token", async () => {
       verifiedAt: null,
       purpose: "links",
       aliasHostname: null,
+      frontPaths: null,
     },
   });
   assert.equal(pedidos[0].metodo, "POST");

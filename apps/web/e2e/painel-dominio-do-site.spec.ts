@@ -11,10 +11,10 @@ const FALTAM = [
   { tipo: "CNAME", nome: "www.loja-exemplo.com.br", valor: "alvo.exemplo-dns.com" },
 ];
 
-async function abrir(page: Page): Promise<string[]> {
+async function abrir(page: Page, dominio: object = DOMINIO): Promise<string[]> {
   const enviadas: string[] = [];
   let salvos: { de: string; para: string }[] = [];
-  await page.route("**/api/dominio?uso=site", (r) => r.fulfill({ json: { habilitado: true, dominio: DOMINIO } }));
+  await page.route("**/api/dominio?uso=site", (r) => r.fulfill({ json: { habilitado: true, dominio } }));
   await page.route("**/api/dominio/verificar?uso=site", (r) => r.fulfill({ json: { dominio: DOMINIO, desafios: FALTAM } }));
   await page.route("**/api/dominio/enderecos-antigos", (r) => {
     if (r.request().method() === "GET") return r.fulfill({ json: { enderecos: salvos } });
@@ -37,6 +37,30 @@ test("o passo de DNS diz o que muda, sem mandar esperar a Girumo", async ({ page
   await expect(cartao).toContainText("203.0.113.7");
   await expect(cartao).toContainText("Assim que você trocar, o site de hoje deixa de abrir neste endereço");
   await expect(cartao).not.toContainText("quando a Girumo avisar");
+});
+
+test("com o site da loja na frente: o DNS não muda, os endereços aparecem, e remover não tira o site do ar", async ({ page }) => {
+  await abrir(page, { ...DOMINIO, status: "active", problema: null, frente: ["/comprar", "/comprar/*", "/*"] });
+  const cartao = page.getByTestId("configuracoes-dominio-site");
+  await expect(cartao).toContainText("O site da loja continua neste endereço, e o DNS dele não muda. Ele mostra as páginas do Girumo que estiverem no ar em:");
+  await expect(page.getByTestId("dominio-site-na-frente").getByRole("listitem")).toHaveText(["/comprar", "/comprar/…", "todos os endereços"]);
+  await expect(cartao).not.toContainText("cai neste endereço");
+  await cartao.getByRole("button", { name: "Remover" }).click();
+  await expect(cartao.getByRole("alert")).toHaveText(
+    "As páginas do Girumo deixam de abrir neste endereço, e o site da loja volta a mostrar as dele. Para voltar atrás, fale com o suporte.",
+  );
+  await expect(cartao).not.toContainText("vai parar de abrir");
+});
+
+test("site na frente e posse provada: só falta verificar, sem mandar apontar o endereço para o Girumo", async ({ page }) => {
+  await abrir(page, { ...DOMINIO, frente: [] });
+  const cartao = page.getByTestId("configuracoes-dominio-site");
+  await expect(cartao).toContainText("Ele ainda não mostra nenhuma página feita no Girumo.");
+  await expect(cartao.getByRole("button", { name: "Verificar agora" })).toBeVisible();
+  for (const texto of ["Aguardando DNS", "Falta apontar", "o que não mexer", "Aponte o endereço"]) await expect(cartao).not.toContainText(texto);
+  await expect(page.getByTestId("enderecos-antigos"), "endereço velho quem atende é o site da loja").toHaveCount(0);
+  await abrir(page, { ...DOMINIO, frente: ["/comprar"] });
+  await expect(cartao).toContainText("Depois de verificar, ele mostra as páginas do Girumo que estiverem no ar em:");
 });
 
 test("endereços antigos: o erro diz a linha e mantém a lista; o certo salva e mostra", async ({ page }) => {
