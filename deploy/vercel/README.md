@@ -24,7 +24,7 @@ apps/web
 
 ```txt
 installCommand: npm install
-buildCommand: npm run build
+buildCommand: NODE_OPTIONS=--max-old-space-size=4096 npm run build
 outputDirectory: .next
 framework: nextjs
 ```
@@ -45,6 +45,24 @@ e tire a linha antes do merge:
 ```
 
 A Vercel le o arquivo do commit enviado, e uma regra `true` vence as `false`.
+
+## Memoria do build
+
+Em 27/12/2026 dois builds seguidos falharam na Vercel, depois de 12 e de 10 minutos, com o CI verde. O CI nao ve esse
+problema: la nao ha DSN do Sentry e a maquina tem 16 GB. Com o Sentry ligado, o Next juntava servidor, edge e navegador
+num processo so. Medido fora da Vercel, com 4 CPUs, sem cache e com o Sentry ligado:
+
+| Compilacao | Limite do Node | Memoria da maquina | Resultado |
+|---|---|---|---|
+| num processo so | sem limite | 11 GB | passa em 224 s, pico de 9,2 GB |
+| num processo so | 4 GB | 11 GB | passa em 208 s, pico de 7,7 GB |
+| cada etapa num processo | o padrao, 2 GB | 8 GB | falha aos 87 s: "heap out of memory" |
+| cada etapa num processo | 4 GB | 8 GB | passa em 200 s, pico de 5,2 GB |
+
+Sao duas pecas, e uma sem a outra nao cabe em 8 GB (a maquina Standard):
+
+- `experimental.webpackBuildWorker` em `apps/web/next.config.ts`;
+- `NODE_OPTIONS=--max-old-space-size=4096` no `buildCommand` de `apps/web/vercel.json`.
 
 ## Variaveis
 
@@ -133,6 +151,7 @@ Se retornar `degraded`, revisar:
 ## Falhas Comuns
 
 - Build falha por caminho: conferir `vercel.json`.
+- Build verde no CI e vermelho na Vercel, depois de muitos minutos: memoria. Ver "Memoria do build".
 - `/api/health` degraded: envs ou Supabase incompletos.
 - Login falha: conferir Supabase Auth URL Configuration.
 - Checkout desabilitado: conferir `STRIPE_PRICE_*`.

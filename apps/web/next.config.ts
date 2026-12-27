@@ -179,6 +179,14 @@ const nextConfig: NextConfig = {
     root: process.cwd(),
   },
   /**
+   * Cada etapa do build (servidor, edge, navegador) no próprio processo. É o padrão do Next, mas ele o desliga quando a
+   * configuração tem `webpack`, e o envelope do Sentry (no fim do arquivo) põe um. Num processo só, a memória de uma etapa
+   * não volta antes da seguinte: o build de produção chegava a 9,2 GB e, em 27/12/2026, parou de terminar na Vercel.
+   * Separado, o pico cai para 5,2 GB. A outra metade é o limite de memória do Node, no `buildCommand` do vercel.json
+   * (as medidas estão em deploy/vercel/README.md).
+   */
+  experimental: { webpackBuildWorker: true },
+  /**
    * Rota que deixou de existir e JA tinha sido anunciada ao Google.
    *
    * `redirects` do next.config roda ANTES do middleware. Sem esta entrada quem
