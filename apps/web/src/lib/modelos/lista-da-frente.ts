@@ -74,7 +74,7 @@ function listar(padroes: readonly string[], mapa: MapaDoSite, modelo: typeof mod
   const noAr = Object.keys(mapa.paginas).filter((caminho) => {
     const pronto = mapa.paginas[caminho] === "no_ar" ? modelo(mapa.modelos[caminho] ?? "") : null;
     // `/produto` sozinho não é página: leva à vitrine.
-    return pronto && !(pronto.modelo.filhos && FILHOS[pronto.modelo.filhos].naBusca);
+    return pronto && !(pronto.modelo.filhos && FILHOS[pronto.modelo.filhos].soDeBaixo);
   });
   const mantidos = enderecosMantidos(mapa, modelo);
   const abertos = new Set([...noAr, ...mantidos.visto.values()].filter(escolhido));

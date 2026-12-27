@@ -101,14 +101,14 @@ async function noSite(req: Request, loja: Loja, caminho: string, slug: string | 
   return doSite(await semPaginaPropria(req, loja, caminho, deps));
 }
 
-/** As páginas na busca. Modelo com `filhos` que tem `naBusca` troca o próprio caminho pelos dos filhos. */
+/** As páginas na busca e as de baixo delas (`FILHOS`). O caminho que sozinho não é página sai. */
 async function enderecosDaBusca(loja: Loja, deps: DepsDoDominio): Promise<EnderecoNaBusca[]> {
   const paginas = await comDiasDoBlog(loja, await deps.paraABusca(loja.tenantId), deps);
   const soPaginas = paginas.filter((p) => {
     const filhos = deps.modelo(doMapa(loja.mapa.modelos, p.caminho) ?? "")?.modelo.filhos;
-    return !filhos || !FILHOS[filhos].naBusca;
+    return !filhos || !FILHOS[filhos].soDeBaixo;
   });
-  const dosFilhos = await Promise.all(Object.values(FILHOS).map((f) => f.naBusca?.(loja, paginas, deps) ?? []));
+  const dosFilhos = await Promise.all(Object.values(FILHOS).map((f) => f.naBusca(loja, paginas, deps)));
   return [...soPaginas, ...dosFilhos.flat()];
 }
 

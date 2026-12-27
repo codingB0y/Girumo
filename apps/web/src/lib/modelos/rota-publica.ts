@@ -264,7 +264,9 @@ type PedidoDeLeitura = {
   loja: Loja; modelo: Modelo; conteudo: Record<string, unknown>; filho: string | null; deps: DepsDaPagina;
 };
 export type EnderecoNaBusca = { caminho: string; publicadaEm: string | null };
-type DepsDaBusca = Pick<DepsDoSite, "modelo"> & { produtosDaBusca(tenantId: string): Promise<{ slug: string; atualizadoEm: string }[]> };
+type DepsDaBusca = Pick<DepsDoSite, "modelo" | "pagina" | "catalogo"> & {
+  produtosDaBusca(tenantId: string): Promise<{ slug: string; atualizadoEm: string }[]>;
+};
 
 type Filhos = {
   /**
@@ -272,9 +274,24 @@ type Filhos = {
    * `"sem_filho"` = o caminho sozinho não é página e leva à vitrine.
    */
   ler(o: PedidoDeLeitura): Promise<Lido | "nao_existe" | "sem_filho">;
-  /** Só quando o caminho sozinho não é página: no `sitemap.xml` ele sai, e entram estes endereços. */
-  naBusca?(loja: Loja, paginas: readonly EnderecoNaBusca[], deps: DepsDaBusca): Promise<EnderecoNaBusca[]>;
+  /** O caminho sozinho não é página: não vai para o `sitemap.xml`, nem para a lista da frente, nem para os avisos. */
+  soDeBaixo?: true;
+  /** Os endereços de baixo que o `sitemap.xml` lista. `paginas` = as que a busca pode mostrar: sem a de cima, nenhum. */
+  naBusca(loja: Loja, paginas: readonly EnderecoNaBusca[], deps: DepsDaBusca): Promise<EnderecoNaBusca[]>;
 };
+
+/**
+ * Os endereços de baixo como a visita os vê (o mantido, quando há). Sai o que hoje abre outra coisa: uma página só dele, ou
+ * outro produto, que já está na lista.
+ */
+function comoAVisitaVe(loja: Loja, modelo: DepsDoSite["modelo"], dentro: readonly EnderecoNaBusca[]): EnderecoNaBusca[] {
+  const { abre, visto } = enderecosMantidos(loja.mapa, modelo);
+  return dentro.flatMap((p) => {
+    const mantido = visto.get(p.caminho);
+    if (mantido) return [{ ...p, caminho: mantido }];
+    return abre.has(p.caminho) || doMapa(loja.mapa.paginas, p.caminho) ? [] : [p];
+  });
+}
 
 /**
  * Cada tipo de `filhos`: o que carregar, quando é 404 ou manda para outro lugar, o que muda na busca e no sitemap. Modelo
@@ -282,6 +299,7 @@ type Filhos = {
  */
 export const FILHOS: Readonly<Record<NonNullable<Modelo["filhos"]>, Filhos>> = {
   produto: {
+    soDeBaixo: true,
     async ler({ loja, modelo, conteudo, filho, deps }) {
       if (filho === null) return "sem_filho";
       const achado = await deps.produtoPorSlug(loja.tenantId, filho);
@@ -303,13 +321,7 @@ export const FILHOS: Readonly<Record<NonNullable<Modelo["filhos"]>, Filhos>> = {
         console.error("[site] produtos do sitemap não lidos");
         return [];
       });
-      const { abre, visto } = enderecosMantidos(loja.mapa, deps.modelo);
-      return produtos.flatMap((p) => {
-        const deDentro = `${deCima}/${p.slug}`;
-        const caminho = visto.get(deDentro) ?? deDentro;
-        // O endereço deste abre outro produto, que já está na lista.
-        return caminho === deDentro && abre.has(caminho) ? [] : [{ caminho, publicadaEm: p.atualizadoEm }];
-      });
+      return comoAVisitaVe(loja, deps.modelo, produtos.map((p) => ({ caminho: `${deCima}/${p.slug}`, publicadaEm: p.atualizadoEm })));
     },
   },
   categoria: {
@@ -335,6 +347,28 @@ export const FILHOS: Readonly<Record<NonNullable<Modelo["filhos"]>, Filhos>> = {
           };
         },
       };
+    },
+    // Os produtos com página dentro do catálogo. As categorias são recortes da mesma lista e não entram. O dia é o da
+    // publicação do catálogo: o da leitura na Yampi muda várias vezes por dia sem nada ter mudado.
+    async naBusca(loja, paginas, deps) {
+      const deCima = paginas.flatMap((p) => {
+        const pronto = deps.modelo(doMapa(loja.mapa.modelos, p.caminho) ?? "");
+        return pronto?.modelo.comPagina ? [{ ...p, pronto }] : [];
+      });
+      if (!deCima.length) return [];
+      try {
+        const { produtos } = await deps.catalogo(loja.tenantId);
+        const dentro = await Promise.all(deCima.map(async ({ caminho, publicadaEm, pronto }) => {
+          const lida = await deps.pagina(loja.tenantId, caminho);
+          const conteudo = lida && conteudoNaVersao(pronto, lida.publicada.conteudo, lida.publicada.versaoDoModelo);
+          const comPagina = conteudo ? pronto.modelo.comPagina!({ conteudo: conteudoSeguro(pronto.modelo, conteudo), produtos, caminho }) : [];
+          return comPagina.map(({ slug }) => ({ caminho: `${caminho}/${slug}`, publicadaEm }));
+        }));
+        return comoAVisitaVe(loja, deps.modelo, dentro.flat());
+      } catch {
+        console.error("[site] páginas de produto do sitemap não lidas");
+        return [];
+      }
     },
   },
 };

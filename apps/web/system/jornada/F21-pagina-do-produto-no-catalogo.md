@@ -26,6 +26,8 @@
   duas páginas: seguem a palavra da loja, como em "Os conjuntos" e "As calças".
 - O CSS desta página só vai nela (`cssDaPagina`). O vídeo no toque é o mesmo trecho da página inicial (`video-no-toque.ts`).
 - Com o site da loja na frente (F15), o endereço mantido entra na lista que ele lê; os outros chegam pelo começo `/catalogo/*`.
-- **Ainda falta:** estes endereços não estão no `sitemap.xml` nem nos avisos aos buscadores (F20). Para isso `FILHOS` precisa
-  separar "o caminho sozinho não é página" de "tem endereços embaixo", que hoje são uma coisa só (`naBusca`).
+- O `sitemap.xml` lista a página de cada produto no endereço que a visita vê, se o próprio catálogo pode aparecer na busca. O dia é
+  o da publicação do catálogo: a leitura da Yampi muda a data dela várias vezes por dia, e data que muda à toa faz o Google deixar
+  de acreditar nas do site inteiro. As categorias não entram.
+- `FILHOS`: `soDeBaixo` = o caminho sozinho não é página (`/produto`); `naBusca` = os endereços de baixo que o mapa lista.
 - A página não leva dado estruturado de produto.

@@ -22,7 +22,7 @@
   `avisarDaMudanca` (`publicacao.ts`), que nunca derruba quem publicou: recusa ou serviço fora vira uma linha no log, sem o endereço.
 - Rota nova que mude uma página no ar chama `avisarDaMudanca` com a página **como estava**: é assim que se sabe que ela saiu da busca.
 - Página gravada direto no banco não avisa ninguém. O `sitemap.xml` continua dizendo o dia de tudo.
-- A página que na busca vira as dos produtos (`FILHOS[…].naBusca`) não avisa, e a troca de preço também não: os endereços dos
-  produtos chegam pelo mapa.
+- A página que na busca vira as dos produtos (`FILHOS[…].soDeBaixo`) não avisa, e a troca de preço também não: os endereços dos
+  produtos chegam pelo mapa. O catálogo avisa o endereço dele, e não os das páginas de produto que tem embaixo (F21).
 - O hub lê o feed assim que é avisado, então o aviso espera 3 segundos: é o tempo de a publicação derrubar o cache.
 - Os testes de navegador rodam como `development`, e nada sai deles.
