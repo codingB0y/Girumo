@@ -44,12 +44,37 @@ function OQueMuda() {
   );
 }
 
+/** `/comprar/*` é jeito do sistema: o lojista lê `/comprar/…`. */
+const comoSeLe = (endereco: string): string => (endereco === "/*" ? "todos os endereços" : endereco.replace(/\*$/, "…"));
+
+/** A loja tem site próprio e ele continua no domínio: é ele que busca aqui as páginas destes endereços, com o domínio ativo. */
+function SiteNaFrente({ enderecos, ativo }: { enderecos: string[]; ativo: boolean }) {
+  return (
+    <div className="mt-3 text-13 text-slate-600" data-testid="dominio-site-na-frente">
+      <p>
+        O site da loja continua neste endereço, e o DNS dele não muda.{" "}
+        {enderecos.length
+          ? `${ativo ? "Ele mostra" : "Depois de verificar, ele mostra"} as páginas do Girumo que estiverem no ar em:`
+          : "Ele ainda não mostra nenhuma página feita no Girumo."}
+      </p>
+      {enderecos.length > 0 && (
+        <ul className="font-data mt-2 flex flex-wrap gap-x-4 gap-y-1 break-all text-volt-950">
+          {enderecos.map((e) => (
+            <li key={e}>{comoSeLe(e)}</li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-2">Para pôr ou tirar um endereço, fale com o suporte.</p>
+    </div>
+  );
+}
+
 /**
  * Cartão "Domínio do site" da aba Conexão (Jornada, M14a): o endereço principal da loja. Some inteiro sem as páginas
  * prontas liberadas ou sem a Vercel configurada (`habilitado: false`).
  *
  * A posse vem primeiro, com um TXT que não muda nada no site de hoje; só depois aparecem o A e o CNAME, com o valor que
- * a Vercel deu na verificação.
+ * a Vercel deu na verificação. Com o site da loja na frente (`frente`), a posse é o único passo.
  */
 export function DominioDoSite() {
   const toast = useToast();
@@ -129,12 +154,15 @@ export function DominioDoSite() {
 
   const ativo = dominio?.status === "active";
   const semPosse = dominio?.problema === null || dominio?.problema === "txt";
+  const frente = dominio?.frente;
   const recado = (
     <div className="mt-4">
       <ForaDoPlano recurso="full_site" podePedir={role !== null && hasPermission(role, "billing:view")} semMoldura />
     </div>
   );
-  const problema = dominio && !ativo && faltam.length === 0 ? textoDoProblema(dominio.problema, "site") : null;
+  // Com o site da loja na frente o DNS não entra: o que ficou de uma verificação de antes não vale.
+  const faltaDns = !!frente && dominio?.problema === "dns";
+  const problema = dominio && !ativo && faltam.length === 0 && !faltaDns ? textoDoProblema(dominio.problema, "site") : null;
 
   return (
     <section
@@ -147,7 +175,7 @@ export function DominioDoSite() {
           Domínio do site
         </h2>
         {dominio && (
-          <span className={cn("pn-chip", ativo ? "text-success-700" : "text-slate-600")}>{ativo ? "Ativo" : "Aguardando DNS"}</span>
+          <span className={cn("pn-chip", ativo ? "text-success-700" : "text-slate-600")}>{ativo ? "Ativo" : frente ? "Falta verificar" : "Aguardando DNS"}</span>
         )}
       </div>
 
@@ -202,15 +230,16 @@ export function DominioDoSite() {
       {dominio && (
         <>
           <p className="font-data mt-3 break-all text-[20px] text-volt-950">{dominio.hostname}</p>
-          {dominio.par && (
+          {dominio.par && !frente && (
             <p className="mt-1 text-13 text-slate-600">
               Quem digitar <span className="font-data">{dominio.par}</span> cai neste endereço.
             </p>
           )}
+          {frente && <SiteNaFrente enderecos={frente} ativo={ativo} />}
 
           {!ativo && (
             <>
-              <NaoMexa />
+              {(!frente || semPosse) && <NaoMexa />}
               {semPosse && (
                 <>
                   <p className="mt-5 text-15 font-semibold text-volt-950">1. Prove que o domínio é seu</p>
@@ -253,7 +282,8 @@ export function DominioDoSite() {
 
           {!ativo && foraDoPlano && recado}
 
-          {podeEditar && <EnderecosAntigos />}
+          {/* O endereço velho que o site da loja atende não chega aqui. */}
+          {podeEditar && (!frente || frente.includes("/*")) && <EnderecosAntigos />}
 
           {podeEditar && (
             <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-line-200 pt-5">
@@ -271,9 +301,11 @@ export function DominioDoSite() {
               {confirmando ? (
                 <>
                   <p role="alert" className="w-full text-13 text-danger-700">
-                    {ativo
-                      ? "O endereço principal da loja vai parar de abrir até você apontar o domínio para outro site."
-                      : "O cadastro sai do Girumo. Os registros que você criou no provedor continuam lá."}
+                    {!ativo
+                      ? "O cadastro sai do Girumo. Os registros que você criou no provedor continuam lá."
+                      : frente
+                        ? "As páginas do Girumo deixam de abrir neste endereço, e o site da loja volta a mostrar as dele. Para voltar atrás, fale com o suporte."
+                        : "O endereço principal da loja vai parar de abrir até você apontar o domínio para outro site."}
                   </p>
                   <button type="button" onClick={remover} disabled={acao !== null} className={cn(SECUNDARIO, "text-danger-700")}>
                     {acao === "remover" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}

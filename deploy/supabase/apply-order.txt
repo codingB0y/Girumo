@@ -865,3 +865,7 @@ apps/web/supabase/migrations/20261226170000_record_access.sql
 # [F16]
 # 27/12: endereco que fica: coluna keep em site_redirects, com CHECK e indice unico parcial. Muda a baseline so por essa tabela (CHECK e indice: infra/tests/jornada-modelos-check.sql).
 apps/web/supabase/migrations/20261227050000_endereco_que_fica.sql
+
+# [F15]
+# 27/12: o site da loja na frente das paginas da Girumo: coluna front_paths em custom_domains, com CHECK. Muda a baseline so por essa tabela (CHECK: infra/tests/jornada-dominio-check.sql).
+apps/web/supabase/migrations/20261227060000_site_na_frente.sql

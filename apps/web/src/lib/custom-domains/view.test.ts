@@ -15,6 +15,7 @@ test("visão do domínio traz o estado e os dois registros, sem campos internos"
     verifiedAt: null,
     purpose: "links",
     aliasHostname: null,
+    frontPaths: null,
   });
   assert.deepEqual(view, {
     hostname: "links.loja.com.br",
@@ -48,11 +49,13 @@ test("visão do domínio do site: só o TXT da raiz e o par; o A e o CNAME vêm 
   const site: CustomDomain = {
     id: "id-1",
     tenantId: "loja-a", hostname: "loja-exemplo.com.br", aliasHostname: "www.loja-exemplo.com.br", purpose: "site",
-    verificationToken: "tok", status: "pending", lastError: null, checkedAt: null, verifiedAt: null,
+    verificationToken: "tok", status: "pending", lastError: null, checkedAt: null, verifiedAt: null, frontPaths: null,
   };
   const view = toDominioView(site);
   assert.equal(view.par, "www.loja-exemplo.com.br");
   assert.deepEqual(view.registros, [{ tipo: "TXT", nome: "_girumo-verify.loja-exemplo.com.br", valor: "girumo-verify=tok" }]);
+  assert.equal("frente" in view, false);
+  for (const frontPaths of [[], ["/comprar"]]) assert.deepEqual(toDominioView({ ...site, frontPaths }), { ...view, frente: frontPaths });
 });
 
 test("o problema do site tem frase própria onde muda o que fazer", () => {

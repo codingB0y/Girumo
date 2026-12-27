@@ -9,12 +9,28 @@ Vale em `GET /s/_raiz[/<caminho>]` e em `/api/p/site/{cadastro,frete,sacola,vist
 
 - **Pede:** `Authorization: Bearer <chave do site>` (a mesma de `POST /api/integracoes/cadastro`) e `x-girumo-ip: <ip de quem visita>`. É a presença do segundo que liga o
   modo; sem ele a rota responde como sempre, e no domínio de uma loja ele não quer dizer nada. O resto do pedido da visita vai junto: `user-agent`, `cookie`, `origin`, `referer`, `content-type`, `sec-gpc`, `sec-fetch-site`.
-- **Recusa** em JSON `{error}`: 401 `chave`, 400 `ip`, 409 `dominio` (o do site não está verificado), 503 `erro`. Quem está na frente trata tudo isso, e 5xx, como "use a minha página".
+- **Recusa** em JSON `{error}`: 401 `chave`, 400 `ip`, 409 `dominio` (o do site não está verificado), 503 `erro`. Quem está na frente trata tudo isso, o 404 e 5xx, como "use a minha página".
 - **Responde** o que o domínio da loja responderia, com uma CSP e um nonce por resposta. `x-girumo-copia: 60` só na página que é igual para qualquer visita (sem aviso de cookies
   e sem teste A/B): pode ficar guardada por esses segundos, **trocando o nonce no HTML e na CSP a cada entrega**. Sem o cabeçalho, não se guarda.
 - **`x-girumo-incompleta: 1`** quando uma leitura falhou e a página abriu sem o que viria dela (os produtos, por exemplo): se o site tem a página de hoje, ela é melhor.
 - **Nada sai `public`:** na Girumo a URL é a mesma para todas as lojas, e só a chave as separa.
 - **Endereços:** `/_next/image`, `/fonts/` e `/api/p/media/` saem com `https://www.girumo.com.br`; `/r/<link>`, com o domínio de links da loja, ou com `/r/` na Girumo se ela não tem um.
+
+### Quais endereços: `GET /api/p/site/frente`
+
+- **Pede** só a chave do site. **Recusa** como acima, menos o 400. Nunca fica em cache.
+- **Responde** `{ paginas: string[], outras: string[] }`. `paginas` são os endereços em que a Girumo responde no lugar do site da loja: os que ela escolheu **e** estão no ar agora, e o antigo
+  da página que mudou de um escolhido para outro, que responde 301 (o site o passa adiante). O mantido de um produto que saiu da venda continua na lista e responde 404: vale a página do site. `outras` são
+  começos de endereço (`/catalogo/`, ou `/` para tudo) em que o site também pergunta aqui pelo que **ele não tem**: as categorias do catálogo, o `/produto/<slug>` que redireciona.
+- **Vazia** (`[]` e `[]`) sem nada escolhido ou com as páginas prontas desligadas. O site trata 401 e 409 como lista vazia, e 503 como "fica com a última".
+- **Quem escolhe** é `custom_domains.front_paths`, só no uso `site`: `/comprar` é o endereço, `/comprar/*` o que vem embaixo dele (e não ele), `/*` tudo. `null` = não há site na frente;
+  `{}` = há, e ainda não busca nada. O CHECK do banco recusa o resto.
+
+### Domínio ativo sem mexer no DNS
+
+- Com `front_paths` preenchido (até `{}`), `POST /api/dominio/verificar?uso=site` ativa só com a prova de posse, o TXT na raiz: não fala com a Vercel e não pede A nem CNAME.
+- `GET /api/dominio?uso=site` traz `dominio.frente: string[]` nessa loja. O cartão diz que o site dela continua ali e lista os endereços. Os do site antigo ele só oferece com `/*`: fora disso quem atende é o site dela.
+- **O domínio cadastrado tem que ser o mesmo em que o site responde**, com ou sem `www.`: é contra ele que a Girumo confere a origem do cadastro, da sacola e do frete (403 `origem` no outro).
 
 ## Passagem
 
@@ -27,4 +43,12 @@ Vale em `GET /s/_raiz[/<caminho>]` e em `/api/p/site/{cadastro,frete,sacola,vist
 - **Arquivo novo num modelo:** `frente.test.ts` desenha todos e falha se um deles citar, a partir da raiz, algo que o site da loja não responde. Acrescente em `ARQUIVO_RE`.
 - **As fontes** ganharam `Access-Control-Allow-Origin` e cache de 30 dias em toda a pasta: numa página de outro domínio a letra é pedido entre origens. A CSP `site` aceita a letra do `www`.
 - **Não mexe em `last_used_at`** da chave: no painel ele quer dizer "último cadastro recebido".
-- **Falta:** a loja escolher os endereços pelo painel (a lista e a ativação do domínio sem mexer no DNS vêm no próximo PR).
+- **Ligar e desligar** é uma linha no banco, e vale em até um minuto, que é de quanto em quanto tempo o site relê a lista:
+  `update custom_domains set front_paths = '{/comprar,/comprar/*,/produto/*}' where tenant_id = '<loja>' and purpose = 'site'`. `/produto/*` vai junto: é o endereço do produto sem um mantido.
+  Com `'{}'` o site da loja volta a responder por tudo.
+- **Deixar de ter site na frente** é `front_paths = null` **e** `status = 'pending'`: a verificação de um domínio já ativo não anda, e é ela que pede o A e o CNAME. Remover o cartão apaga os endereços escolhidos.
+- **A posse continua sendo a trava:** `front_paths` não ativa domínio. É o TXT que impede uma loja de falar pelo endereço de outra.
+- **Falta, antes de ligar numa loja:** com o domínio ativo, o painel ainda trata todo endereço dele como da Girumo. O editor mostra o da loja numa página que o site dela não busca, o funil a registra ali, o
+  alerta de anúncio a dá por fora do ar, a leitura de formulário fica recusada na página da loja, o teste A/B soma as visitas dela e o aviso de cookies aponta para a política de lá. Mudar o endereço de uma
+  página também não leva `front_paths` junto.
+- **Falta, depois:** a loja escolher os endereços por uma tela.

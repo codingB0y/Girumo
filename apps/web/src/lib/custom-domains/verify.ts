@@ -118,15 +118,19 @@ const defaultSiteDeps: VerifySiteDeps = {
  *
  * Antes de tocar na Vercel, além da posse (na raiz), confere se o endereço já está ativo em outro lugar. Um domínio de
  * links em `www.loja.com.br` está no mesmo projeto: sem isto, o par viraria redirecionamento e os links dele cairiam.
+ *
+ * Com o site da loja na frente (`frontPaths`), o endereço continua nele: a posse basta, e nem a Vercel nem o DNS entram.
  */
 export async function verifySiteDomain(
-  domain: Pick<CustomDomain, "tenantId" | "hostname" | "aliasHostname" | "verificationToken">,
+  domain: Pick<CustomDomain, "tenantId" | "hostname" | "aliasHostname" | "verificationToken" | "frontPaths">,
   deps: VerifySiteDeps = defaultSiteDeps,
 ): Promise<VerifyOutcome> {
   const { hostname, aliasHostname } = domain;
   if (!aliasHostname) throw new Error("domínio do site sem o par");
   const txt = siteOwnershipRecord(hostname, domain.verificationToken);
   if (!(await deps.txtRecords(txt.nome)).includes(txt.valor)) return pending("txt");
+
+  if (domain.frontPaths) return (await deps.activeDomainsAt(hostname)).length > 0 ? pending("em-uso") : { active: true };
 
   // Coloca o host no projeto com o destino certo, inclusive o que sobrou de um cadastro antigo.
   const place = async (name: string, redirectTo: string | null) => {

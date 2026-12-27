@@ -27,6 +27,11 @@ export type CustomDomain = {
   purpose: DomainPurpose;
   /** Só no `site`: o par com ou sem `www.`, que redireciona para `hostname`. */
   aliasHostname: string | null;
+  /**
+   * Só no `site`: a loja continua com o site dela neste domínio, e ele busca aqui estes endereços (`/x`, `/x/*` ou `/*`).
+   * null = não há site na frente: o domínio aponta para a Girumo.
+   */
+  frontPaths: string[] | null;
 };
 
 type Row = {
@@ -41,6 +46,8 @@ type Row = {
   /** Faltam enquanto o banco não tem a migração 20261225020000: toda linha antiga é de links. */
   purpose?: DomainPurpose;
   alias_hostname?: string | null;
+  /** Falta enquanto o banco não tem a migração 20261227060000. */
+  front_paths?: string[] | null;
 };
 
 function toDomain(r: Row): CustomDomain {
@@ -55,6 +62,7 @@ function toDomain(r: Row): CustomDomain {
     verifiedAt: r.verified_at,
     purpose: r.purpose ?? "links",
     aliasHostname: r.alias_hostname ?? null,
+    frontPaths: r.front_paths ?? null,
   };
 }
 

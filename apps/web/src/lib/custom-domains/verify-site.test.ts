@@ -6,7 +6,7 @@ import { VercelApiError, type DomainConfig, type ProjectDomain } from "./vercel"
 
 const RAIZ = "loja-exemplo.com.br";
 const WWW = `www.${RAIZ}`;
-const DOMINIO = { tenantId: "loja-a", hostname: RAIZ, aliasHostname: WWW, verificationToken: "tok" };
+const DOMINIO = { tenantId: "loja-a", hostname: RAIZ, aliasHostname: WWW, verificationToken: "tok", frontPaths: null };
 const PRONTO: DomainConfig = { misconfigured: false, ipv4: "203.0.113.7", cname: "alvo.exemplo-dns.com" };
 
 /** Um projeto Vercel de mentira: guarda os hosts e o log do que foi pedido. */
@@ -40,6 +40,20 @@ test("tudo certo: o principal serve, o par redireciona, ativo", async () => {
   const v = vercel();
   assert.deepEqual(await verifySiteDomain(DOMINIO, v.deps), { active: true });
   assert.deepEqual(v.log.filter((l) => /^(add|patch)/.test(l)), [`add ${RAIZ} -`, `add ${WWW} ${RAIZ}`]);
+});
+
+test("com o site da loja na frente a posse basta: sem ela não ativa; com ela, ativa sem tocar na Vercel", async () => {
+  const ativo: ActiveDomain = { tenantId: "loja-b", purpose: "site", hostname: RAIZ, aliasHostname: WWW };
+  for (const frontPaths of [[], ["/comprar"]]) {
+    const domain = { ...DOMINIO, frontPaths };
+    const semTxt = vercel({ txt: ["girumo-verify=de-outra-conta"] });
+    assert.deepEqual(await verifySiteDomain(domain, semTxt.deps), { active: false, problem: "txt", challenges: [] });
+    const v = vercel();
+    assert.deepEqual(await verifySiteDomain(domain, v.deps), { active: true });
+    const ocupado = vercel({ ativos: [ativo] });
+    assert.deepEqual(await verifySiteDomain(domain, ocupado.deps), { active: false, problem: "em-uso", challenges: [] });
+    for (const { log } of [semTxt, v, ocupado]) assert.deepEqual(log, [`txt _girumo-verify.${RAIZ}`]);
+  }
 });
 
 test("quem escolheu o www: ele serve, a raiz redireciona, e a posse é na raiz", async () => {

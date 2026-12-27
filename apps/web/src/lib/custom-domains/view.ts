@@ -15,14 +15,17 @@ export type DominioView = {
   registros: DnsRecord[];
   /** Só no domínio do site: o endereço que redireciona para `hostname`. */
   par?: string;
+  /** Só no domínio do site, quando o site da loja continua nele: os endereços que ele busca no Girumo. */
+  frente?: string[];
 };
 
-function registrosDe(domain: CustomDomain): Pick<DominioView, "registros" | "par"> {
+function registrosDe(domain: CustomDomain): Pick<DominioView, "registros" | "par" | "frente"> {
   if (domain.purpose === "site") {
     // O A e o CNAME só depois da posse, com o valor que a Vercel responder (`desafios` da verificação).
     return {
       registros: [siteOwnershipRecord(domain.hostname, domain.verificationToken)],
       ...(domain.aliasHostname ? { par: domain.aliasHostname } : {}),
+      ...(domain.frontPaths ? { frente: domain.frontPaths } : {}),
     };
   }
   const { cname, txt } = dnsRecordsFor(domain.hostname, domain.verificationToken);
