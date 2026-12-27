@@ -7,7 +7,7 @@ import type { LinhaDeProduto } from "@/lib/yampi/produtos";
 
 import {
   gravarProdutos, listarItensDoCarrinho, listarParecidos, listarProdutosDaPagina, listarProdutosDoPainel,
-  lerProdutoPorSlug, lerVitrine, listarCatalogo, listarProdutosParaABusca, salvarVitrine, situacaoDosSlugs,
+  lerProdutoPorSlug, lerProdutosParaAVersao, lerVitrine, listarCatalogo, listarProdutosParaABusca, salvarVitrine, situacaoDosSlugs,
 } from "./store-products";
 import { pegarTravaDosProdutos, gravarAndamentoDosProdutos } from "./store-product-sync";
 
@@ -223,6 +223,18 @@ test("catálogo inteiro: só os visíveis à venda, e o slug de toda categoria q
   assert.deepEqual(r.produtos.map((p) => p.sku), ["1"]);
   assert.deepEqual(r.categorias.sort(), ["bebe", "conjuntos", "meninos-meninas", "outros"]);
   assert.equal(pedidos[0].url.searchParams.get("active"), null);
+});
+
+test("para a versão das páginas: todos, com o link de pagamento, sempre na mesma ordem; o estoque só até onde aparece", async () => {
+  preparar([linha({ stock: 40 }), linha({ sku_id: 102, stock: 16 }), linha({ sku_id: 103, stock: 15 }), linha({ sku_id: 104, stock: 0, active: false }), linha({ sku_id: 105, stock: null })]);
+  const r = (await lerProdutosParaAVersao("loja-a")) as { stock: number | null }[];
+  assert.deepEqual(r.map((p) => p.stock), [16, 16, 15, 0, null]);
+  const { searchParams: q } = pedidos[0].url;
+  assert.deepEqual([q.get("tenant_id"), q.get("order"), q.get("active")], ["eq.loja-a", "sku_id.asc", null]);
+  const colunas = q.get("select")!.split(",");
+  for (const c of ["price", "promo_price", "images", "showcase", "checkout_host", "checkout_token"]) assert.ok(colunas.includes(c), c);
+  // O custo é segredo, e a hora da leitura muda a cada uma sem nada ter mudado.
+  for (const c of ["cost", "synced_at", "*"]) assert.ok(!colunas.includes(c), c);
 });
 
 test("para o sitemap: um por produto à venda, com a leitura mais recente, só da loja", async () => {

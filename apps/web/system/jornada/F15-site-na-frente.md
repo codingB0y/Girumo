@@ -11,19 +11,25 @@ Vale em `GET /s/_raiz[/<caminho>]` e em `/api/p/site/{cadastro,frete,sacola,vist
   modo; sem ele a rota responde como sempre, e no domínio de uma loja ele não quer dizer nada. O resto do pedido da visita vai junto: `user-agent`, `cookie`, `origin`, `referer`, `content-type`, `sec-gpc`, `sec-fetch-site`.
 - **Recusa** em JSON `{error}`: 401 `chave`, 400 `ip`, 409 `dominio` (o do site não está verificado), 503 `erro`. Quem está na frente trata tudo isso, o 404 e 5xx, como "use a minha página".
 - **Responde** o que o domínio da loja responderia, com uma CSP e um nonce por resposta. `x-girumo-copia: 60` só na página que é igual para qualquer visita (sem aviso de cookies
-  e sem teste A/B): pode ficar guardada por esses segundos, **trocando o nonce no HTML e na CSP a cada entrega**. Sem o cabeçalho, não se guarda.
+  e sem teste A/B): pode ficar guardada por esses segundos, **trocando o nonce no HTML e na CSP a cada entrega**. Sem o cabeçalho, não se guarda. Por mais tempo, só com a `versao` da lista (abaixo).
 - **`x-girumo-incompleta: 1`** quando uma leitura falhou e a página abriu sem o que viria dela (os produtos, por exemplo): se o site tem a página de hoje, ela é melhor.
 - **Nada sai `public`:** na Girumo a URL é a mesma para todas as lojas, e só a chave as separa.
 - **O Lead de um só:** o site que já avisa a Meta dos próprios cadastros manda `x-girumo-lead: site` em `/api/p/site/cadastro`. A Girumo grava o cadastro e a pessoa, devolve o link e o
   `event_id` com `pixel: null`, e não manda o Lead da campanha, nem direto nem pela fila de conversões. O site usa esse `event_id`. Sem o cabeçalho, quem avisa é a Girumo, como sempre.
+- **O que o site lê da página, no navegador:** a sacola guardada (`girumo_sacola`, `1|<sku>:<quantidade>,…`), os eventos `girumo:desenho`, `girumo:sacola` e `girumo:opcoes` da gaveta e do frete, e os
+  atributos `data-girumo-produto`, `data-sacola-por`, `data-sacola-preco` e `data-acao`. É com isso que ele mantém o carrinho entre as páginas dele e as daqui e avisa os anúncios. Mudar um deles muda o contrato.
 - **Endereços:** `/_next/image`, `/fonts/` e `/api/p/media/` saem com `https://www.girumo.com.br`; `/r/<link>`, com o domínio de links da loja, ou com `/r/` na Girumo se ela não tem um.
 
 ### Quais endereços: `GET /api/p/site/frente`
 
 - **Pede** só a chave do site. **Recusa** como acima, menos o 400. Nunca fica em cache.
-- **Responde** `{ paginas: string[], outras: string[] }`. `paginas` são os endereços em que a Girumo responde no lugar do site da loja: os que ela escolheu **e** estão no ar agora, e o antigo
+- **Responde** `{ paginas: string[], outras: string[], versao?: string }`. `paginas` são os endereços em que a Girumo responde no lugar do site da loja: os que ela escolheu **e** estão no ar agora, e o antigo
   da página que mudou de um escolhido para outro, que responde 301 (o site o passa adiante). O mantido de um produto que saiu da venda continua na lista e responde 404: vale a página do site. `outras` são
   começos de endereço (`/catalogo/`, ou `/` para tudo) em que o site também pergunta aqui pelo que **ele não tem**: as categorias do catálogo, o `/produto/<slug>` que redireciona.
+- **`versao`** é outra quando muda o que as páginas mostram: uma página publicada ou pausada, a marca da loja, um produto (preço, foto, link de pagamento, acabou, últimas unidades), o brinde, o
+  aviso de cookies, a medição. Enquanto ela é a mesma, a cópia que já passou dos segundos dela ainda pode ser entregue na hora, com uma nova buscada atrás da visita; com outra, a de antes não vale.
+  O que ela não vê (chat desligado, link de campanha trocado, teste A/B que começou, deploy da Girumo) chega nessa renovação. Não vem com a lista vazia.
+- **A página guardada pode ser a de ontem:** o que ela chama aqui (`/api/p/site/*`, `/api/p/j`, `/j/t.js`, `/chat/w.js`) continua aceitando o que a versão anterior manda.
 - **Vazia** (`[]` e `[]`) sem nada escolhido ou com as páginas prontas desligadas. O site trata 401 e 409 como lista vazia, e 503 como "fica com a última".
 - **Quem escolhe** é `custom_domains.front_paths`, só no uso `site`: `/comprar` é o endereço, `/comprar/*` o que vem embaixo dele (e não ele), `/*` tudo. `null` = não há site na frente;
   `{}` = há, e ainda não busca nada. O CHECK do banco recusa o resto.
