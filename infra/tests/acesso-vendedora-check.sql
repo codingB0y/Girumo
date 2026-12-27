@@ -84,7 +84,7 @@ select json_build_object(
     select bool_and(
       p.oid is not null
       and not p.prosecdef
-      and p.proconfig = array['search_path=""']
+      and p.proconfig is not distinct from array['search_path=""']
       and not has_function_privilege('anon', p.oid, 'EXECUTE')
       and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
       and has_function_privilege('service_role', p.oid, 'EXECUTE'))

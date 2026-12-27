@@ -53,16 +53,16 @@ declare
 begin
   select * into p from pg_proc where oid = to_regprocedure('app.enqueue_broadcast(uuid,uuid)');
   if p.oid is null then raise exception 'FALHOU: app.enqueue_broadcast ausente'; end if;
-  if md5(btrim(regexp_replace(regexp_replace(p.prosrc, '--[^\n]*', '', 'g'), '\s+', ' ', 'g'))) <> '28f0a17697786251d87d8ae8bf927f67' then
+  if md5(btrim(regexp_replace(regexp_replace(p.prosrc, '--[^\n]*', '', 'g'), '\s+', ' ', 'g'))) is distinct from '28f0a17697786251d87d8ae8bf927f67' then
     raise exception 'FALHOU: corpo de app.enqueue_broadcast não é o da migração 20261109140000';
   end if;
   select * into p from pg_proc where oid = to_regprocedure('app.avisos_que_cobrem(uuid,text[])');
   if p.oid is null then raise exception 'FALHOU: app.avisos_que_cobrem ausente'; end if;
-  if not p.prosecdef
+  if (not p.prosecdef
      or not exists (select 1 from unnest(p.proconfig) as c(cfg) where c.cfg like 'search_path=%')
      or has_function_privilege('anon', p.oid, 'EXECUTE')
      or has_function_privilege('authenticated', p.oid, 'EXECUTE')
-     or not has_function_privilege('service_role', p.oid, 'EXECUTE') then
+     or not has_function_privilege('service_role', p.oid, 'EXECUTE')) is not false then
     raise exception 'FALHOU: contrato de app.avisos_que_cobrem';
   end if;
 end $$;
@@ -78,8 +78,8 @@ begin
   if n <> 1 then raise exception 'FALHOU: esperada 1 comunidade coberta, vieram %', n; end if;
   select * into r from app.avisos_que_cobrem('7f0b0000-0000-4000-8000-000000000001',
     array['a1-check@g.us','a2-check@g.us','a3-check@g.us','b1-check@g.us','b2-check@g.us','c1-check@g.us','c2-check@g.us','l1-check@g.us']);
-  if r.community_jid <> 'comA-check@g.us' or r.aviso_jid <> 'comA-check-av@g.us'
-     or r.cobertos <> array['a1-check@g.us','a2-check@g.us','a3-check@g.us','comA-check@g.us'] then
+  if (r.community_jid <> 'comA-check@g.us' or r.aviso_jid <> 'comA-check-av@g.us'
+     or r.cobertos <> array['a1-check@g.us','a2-check@g.us','a3-check@g.us','comA-check@g.us']) is not false then
     raise exception 'FALHOU: cobertura errada: % % %', r.community_jid, r.aviso_jid, r.cobertos;
   end if;
   select count(*) into n from app.avisos_que_cobrem('7f0b0000-0000-4000-8000-000000000001', array['a1-check@g.us','a2-check@g.us']);
@@ -99,20 +99,20 @@ declare
   pl jsonb;
 begin
   b := app.enqueue_broadcast('7f0b0000-0000-4000-8000-000000000001', '7f0b0000-0000-4000-8000-0000000000b1');
-  if b.status::text <> 'queued' or b.total <> 6 then raise exception 'FALHOU: post 1: status % total %', b.status, b.total; end if;
+  if b.status::text is distinct from 'queued' or b.total is distinct from 6 then raise exception 'FALHOU: post 1: status % total %', b.status, b.total; end if;
   select array_agg(c.payload->>'jid' order by c.payload->>'jid') into jids
     from public.engine_commands c where c.tenant_id = '7f0b0000-0000-4000-8000-000000000001' and c.origin_id = '7f0b0000-0000-4000-8000-0000000000b1';
-  if jids <> array['b1-check@g.us','b2-check@g.us','c1-check@g.us','c2-check@g.us','comA-check-av@g.us','l1-check@g.us'] then
+  if (jids <> array['b1-check@g.us','b2-check@g.us','c1-check@g.us','c2-check@g.us','comA-check-av@g.us','l1-check@g.us']) is not false then
     raise exception 'FALHOU: alvos do post 1: %', jids;
   end if;
   select c.payload into pl from public.engine_commands c
    where c.tenant_id = '7f0b0000-0000-4000-8000-000000000001' and c.origin_id = '7f0b0000-0000-4000-8000-0000000000b1' and c.payload->>'jid' = 'comA-check-av@g.us';
-  if (pl->>'mentionAll')::boolean or (pl->>'viaAvisos')::boolean is not true then
+  if ((pl->>'mentionAll')::boolean or (pl->>'viaAvisos')::boolean is not true) is not false then
     raise exception 'FALHOU: payload do Avisos: %', pl;
   end if;
   select c.payload into pl from public.engine_commands c
    where c.tenant_id = '7f0b0000-0000-4000-8000-000000000001' and c.origin_id = '7f0b0000-0000-4000-8000-0000000000b1' and c.payload->>'jid' = 'b1-check@g.us';
-  if (pl->>'mentionAll')::boolean is not true or pl ? 'viaAvisos' then
+  if ((pl->>'mentionAll')::boolean is not true or pl ? 'viaAvisos') is not false then
     raise exception 'FALHOU: payload de grupo comum: %', pl;
   end if;
   select count(*) into n from public.engine_commands c
@@ -129,10 +129,10 @@ declare
   n int;
 begin
   b := app.enqueue_broadcast('7f0b0000-0000-4000-8000-000000000001', '7f0b0000-0000-4000-8000-0000000000b2');
-  if b.status::text <> 'queued' or b.total <> 1 then raise exception 'FALHOU: post 2: status % total %', b.status, b.total; end if;
+  if b.status::text is distinct from 'queued' or b.total is distinct from 1 then raise exception 'FALHOU: post 2: status % total %', b.status, b.total; end if;
   select * into c from public.engine_commands x where x.tenant_id = '7f0b0000-0000-4000-8000-000000000001' and x.origin_id = '7f0b0000-0000-4000-8000-0000000000b2';
-  if c.payload->>'jid' <> 'comA-check-av@g.us' or (c.payload->>'adiadoPorEspacamento')::boolean is not true
-     or c.available_at <= now() or (c.payload->>'mentionAll')::boolean then
+  if (c.payload->>'jid' <> 'comA-check-av@g.us' or (c.payload->>'adiadoPorEspacamento')::boolean is not true
+     or c.available_at <= now() or (c.payload->>'mentionAll')::boolean) is not false then
     raise exception 'FALHOU: post 2: %', c.payload;
   end if;
 end $$;
@@ -146,7 +146,7 @@ begin
   b := app.enqueue_broadcast('7f0b0000-0000-4000-8000-000000000001', '7f0b0000-0000-4000-8000-0000000000b3');
   select array_agg(c.payload->>'jid' order by c.payload->>'jid') into jids
     from public.engine_commands c where c.tenant_id = '7f0b0000-0000-4000-8000-000000000001' and c.origin_id = '7f0b0000-0000-4000-8000-0000000000b3';
-  if b.total <> 2 or jids <> array['a1-check@g.us','a2-check@g.us'] then raise exception 'FALHOU: post 3: total % alvos %', b.total, jids; end if;
+  if (b.total <> 2 or jids <> array['a1-check@g.us','a2-check@g.us']) is not false then raise exception 'FALHOU: post 3: total % alvos %', b.total, jids; end if;
 end $$;
 
 -- 6) "Todos os grupos" (group_ids vazio): A e C colapsam; B segue grupo a grupo (Avisos sem admin não é
@@ -162,12 +162,12 @@ begin
   b := app.enqueue_broadcast('7f0b0000-0000-4000-8000-000000000001', '7f0b0000-0000-4000-8000-0000000000b4');
   select array_agg(x.payload->>'jid' order by x.payload->>'jid') into jids
     from public.engine_commands x where x.tenant_id = '7f0b0000-0000-4000-8000-000000000001' and x.origin_id = '7f0b0000-0000-4000-8000-0000000000b4';
-  if jids <> array['b1-check@g.us','b2-check@g.us','comA-check-av@g.us','comC-check-av@g.us','l1-check@g.us'] then
+  if (jids <> array['b1-check@g.us','b2-check@g.us','comA-check-av@g.us','comC-check-av@g.us','l1-check@g.us']) is not false then
     raise exception 'FALHOU: alvos do post 4 (o pai comA-check@g.us não pode estar aqui): %', jids;
   end if;
   select * into c from public.engine_commands x
    where x.tenant_id = '7f0b0000-0000-4000-8000-000000000001' and x.origin_id = '7f0b0000-0000-4000-8000-0000000000b4' and x.payload->>'jid' = 'comA-check-av@g.us';
-  if c.status::text <> 'canceled' or (c.payload->>'foraDoTeto')::boolean is not true then
+  if c.status::text is distinct from 'canceled' or (c.payload->>'foraDoTeto')::boolean is not true then
     raise exception 'FALHOU: Avisos de A deveria estar no teto: % %', c.status, c.payload;
   end if;
   select count(*) into n from public.engine_commands x

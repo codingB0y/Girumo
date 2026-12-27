@@ -31,12 +31,12 @@ begin
     if r is null then
       raise exception 'FALHOU: tabela public.% ausente', t;
     end if;
-    if not (select c.relrowsecurity from pg_class c where c.oid = r) then
+    if (select c.relrowsecurity from pg_class c where c.oid = r) is not true then
       raise exception 'FALHOU: RLS desligado em %', t;
     end if;
     v_leitura := t like 'private\_%';
     if v_leitura then
-      if (select count(*) from pg_policy p where p.polrelid = r) <> 1
+      if (select count(*) from pg_policy p where p.polrelid = r) is distinct from 1
          or not exists (select 1 from pg_policy p
                          where p.polrelid = r and p.polname = t || '_select_member' and p.polcmd = 'r'
                            and p.polroles = array['authenticated'::regrole]::oid[]
@@ -46,16 +46,16 @@ begin
     elsif exists (select 1 from pg_policy p where p.polrelid = r) then
       raise exception 'FALHOU: % tem policy (as tabelas da Yampi são só do service_role)', t;
     end if;
-    if has_table_privilege('anon', r, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+    if (has_table_privilege('anon', r, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
        or has_any_column_privilege('anon', r, 'SELECT, INSERT, UPDATE, REFERENCES')
        or has_table_privilege('authenticated', r, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
        or has_any_column_privilege('authenticated', r,
             case when v_leitura then 'INSERT, UPDATE, REFERENCES' else 'SELECT, INSERT, UPDATE, REFERENCES' end)
-       or has_table_privilege('authenticated', r, 'SELECT') <> v_leitura then
+       or has_table_privilege('authenticated', r, 'SELECT') <> v_leitura) is not false then
       raise exception 'FALHOU: privilégio de anon ou authenticated fora do contrato em % (authenticated só lê as private_*)', t;
     end if;
-    if not (has_table_privilege('service_role', r, 'SELECT') and has_table_privilege('service_role', r, 'INSERT')
-            and has_table_privilege('service_role', r, 'UPDATE') and has_table_privilege('service_role', r, 'DELETE')) then
+    if (has_table_privilege('service_role', r, 'SELECT') and has_table_privilege('service_role', r, 'INSERT')
+            and has_table_privilege('service_role', r, 'UPDATE') and has_table_privilege('service_role', r, 'DELETE')) is not true then
       raise exception 'FALHOU: service_role sem leitura e escrita em %', t;
     end if;
   end loop;
@@ -90,10 +90,10 @@ begin
     raise exception 'FALHOU: constraints ausentes: %', v_faltam;
   end if;
 
-  if coalesce((select pg_get_constraintdef(c.oid) from pg_constraint c
+  if (coalesce((select pg_get_constraintdef(c.oid) from pg_constraint c
                 where c.conrelid = 'public.memberships'::regclass
                   and c.conname = 'memberships_modules_validos'), '')
-     !~ '''postar''.*''recuperar''.*''rastreio''' then
+     !~ '''postar''.*''recuperar''.*''rastreio''') is not false then
     raise exception 'FALHOU: memberships_modules_validos não aceita postar, recuperar e rastreio';
   end if;
 

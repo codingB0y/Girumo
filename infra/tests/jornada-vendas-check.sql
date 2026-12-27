@@ -25,7 +25,7 @@ begin
     if to_regclass(v_t) is null then
       raise exception 'FALHOU: tabela % ausente', v_t;
     end if;
-    if not (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_t)) then
+    if (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_t)) is not true then
       raise exception 'FALHOU: RLS desligado em %', v_t;
     end if;
     if (select count(*) from pg_policy p where p.polrelid = to_regclass(v_t)) <> 1
@@ -45,8 +45,8 @@ begin
        or has_any_column_privilege('authenticated', v_t, 'INSERT,UPDATE,REFERENCES') then
       raise exception 'FALHOU: authenticated deve ter só SELECT em %', v_t;
     end if;
-    if not (has_table_privilege('service_role', v_t, 'SELECT') and has_table_privilege('service_role', v_t, 'INSERT')
-            and has_table_privilege('service_role', v_t, 'UPDATE') and has_table_privilege('service_role', v_t, 'DELETE')) then
+    if (has_table_privilege('service_role', v_t, 'SELECT') and has_table_privilege('service_role', v_t, 'INSERT')
+            and has_table_privilege('service_role', v_t, 'UPDATE') and has_table_privilege('service_role', v_t, 'DELETE')) is not true then
       raise exception 'FALHOU: service_role sem SELECT/INSERT/UPDATE/DELETE em %', v_t;
     end if;
     if not exists (
@@ -832,7 +832,7 @@ begin
       execute format('select count(*) filter (where tenant_id = $1), count(*) filter (where tenant_id <> $1) from public.%I', v_t)
         into v_a, v_b using ta;
       reset role;
-      if v_b <> 0 or (v_a > 0) <> (v_user like '%d1') then
+      if (v_b <> 0 or (v_a > 0) <> (v_user like '%d1')) is not false then
         raise exception 'FALHOU: leitura de %: % linha(s) da loja A e % de outra', v_t, v_a, v_b;
       end if;
     end loop;

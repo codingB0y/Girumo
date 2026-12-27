@@ -313,7 +313,7 @@ begin
   perform pg_temp.igual('ficha anônima', public.journey_person(pg_temp.ta(), pg_temp.i(204)) ->> 'anonima', 'true');
   perform pg_temp.igual('pessoa de outra loja', public.journey_person(pg_temp.tb(), pg_temp.i(101)), null::jsonb);
   perform pg_temp.igual('visitante de outra loja', public.journey_person(pg_temp.tb(), pg_temp.i(204)), null::jsonb);
-  if f::text like '%fb.1.1%' or f::text like '%7k3f2000%' then raise exception 'FALHOU: a ficha leva cookie ou chave do visitante'; end if;
+  if (f::text like '%fb.1.1%' or f::text like '%7k3f2000%') is not false then raise exception 'FALHOU: a ficha leva cookie ou chave do visitante'; end if;
 end $$;
 
 -- Venda sem pessoa, ligada só ao navegador: conta para a dona dele, na lista e na ficha. Visita sem pessoa dá origem com
@@ -383,7 +383,7 @@ begin
       execute 'select ' || v_sql;
     exception when others then v_estado := sqlstate;
     end;
-    if v_estado <> '22023' then raise exception 'FALHOU: % devia dar 22023, deu %', v_sql, v_estado; end if;
+    if v_estado is distinct from '22023' then raise exception 'FALHOU: % devia dar 22023, deu %', v_sql, v_estado; end if;
   end loop;
   perform pg_temp.rel(pg_temp.ta(), de => '2025-11-26');  -- 400 dias passa
 end $$;
@@ -487,16 +487,16 @@ begin
         v_gasto := v_gasto + (r #>> '{doFunil,gasto}')::numeric;
       end if;
       for i in 1..4 loop
-        if (r -> 'faixas' ->> i)::int > (r -> 'faixas' ->> (i - 1))::int then raise exception 'FALHOU: faixa cresce em %', v_f; end if;
+        if ((r -> 'faixas' ->> i)::int > (r -> 'faixas' ->> (i - 1))::int) is not false then raise exception 'FALHOU: faixa cresce em %', v_f; end if;
         select count(*) into v_parou from jsonb_array_elements(public.journey_people_page(pg_temp.i(9), v_p.de, v_p.ate, v_f, pg_temp.faixas(v_f), 'parou_' || i, null, null, 100) -> 'pessoas');
         perform pg_temp.igual(format('sorteio %s: parou_%s', v_f, i), v_parou, least(100, (r -> 'faixas' ->> (i - 1))::int - (r -> 'faixas' ->> i)::int));
         if v_parou = 0 then v_vazias := v_vazias + 1; end if;
       end loop;
     end loop;
     -- Cada visita entra por uma página de um funil só, e as duas campanhas têm visita: o gasto dos funis soma o total.
-    if abs(v_gasto - (r ->> 'gasto')::numeric) > 0.04 then raise exception 'FALHOU: gasto dos funis % e total %', v_gasto, r ->> 'gasto'; end if;
+    if (abs(v_gasto - (r ->> 'gasto')::numeric) > 0.04) is not false then raise exception 'FALHOU: gasto dos funis % e total %', v_gasto, r ->> 'gasto'; end if;
   end loop;
-  if v_vazias > 40 then raise exception 'FALHOU: o sorteio não provou nada (% faixas vazias)', v_vazias; end if;
+  if (v_vazias > 40) is not false then raise exception 'FALHOU: o sorteio não provou nada (% faixas vazias)', v_vazias; end if;
 end $$;
 
 rollback;

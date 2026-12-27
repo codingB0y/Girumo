@@ -19,20 +19,20 @@ begin
   if v_t is null then
     raise exception 'FALHOU: tabela public.site_tests ausente';
   end if;
-  if not (select c.relrowsecurity from pg_class c where c.oid = v_t) then
+  if (select c.relrowsecurity from pg_class c where c.oid = v_t) is not true then
     raise exception 'FALHOU: RLS desligado em site_tests';
   end if;
   if exists (select 1 from pg_policy p where p.polrelid = v_t) then
     raise exception 'FALHOU: site_tests não pode ter policy';
   end if;
-  if has_table_privilege('anon', v_t, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+  if (has_table_privilege('anon', v_t, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
      or has_table_privilege('authenticated', v_t, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
      or has_any_column_privilege('anon', v_t, 'SELECT,INSERT,UPDATE,REFERENCES')
-     or has_any_column_privilege('authenticated', v_t, 'SELECT,INSERT,UPDATE,REFERENCES') then
+     or has_any_column_privilege('authenticated', v_t, 'SELECT,INSERT,UPDATE,REFERENCES')) is not false then
     raise exception 'FALHOU: anon ou authenticated com privilégio em site_tests';
   end if;
-  if not (has_table_privilege('service_role', v_t, 'SELECT') and has_table_privilege('service_role', v_t, 'INSERT')
-          and has_table_privilege('service_role', v_t, 'UPDATE') and has_table_privilege('service_role', v_t, 'DELETE')) then
+  if (has_table_privilege('service_role', v_t, 'SELECT') and has_table_privilege('service_role', v_t, 'INSERT')
+          and has_table_privilege('service_role', v_t, 'UPDATE') and has_table_privilege('service_role', v_t, 'DELETE')) is not true then
     raise exception 'FALHOU: service_role sem acesso a site_tests';
   end if;
   if not exists (select 1 from pg_index i where i.indrelid = v_t and i.indisunique and i.indpred is not null) then
@@ -52,17 +52,17 @@ begin
       raise exception 'FALHOU: função % ausente', v_f;
     end if;
     select * into v_p from pg_proc where oid = to_regprocedure(v_f);
-    if has_function_privilege('anon', v_p.oid, 'EXECUTE') or has_function_privilege('authenticated', v_p.oid, 'EXECUTE')
-       or not has_function_privilege('service_role', v_p.oid, 'EXECUTE') then
+    if (has_function_privilege('anon', v_p.oid, 'EXECUTE') or has_function_privilege('authenticated', v_p.oid, 'EXECUTE')
+       or not has_function_privilege('service_role', v_p.oid, 'EXECUTE')) is not false then
       raise exception 'FALHOU: ACL de %', v_f;
     end if;
-    if not coalesce(v_p.proconfig, '{}') && array['search_path=""'] then
+    if coalesce(v_p.proconfig, '{}') && array['search_path=""'] is not true then
       raise exception 'FALHOU: % sem search_path vazio', v_f;
     end if;
   end loop;
   if (select count(*) from pg_proc where oid in (
         to_regprocedure('public.site_test_start(uuid,uuid,text,text,jsonb,text[],uuid)'),
-        to_regprocedure('public.site_test_results(uuid,uuid)')) and prosecdef) <> 2 then
+        to_regprocedure('public.site_test_results(uuid,uuid)')) and prosecdef) is distinct from 2 then
     raise exception 'FALHOU: start e results são security definer';
   end if;
 end $$;
@@ -77,7 +77,7 @@ begin
   select md5(string_agg(public.site_test_option(lpad(i::text, 26, '0'), c_teste, 2)::text, '' order by i)),
          md5(string_agg(public.site_test_option(lpad(i::text, 26, '0'), c_teste, 3)::text, '' order by i))
     into v_2, v_3 from generate_series(1, 1000) i;
-  if v_2 <> 'd084a05916e9c499345471ba18eab639' or v_3 <> '03d812fe301bb143a3e33021503eb684' then
+  if v_2 is distinct from 'd084a05916e9c499345471ba18eab639' or v_3 is distinct from '03d812fe301bb143a3e33021503eb684' then
     raise exception 'FALHOU: o sorteio do banco difere do servidor (% %)', v_2, v_3;
   end if;
 end $$;
@@ -111,24 +111,24 @@ declare
   p1 constant uuid := '5a7e0000-0000-4000-8000-0000000000a1';
   v text;
 begin
-  if pg_temp.comeca(tb, p1, 'titulo', 'chamada', 'Antigo') <> 'pagina_nao_no_ar' then
+  if pg_temp.comeca(tb, p1, 'titulo', 'chamada', 'Antigo') is distinct from 'pagina_nao_no_ar' then
     raise exception 'FALHOU: a loja B começou um teste na página da A';
   end if;
-  if pg_temp.comeca(ta, p1, 'titulo', 'chamada', 'Outro') <> 'mudou' then
+  if pg_temp.comeca(ta, p1, 'titulo', 'chamada', 'Outro') is distinct from 'mudou' then
     raise exception 'FALHOU: começou com a publicada diferente da que a tela leu';
   end if;
   v := pg_temp.comeca(ta, p1, 'titulo', 'chamada', 'Antigo');
-  if v !~ '^[0-9a-f-]{36}$' then
+  if (v !~ '^[0-9a-f-]{36}$') is not false then
     raise exception 'FALHOU: não começou: %', v;
   end if;
-  if pg_temp.comeca(ta, p1, 'botao', 'formulario', 'Entrar') <> 'ja_existe' then
+  if pg_temp.comeca(ta, p1, 'botao', 'formulario', 'Entrar') is distinct from 'ja_existe' then
     raise exception 'FALHOU: dois testes rodando na mesma página';
   end if;
 
   -- 4) O gatilho: cada mudança da página para o teste, com o motivo; o que não toca o campo não para.
   update public.site_pages set draft = '{"titulo": "x"}', name = 'Outro nome' where id = p1;
   update public.site_pages set published = jsonb_set(published, '{conteudo,botao}', '"Outro"') where id = p1;
-  if (select status from public.site_tests where page_id = p1) <> 'rodando' then
+  if (select status from public.site_tests where page_id = p1) is distinct from 'rodando' then
     raise exception 'FALHOU: publicar outro campo parou o teste';
   end if;
   update public.site_pages set published = jsonb_set(published, '{conteudo,titulo}', '"Mudou"') where id = p1;
@@ -147,7 +147,7 @@ begin
   if (select reason from public.site_tests where id = v::uuid) is distinct from 'pausada' then
     raise exception 'FALHOU: pausar não parou o teste';
   end if;
-  if pg_temp.comeca(ta, p1, 'titulo', 'chamada', 'Mudou') <> 'pagina_nao_no_ar' then
+  if pg_temp.comeca(ta, p1, 'titulo', 'chamada', 'Mudou') is distinct from 'pagina_nao_no_ar' then
     raise exception 'FALHOU: começou teste em página pausada';
   end if;
 end $$;
@@ -266,11 +266,11 @@ begin
    where tenant_id = ta and person_id = '5a7e0000-0000-4000-8000-000000000009';
   update public.journey_sales set sold_at = (date_trunc('day', v_dentro at time zone 'America/Sao_Paulo') + interval '12 hours') at time zone 'America/Sao_Paulo'
    where tenant_id = ta and yampi_order_id = 'p9';
-  if public.site_test_results(ta, t) #>> '{opcoes,0,converteram}' <> '3' then
+  if public.site_test_results(ta, t) #>> '{opcoes,0,converteram}' is distinct from '3' then
     raise exception 'FALHOU: venda só com data no dia da visita ficou fora';
   end if;
   update public.journey_sales set forgotten_at = now() where tenant_id = ta and yampi_order_id = 'p9';
-  if public.site_test_results(ta, t) #>> '{opcoes,0,converteram}' <> '2' then
+  if public.site_test_results(ta, t) #>> '{opcoes,0,converteram}' is distinct from '2' then
     raise exception 'FALHOU: venda esquecida contou';
   end if;
 end $$;
@@ -339,7 +339,7 @@ begin
   insert into public.journey_visits (tenant_id, visitor_id, visit_key, started_at, last_at, surface, pages, origin)
   select ta, g.id, lpad('8002', 26, '0'), now() - interval '10 days', now(), 'pagina', array['loja.example/velho'], 'etiqueta'
     from public.journey_visitors g where g.tenant_id = ta and g.visitor_key = k[2];
-  if (select sum((o ->> 'pessoas')::int) from jsonb_array_elements(public.site_test_results(ta, t) -> 'opcoes') o) <> 1 then
+  if (select sum((o ->> 'pessoas')::int) from jsonb_array_elements(public.site_test_results(ta, t) -> 'opcoes') o) is distinct from 1 then
     raise exception 'FALHOU: visita antiga sem evento %', public.site_test_results(ta, t);
   end if;
   delete from public.site_tests where id = t;

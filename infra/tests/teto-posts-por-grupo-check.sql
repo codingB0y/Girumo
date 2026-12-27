@@ -80,10 +80,10 @@ begin
     raise exception 'FALHOU: as funções de leitura têm que ser security definer com search_path';
   end if;
 
-  if app.posts_por_grupo_dia() <> 2 then
+  if app.posts_por_grupo_dia() is distinct from 2 then
     raise exception 'FALHOU: teto de posts por grupo por dia diferente de 2 (20261105120000)';
   end if;
-  if app.espacamento_entre_posts() <> interval '2 hours' then
+  if (app.espacamento_entre_posts() <> interval '2 hours') is not false then
     raise exception 'FALHOU: espaçamento entre posts no mesmo grupo diferente de 2 h';
   end if;
 
@@ -141,13 +141,13 @@ begin
   end if;
   -- Sem comentário de linha: lock e contagem só valem como código, não como texto de comentário.
   v_limpo := regexp_replace(v_src, '--[^\n]*', '', 'g');
-  if position('pg_advisory_xact_lock' in v_limpo) = 0
-     or position('pg_advisory_xact_lock' in v_limpo) > position('posts_hoje_por_grupo' in v_limpo) then
+  if (position('pg_advisory_xact_lock' in v_limpo) = 0
+     or position('pg_advisory_xact_lock' in v_limpo) > position('posts_hoje_por_grupo' in v_limpo)) is not false then
     raise exception 'FALHOU: app.enqueue_broadcast tem que pegar pg_advisory_xact_lock antes de contar (posts_hoje_por_grupo)';
   end if;
-  if has_function_privilege('anon', v_oid, 'EXECUTE')
+  if (has_function_privilege('anon', v_oid, 'EXECUTE')
      or has_function_privilege('authenticated', v_oid, 'EXECUTE')
-     or not has_function_privilege('service_role', v_oid, 'EXECUTE') then
+     or not has_function_privilege('service_role', v_oid, 'EXECUTE')) is not false then
     raise exception 'FALHOU: execute de app.enqueue_broadcast deveria ser só do service_role';
   end if;
 end $$;
@@ -170,7 +170,7 @@ begin
   values (t, 'Check teto A', 'oferta', array['teto-g1@g.us'], 'draft')
   returning id into v_id;
   b := app.enqueue_broadcast(t, v_id);
-  if b.status is distinct from 'queued' or b.total <> 1 then
+  if b.status is distinct from 'queued' or b.total is distinct from 1 then
     raise exception 'FALHOU: post A (2º do g1) deveria sair: status %, total %', b.status, b.total;
   end if;
   if exists (select 1 from public.engine_commands c
@@ -183,15 +183,15 @@ begin
   values (t, 'Check teto B', 'oferta', array['teto-g1@g.us', 'teto-g2@g.us'], true, 'draft')
   returning id into v_id;
   b := app.enqueue_broadcast(t, v_id);
-  if b.status is distinct from 'queued' or b.total <> 2 or b.sent <> 0 or b.error is not null then
+  if b.status is distinct from 'queued' or b.total is distinct from 2 or b.sent is distinct from 0 or b.error is not null then
     raise exception 'FALHOU: post B (parcial) deveria ficar queued com total 2: status %, total %, error %',
       b.status, b.total, b.error;
   end if;
 
   select * into c2 from public.engine_commands c
   where c.origin_id = v_id and c.origin_run_id = b.run_id and c.payload->>'jid' = 'teto-g2@g.us';
-  if c2.status is distinct from 'queued' or c2.payload ? 'foraDoTeto' or c2.error is not null
-     or c2.payload->>'mentionAll' is distinct from 'true' then
+  if (c2.status is distinct from 'queued' or c2.payload ? 'foraDoTeto' or c2.error is not null
+     or c2.payload->>'mentionAll' is distinct from 'true') is not false then
     raise exception 'FALHOU: g2 (abaixo do teto) deveria receber o comando queued de sempre';
   end if;
 
@@ -202,7 +202,7 @@ begin
     raise exception 'FALHOU: g1 (no teto) deveria ganhar comando canceled com foraDoTeto e o motivo: status %, error %',
       c1.status, c1.error;
   end if;
-  if c1.payload ? 'adiadoPorEspacamento' then
+  if (c1.payload ? 'adiadoPorEspacamento') is not false then
     raise exception 'FALHOU: grupo no teto é cortado, nunca adiado';
   end if;
   if c1.dedupe_key is distinct from 'bc:' || v_id::text || ':' || b.run_id::text || ':teto-g1@g.us'
@@ -235,13 +235,13 @@ begin
   values (t, 'Check teto C', 'oferta', array['teto-g1@g.us'], 'draft')
   returning id into v_id;
   b := app.enqueue_broadcast(t, v_id);
-  if b.status is distinct from 'failed' or b.error is distinct from v_erro or b.total <> 1 or b.sent <> 0
+  if b.status is distinct from 'failed' or b.error is distinct from v_erro or b.total is distinct from 1 or b.sent is distinct from 0
      or b.run_id is null or b.running_since is null then
     raise exception 'FALHOU: post C (todos de fora) deveria virar failed com o erro do teto: status %, total %, error %',
       b.status, b.total, b.error;
   end if;
   if (select count(*) from public.engine_commands c
-      where c.origin_id = v_id and c.origin_run_id = b.run_id) <> 1
+      where c.origin_id = v_id and c.origin_run_id = b.run_id) is distinct from 1
      or not exists (select 1 from public.engine_commands c
                     where c.origin_id = v_id and c.origin_run_id = b.run_id
                       and c.status = 'canceled' and c.payload->>'foraDoTeto' = 'true'
@@ -251,16 +251,16 @@ begin
 
   v_run := b.run_id;
   b := app.enqueue_broadcast(t, v_id);
-  if b.run_id is null or b.run_id = v_run or b.status is distinct from 'failed' or b.error is distinct from v_erro then
+  if (b.run_id is null or b.run_id = v_run or b.status is distinct from 'failed' or b.error is distinct from v_erro) is not false then
     raise exception 'FALHOU: reenfileirar o post failed deveria abrir rodada nova, de novo failed';
   end if;
   if (select count(*) from public.engine_commands c
       where c.origin_id = v_id and c.origin_run_id = b.run_id
-        and c.status = 'canceled' and c.payload->>'foraDoTeto' = 'true') <> 1 then
+        and c.status = 'canceled' and c.payload->>'foraDoTeto' = 'true') is distinct from 1 then
     raise exception 'FALHOU: a rodada nova do post C deveria ter uma linha de fora';
   end if;
 
-  if (select h.posts from app.posts_hoje_por_grupo(t) h where h.jid = 'teto-g1@g.us') <> 2 then
+  if (select h.posts from app.posts_hoje_por_grupo(t) h where h.jid = 'teto-g1@g.us') is distinct from 2 then
     raise exception 'FALHOU: as linhas de fora do post C não deveriam contar no g1';
   end if;
 end $$;
@@ -312,7 +312,7 @@ begin
   -- Lote grande: a varredura vai por lotado_em, e grupos reais lotados na última hora viriam antes.
   perform public.enviar_avisos_lotou(100000);
 
-  if (select count(*) from public.broadcasts x where x.tenant_id = t and x.name like 'Aviso ao lotar · %') <> 1 then
+  if (select count(*) from public.broadcasts x where x.tenant_id = t and x.name like 'Aviso ao lotar · %') is distinct from 1 then
     raise exception 'FALHOU: a varredura deveria criar um aviso para g3';
   end if;
   select * into b from public.broadcasts x where x.tenant_id = t and x.name like 'Aviso ao lotar · %';
@@ -332,7 +332,7 @@ begin
       where g.tenant_id = t and g.whatsapp_group_id = 'teto-g3@g.us') is null then
     raise exception 'FALHOU: g3 deveria ficar com aviso_lotou_em (a varredura carimba mesmo sem envio)';
   end if;
-  if (select h.posts from app.posts_hoje_por_grupo(t) h where h.jid = 'teto-g3@g.us') <> 2 then
+  if (select h.posts from app.posts_hoje_por_grupo(t) h where h.jid = 'teto-g3@g.us') is distinct from 2 then
     raise exception 'FALHOU: g3 deveria seguir em 2 depois do aviso de fora';
   end if;
 end $$;
@@ -348,7 +348,7 @@ declare
   v_id uuid;
   b    public.broadcasts;
 begin
-  if not app.tenant_concede_plano(t) then
+  if app.tenant_concede_plano(t) is not true then
     raise exception 'FALHOU fixture: a loja de teste deveria ter plano (o bloco 6 cria a assinatura)';
   end if;
 
@@ -361,7 +361,7 @@ begin
   perform app.promote_due_schedules(50);
 
   select * into b from public.broadcasts x where x.id = v_id;
-  if b.status is distinct from 'queued' or b.total <> 2 then
+  if b.status is distinct from 'queued' or b.total is distinct from 2 then
     raise exception 'FALHOU: o post D (parcial) deveria ficar queued com total 2: status %, total %', b.status, b.total;
   end if;
   if exists (select 1 from public.notifications n where n.tenant_id = t and n.type = 'teto_posts_grupo') then
@@ -395,7 +395,7 @@ begin
   if b.status is distinct from 'failed' or b.run_id is null then
     raise exception 'FALHOU: o post agendado cortado inteiro deveria virar failed: status %', b.status;
   end if;
-  if (select count(*) from public.notifications n where n.tenant_id = t and n.type = 'teto_posts_grupo') <> 1 then
+  if (select count(*) from public.notifications n where n.tenant_id = t and n.type = 'teto_posts_grupo') is distinct from 1 then
     raise exception 'FALHOU: o agendado cortado inteiro deveria gerar exatamente um aviso teto_posts_grupo';
   end if;
   if not exists (select 1 from public.notifications n
@@ -409,7 +409,7 @@ begin
   end if;
 
   perform app.promote_due_schedules(50);
-  if (select count(*) from public.notifications n where n.tenant_id = t and n.type = 'teto_posts_grupo') <> 1 then
+  if (select count(*) from public.notifications n where n.tenant_id = t and n.type = 'teto_posts_grupo') is distinct from 1 then
     raise exception 'FALHOU: rodar a promoção de novo não deveria repetir o aviso';
   end if;
 
@@ -424,7 +424,7 @@ begin
   if b.error is distinct from 'Nenhum número conectado para disparar.' or b.run_id is distinct from v_run then
     raise exception 'FALHOU fixture: o 2º agendamento deveria falhar por falta de número, na mesma rodada: error %', b.error;
   end if;
-  if (select count(*) from public.notifications n where n.tenant_id = t and n.type = 'teto_posts_grupo') <> 1 then
+  if (select count(*) from public.notifications n where n.tenant_id = t and n.type = 'teto_posts_grupo') is distinct from 1 then
     raise exception 'FALHOU: falha por falta de número não deveria virar aviso de teto';
   end if;
   -- Devolve o número para o bloco 9.
@@ -438,9 +438,9 @@ begin
           <> '3f353c95cdf5da5e890203b466f6bd9c' then
     raise exception 'FALHOU: corpo de app.promote_due_schedules diferente do de 20261220150000';
   end if;
-  if has_function_privilege('anon', v_oid, 'EXECUTE')
+  if (has_function_privilege('anon', v_oid, 'EXECUTE')
      or has_function_privilege('authenticated', v_oid, 'EXECUTE')
-     or not has_function_privilege('service_role', v_oid, 'EXECUTE') then
+     or not has_function_privilege('service_role', v_oid, 'EXECUTE')) is not false then
     raise exception 'FALHOU: execute de app.promote_due_schedules deveria ser só do service_role';
   end if;
 end $$;
@@ -481,20 +481,20 @@ begin
   values (t, 'Check espaçamento E', 'oferta', array['teto-g5@g.us', 'teto-g6@g.us'], 'draft')
   returning id into v_id;
   b := app.enqueue_broadcast(t, v_id);
-  if b.status is distinct from 'queued' or b.total <> 2 or b.error is not null then
+  if b.status is distinct from 'queued' or b.total is distinct from 2 or b.error is not null then
     raise exception 'FALHOU: post E deveria ficar queued com total 2: status %, total %, error %', b.status, b.total, b.error;
   end if;
 
   select * into c5 from public.engine_commands c where c.origin_id = v_id and c.origin_run_id = b.run_id and c.payload->>'jid' = 'teto-g5@g.us';
   select * into c6 from public.engine_commands c where c.origin_id = v_id and c.origin_run_id = b.run_id and c.payload->>'jid' = 'teto-g6@g.us';
-  if c5.status is distinct from 'queued' or c5.payload->>'adiadoPorEspacamento' is distinct from 'true'
+  if (c5.status is distinct from 'queued' or c5.payload->>'adiadoPorEspacamento' is distinct from 'true'
      or c5.available_at < v_g5 + interval '119 minutes' or c5.available_at > v_g5 + interval '121 minutes'
-     or c5.error is not null or c5.payload ? 'foraDoTeto' then
+     or c5.error is not null or c5.payload ? 'foraDoTeto') is not false then
     raise exception 'FALHOU: g5 (post às %) deveria sair queued, adiado para 2 h depois dele: status %, available_at %, payload %',
       v_g5, c5.status, c5.available_at, c5.payload;
   end if;
-  if c6.status is distinct from 'queued' or c6.payload ? 'adiadoPorEspacamento'
-     or c6.available_at > now() + interval '1 second' then
+  if (c6.status is distinct from 'queued' or c6.payload ? 'adiadoPorEspacamento'
+     or c6.available_at > now() + interval '1 second') is not false then
     raise exception 'FALHOU: g6 (último post ontem) deveria sair agora, sem adiamento: available_at %, payload %', c6.available_at, c6.payload;
   end if;
 
@@ -511,7 +511,7 @@ begin
   -- Encadeamento: a âncora de g6 agora é o E (agora); o post G para g6 nasce adiado para agora + 2 h e é
   -- o 2º post de g6 hoje (o de ontem não conta no teto).
   select u.ultimo into v_anc from app.ultimo_post_por_grupo(t, now() - interval '1 minute') u where u.jid = 'teto-g6@g.us';
-  if v_anc is null or v_anc < now() - interval '1 second' or v_anc > now() + interval '1 second' then
+  if (v_anc is null or v_anc < now() - interval '1 second' or v_anc > now() + interval '1 second') is not false then
     raise exception 'FALHOU: a âncora de g6 deveria ser o post E (agora): %', v_anc;
   end if;
   insert into public.broadcasts (tenant_id, name, message, group_ids, status)
@@ -519,15 +519,15 @@ begin
   returning id into v_id;
   b := app.enqueue_broadcast(t, v_id);
   select * into cg from public.engine_commands c where c.origin_id = v_id and c.origin_run_id = b.run_id;
-  if b.status is distinct from 'queued' or cg.status is distinct from 'queued'
+  if (b.status is distinct from 'queued' or cg.status is distinct from 'queued'
      or cg.payload->>'adiadoPorEspacamento' is distinct from 'true'
-     or cg.available_at < now() + interval '119 minutes' or cg.available_at > now() + interval '121 minutes' then
+     or cg.available_at < now() + interval '119 minutes' or cg.available_at > now() + interval '121 minutes') is not false then
     raise exception 'FALHOU: post G (g6 logo depois do E) deveria sair queued, adiado para ≈ +120 min: status %, available_at %, payload %',
       b.status, cg.available_at, cg.payload;
   end if;
   -- E a âncora de g6 passa a ser o G (daqui a 2 h): o próximo encadearia atrás dele.
   select u.ultimo into v_anc from app.ultimo_post_por_grupo(t, now() - interval '1 minute') u where u.jid = 'teto-g6@g.us';
-  if v_anc < now() + interval '119 minutes' or v_anc > now() + interval '121 minutes' then
+  if (v_anc < now() + interval '119 minutes' or v_anc > now() + interval '121 minutes') is not false then
     raise exception 'FALHOU: a âncora de g6 deveria ser o G adiado (≈ +120 min): %', v_anc;
   end if;
 end $$;

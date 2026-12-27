@@ -29,6 +29,10 @@ done < <(grep -vE '^\s*(#|$)' "$de_fora")
 fila=()
 for arquivo in infra/tests/*.sql; do
   nome=$(basename "$arquivo" .sql)
+  # Com a subconsulta nula ou vazia, `not (null)` e nulo, o `if` nao entra e o defeito passa calado.
+  if linha=$(grep -niEm1 'if +not *\( *select' "$arquivo"); then
+    echo "::error file=$arquivo,line=${linha%%:*}::$nome: troque 'if not (select ...) then' por 'if (select ...) is not true then'"; exit 1
+  fi
   [[ "$fora ${ao_lado[*]} " == *" $nome "* ]] && continue
   # Script que so mostra o resultado contaria como "ok" para sempre.
   grep -qiE "raise exception|assert " "$arquivo" ||

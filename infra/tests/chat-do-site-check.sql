@@ -34,7 +34,7 @@ begin
     if to_regclass(v_tabela) is null then
       raise exception 'FALHOU: tabela % ausente', v_tabela;
     end if;
-    if not (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_tabela)) then
+    if (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_tabela)) is not true then
       raise exception 'FALHOU: RLS desligado em %', v_tabela;
     end if;
     if (select count(*) from pg_policy p where p.polrelid = to_regclass(v_tabela)) <> 1
@@ -58,10 +58,10 @@ begin
        or has_any_column_privilege('authenticated', v_tabela, 'INSERT,UPDATE,REFERENCES') then
       raise exception 'FALHOU: authenticated com escrita em %', v_tabela;
     end if;
-    if not (has_table_privilege('service_role', v_tabela, 'SELECT')
+    if (has_table_privilege('service_role', v_tabela, 'SELECT')
                and has_table_privilege('service_role', v_tabela, 'INSERT')
                and has_table_privilege('service_role', v_tabela, 'UPDATE')
-               and has_table_privilege('service_role', v_tabela, 'DELETE')) then
+               and has_table_privilege('service_role', v_tabela, 'DELETE')) is not true then
       raise exception 'FALHOU: service_role sem SELECT/INSERT/UPDATE/DELETE em %', v_tabela;
     end if;
   end loop;
@@ -176,23 +176,23 @@ begin
   values (f1, ta, 'gw_c4a7000000000ta1', 'Check chat', '{"v": 1, "start": "a", "nodes": [], "edges": []}'),
          (fb, tb, 'gw_c4a7000000000tb1', 'Check chat TB', '{"v": 1, "start": "a", "nodes": [], "edges": []}');
   select * into v_f from public.chat_flows where tenant_id = ta and id = f1;
-  if v_f.status <> 'draft' or v_f.published_version is not null or v_f.appearance <> '{}'::jsonb
-     or v_f.settings <> '{}'::jsonb or v_f.allowed_domains <> '{}'::text[] or v_f.campaign_id is not null
-     or v_f.rev <> 1 or v_f.created_at is distinct from now() or v_f.updated_at is distinct from now() then
+  if v_f.status is distinct from 'draft' or v_f.published_version is not null or v_f.appearance is distinct from '{}'::jsonb
+     or v_f.settings is distinct from '{}'::jsonb or v_f.allowed_domains is distinct from '{}'::text[] or v_f.campaign_id is not null
+     or v_f.rev is distinct from 1 or v_f.created_at is distinct from now() or v_f.updated_at is distinct from now() then
     raise exception 'FALHOU: chat novo com padrão errado: %', row_to_json(v_f);
   end if;
 
   insert into public.chat_sessions (id, tenant_id, flow_id, flow_version) values (s0, ta, f1, 1);
   select * into v_s from public.chat_sessions where tenant_id = ta and id = s0;
-  if v_s.status <> 'aberta' or v_s.answers <> '{}'::jsonb or v_s.filled <> '{}'::text[]
+  if (v_s.status <> 'aberta' or v_s.answers <> '{}'::jsonb or v_s.filled <> '{}'::text[]
      or v_s.event_id !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-     or v_s.fields is not null or v_s.capture_id is not null or v_s.ended_at is not null then
+     or v_s.fields is not null or v_s.capture_id is not null or v_s.ended_at is not null) is not false then
     raise exception 'FALHOU: sessão nova com padrão errado: %', row_to_json(v_s);
   end if;
 
   insert into public.site_captures (tenant_id, whatsapp, event_id) values (ta, '+5511900000001', 'check-chat-site-1');
   select * into v_c from public.site_captures where tenant_id = ta and event_id = 'check-chat-site-1';
-  if v_c.source <> 'site' or v_c.chat_session_id is not null or v_c.email_hash is not null then
+  if v_c.source is distinct from 'site' or v_c.chat_session_id is not null or v_c.email_hash is not null then
     raise exception 'FALHOU: cadastro do site com padrão errado: %', row_to_json(v_c);
   end if;
 
@@ -322,7 +322,7 @@ begin
     raise exception 'FALHOU: um caso recusado deixou linha';
   end if;
   select * into v_s from public.chat_sessions where id = s0;
-  if v_s.status <> 'aberta' or v_s.fields is not null then
+  if v_s.status is distinct from 'aberta' or v_s.fields is not null then
     raise exception 'FALHOU: a sessão S0 mudou num caso recusado: %', row_to_json(v_s);
   end if;
 end $$;
@@ -419,9 +419,9 @@ begin
   -- A trava vem antes de gravar a versão: duas publicações ao mesmo tempo não pegam o mesmo número.
   select regexp_replace(lower(p.prosrc), '--[^\n]*', '', 'g') into v_src
     from pg_proc p where p.oid = 'public.chat_publicar(uuid,uuid,jsonb,uuid,integer)'::regprocedure;
-  if not (0 < position('for update' in v_src)
+  if (0 < position('for update' in v_src)
           and position('for update' in v_src) < position('insert into public.chat_flow_versions' in v_src)
-          and position('f.tenant_id = p_tenant' in v_src) > 0) then
+          and position('f.tenant_id = p_tenant' in v_src) > 0) is not true then
     raise exception 'FALHOU: chat_publicar precisa travar o chat (com a loja) antes de gravar a versão';
   end if;
 
@@ -429,8 +429,8 @@ begin
   v_n := public.chat_publicar(ta, f1, v_r1, v_por);
   select * into v_f from public.chat_flows where tenant_id = ta and id = f1;
   select * into v_v from public.chat_flow_versions where flow_id = f1 and version = 1;
-  if v_n is distinct from 1 or v_f.status <> 'published' or v_f.published_version is distinct from 1
-     or v_f.rev <> 2 or v_f.draft is distinct from v_r1
+  if v_n is distinct from 1 or v_f.status is distinct from 'published' or v_f.published_version is distinct from 1
+     or v_f.rev is distinct from 2 or v_f.draft is distinct from v_r1
      or v_v.tenant_id is distinct from ta or v_v.flow is distinct from v_r1
      or v_v.published_by is distinct from v_por or v_v.published_at is distinct from now() then
     raise exception 'FALHOU: primeira publicação devolveu %, chat % e versão %', v_n, row_to_json(v_f), row_to_json(v_v);
@@ -440,7 +440,7 @@ begin
   v_n := public.chat_publicar(ta, f1, v_r2, null);
   select * into v_f from public.chat_flows where tenant_id = ta and id = f1;
   select * into v_v from public.chat_flow_versions where flow_id = f1 and version = 1;
-  if v_n is distinct from 2 or v_f.published_version is distinct from 2 or v_f.rev <> 3
+  if v_n is distinct from 2 or v_f.published_version is distinct from 2 or v_f.rev is distinct from 3
      or v_f.draft is distinct from v_r2 or v_v.flow is distinct from v_r1 then
     raise exception 'FALHOU: segunda publicação devolveu %, chat % e versão 1 %', v_n, row_to_json(v_f), row_to_json(v_v);
   end if;
@@ -449,7 +449,7 @@ begin
   update public.chat_flows set status = 'paused' where tenant_id = ta and id = f1;
   v_n := public.chat_publicar(ta, f1, v_r3, null);
   select * into v_f from public.chat_flows where tenant_id = ta and id = f1;
-  if v_n is distinct from 3 or v_f.status <> 'published' or v_f.published_version is distinct from 3 or v_f.rev <> 4 then
+  if v_n is distinct from 3 or v_f.status is distinct from 'published' or v_f.published_version is distinct from 3 or v_f.rev is distinct from 4 then
     raise exception 'FALHOU: publicar o chat pausado devolveu % e deixou %', v_n, row_to_json(v_f);
   end if;
 
@@ -474,9 +474,9 @@ begin
   end if;
 
   select * into v_f from public.chat_flows where tenant_id = ta and id = f1;
-  if (select count(*) from public.chat_flow_versions where flow_id = f1) <> 3
-     or (select count(*) from public.chat_flow_versions where tenant_id = tb) <> 0
-     or v_f.published_version is distinct from 3 or v_f.rev <> 4 or v_f.draft is distinct from v_r3 then
+  if (select count(*) from public.chat_flow_versions where flow_id = f1) is distinct from 3
+     or (select count(*) from public.chat_flow_versions where tenant_id = tb) is distinct from 0
+     or v_f.published_version is distinct from 3 or v_f.rev is distinct from 4 or v_f.draft is distinct from v_r3 then
     raise exception 'FALHOU: a publicação recusada mexeu no chat de TA: %', row_to_json(v_f);
   end if;
 
@@ -494,8 +494,8 @@ begin
   end;
   select * into v_f from public.chat_flows where tenant_id = ta and id = f1;
   if v_msg is distinct from 'rev_conflito'
-     or (select count(*) from public.chat_flow_versions where flow_id = f1) <> 3
-     or v_f.status <> 'published' or v_f.published_version is distinct from 3 or v_f.rev <> 4
+     or (select count(*) from public.chat_flow_versions where flow_id = f1) is distinct from 3
+     or v_f.status is distinct from 'published' or v_f.published_version is distinct from 3 or v_f.rev is distinct from 4
      or v_f.draft is distinct from v_r3 then
     raise exception 'FALHOU: p_rev errado deu % e deixou o chat %', v_msg, row_to_json(v_f);
   end if;
@@ -510,8 +510,8 @@ begin
   end;
   select * into v_f from public.chat_flows where tenant_id = ta and id = f1;
   if v_n is distinct from 4 or v_msg is distinct from 'rev_conflito'
-     or (select count(*) from public.chat_flow_versions where flow_id = f1) <> 4
-     or v_f.published_version is distinct from 4 or v_f.rev <> 5 or v_f.draft is distinct from v_r4 then
+     or (select count(*) from public.chat_flow_versions where flow_id = f1) is distinct from 4
+     or v_f.published_version is distinct from 4 or v_f.rev is distinct from 5 or v_f.draft is distinct from v_r4 then
     raise exception 'FALHOU: mesmo p_rev duas vezes devolveu % e %, chat %', v_n, v_msg, row_to_json(v_f);
   end if;
 end $$;
@@ -562,12 +562,12 @@ begin
   -- Postgres: em READ COMMITTED o segundo for update espera o primeiro commit e relê a linha já qualificada).
   select regexp_replace(lower(p.prosrc), '--[^\n]*', '', 'g') into v_src
     from pg_proc p where p.oid = to_regprocedure(v_sig);
-  if not (0 < position('for update' in v_src)
+  if (0 < position('for update' in v_src)
           and position('for update' in v_src) < position('v_sessao.status = ''qualificado''' in v_src)
           and position('v_sessao.status = ''qualificado''' in v_src) < position('insert into public.site_captures' in v_src)
           and position('insert into public.site_captures' in v_src) < position('update public.chat_sessions' in v_src)
           and position('s.tenant_id = p_tenant' in v_src) > 0
-          and position('do nothing' in v_src) > 0) then
+          and position('do nothing' in v_src) > 0) is not true then
     raise exception 'FALHOU: chat_concluir precisa travar a sessão (com a loja) antes de olhar o status e de gravar o cadastro';
   end if;
 
@@ -659,8 +659,8 @@ begin
   -- Nenhuma das recusas gravou nada
   select * into v_s from public.chat_sessions where tenant_id = ta and id = s1;
   select * into v_r from public.chat_sessions where tenant_id = ta and id = s2;
-  if v_s.status <> 'aberta' or v_s.fields is not null or v_s.capture_id is not null
-     or v_r.status <> 'desqualificado' or v_r.fields is not null or v_r.capture_id is not null
+  if v_s.status is distinct from 'aberta' or v_s.fields is not null or v_s.capture_id is not null
+     or v_r.status is distinct from 'desqualificado' or v_r.fields is not null or v_r.capture_id is not null
      or exists (select 1 from public.site_captures c where c.tenant_id in (ta, tb) and c.source = 'chat') then
     raise exception 'FALHOU: uma conclusão recusada gravou cadastro ou mudou a sessão';
   end if;
@@ -673,8 +673,8 @@ begin
   end if;
   select * into v_c from public.site_captures where tenant_id = ta and id = v_r.capture_id;
   select * into v_s from public.chat_sessions where tenant_id = ta and id = s1;
-  if v_c.id is null or v_c.whatsapp <> '+5511900000011' or v_c.phone_key is distinct from '1100000011'
-     or v_c.event_id is distinct from v_s.event_id or v_c.source <> 'chat'
+  if v_c.id is null or v_c.whatsapp is distinct from '+5511900000011' or v_c.phone_key is distinct from '1100000011'
+     or v_c.event_id is distinct from v_s.event_id or v_c.source is distinct from 'chat'
      or v_c.chat_session_id is distinct from s1 or v_c.email_hash is distinct from v_hash
      or v_c.tracked_link_id is distinct from v_la
      or v_c.page_url is distinct from 'https://loja-exemplo.com.br/atendimento'
@@ -685,7 +685,7 @@ begin
      or v_c.fbp is distinct from 'fb.1.1700000000000.1234567890' then
     raise exception 'FALHOU: cadastro do chat gravado errado: %', row_to_json(v_c);
   end if;
-  if v_s.status <> 'qualificado' or v_s.capture_id is distinct from v_r.capture_id
+  if v_s.status is distinct from 'qualificado' or v_s.capture_id is distinct from v_r.capture_id
      or v_s.fields is distinct from v_campos or v_s.answers is distinct from v_respostas
      or v_s.filled is distinct from array['n1', 'n7'] or v_s.end_node is distinct from 'fim_q'
      or v_s.last_node is distinct from 'fim_q' or v_s.label is distinct from 'quente'
@@ -702,8 +702,8 @@ begin
   end if;
   select * into v_c from public.site_captures where tenant_id = ta and id = v_r.capture_id;
   select * into v_s from public.chat_sessions where tenant_id = ta and id = s1;
-  if (select count(*) from public.site_captures c where c.tenant_id = ta and c.source = 'chat') <> 1
-     or v_c.whatsapp <> '+5511900000011' or v_c.email_hash is distinct from v_hash
+  if (select count(*) from public.site_captures c where c.tenant_id = ta and c.source = 'chat') is distinct from 1
+     or v_c.whatsapp is distinct from '+5511900000011' or v_c.email_hash is distinct from v_hash
      or v_s.label is distinct from 'quente' or v_s.code is distinct from 'AT-Q'
      or v_s.fields is distinct from v_campos or v_s.end_node is distinct from 'fim_q' then
     raise exception 'FALHOU: a segunda conclusão gravou outro cadastro ou mexeu no primeiro';
@@ -716,10 +716,10 @@ begin
             'fim_q', null, null, null);
   select * into v_c from public.site_captures where tenant_id = ta and id = v_previo;
   select * into v_s from public.chat_sessions where tenant_id = ta and id = s3;
-  if v_r.novo is not true or v_r.capture_id is distinct from v_previo or v_c.source <> 'site'
-     or (select count(*) from public.site_captures c where c.tenant_id = ta and c.event_id = 'check-chat-evento-repetido') <> 1
-     or v_s.status <> 'qualificado' or v_s.capture_id is distinct from v_previo
-     or v_s.fields is not null or v_s.answers <> '{}'::jsonb or v_s.filled <> '{}'::text[] then
+  if v_r.novo is not true or v_r.capture_id is distinct from v_previo or v_c.source is distinct from 'site'
+     or (select count(*) from public.site_captures c where c.tenant_id = ta and c.event_id = 'check-chat-evento-repetido') is distinct from 1
+     or v_s.status is distinct from 'qualificado' or v_s.capture_id is distinct from v_previo
+     or v_s.fields is not null or v_s.answers is distinct from '{}'::jsonb or v_s.filled is distinct from '{}'::text[] then
     raise exception 'FALHOU: event_id repetido devolveu %, cadastro % e sessão %', row_to_json(v_r), row_to_json(v_c), row_to_json(v_s);
   end if;
 
@@ -727,14 +727,14 @@ begin
   select * into v_r from public.chat_concluir(ta, s4, '+5511900000014', null, '{"nome": "Bia"}', '{"p1": "loja"}',
             array['n1', 'n7'], 'fim_q', 'morna', 'AT-M', v_lb);
   select * into v_c from public.site_captures where tenant_id = ta and id = v_r.capture_id;
-  if v_r.novo is not true or v_c.id is null or v_c.tracked_link_id is not null or v_c.source <> 'chat' then
+  if v_r.novo is not true or v_c.id is null or v_c.tracked_link_id is not null or v_c.source is distinct from 'chat' then
     raise exception 'FALHOU: link de TB entrou no cadastro de TA: %', row_to_json(v_c);
   end if;
 
   -- on delete set null dos dois lados: apagar o cadastro não apaga a conversa, e vice-versa
   delete from public.site_captures where tenant_id = ta and id = v_r.capture_id;
   select * into v_s from public.chat_sessions where tenant_id = ta and id = s4;
-  if v_s.id is null or v_s.status <> 'qualificado' or v_s.capture_id is not null then
+  if v_s.id is null or v_s.status is distinct from 'qualificado' or v_s.capture_id is not null then
     raise exception 'FALHOU: apagar o cadastro mexeu errado na sessão S4: %', row_to_json(v_s);
   end if;
   select * into v_r2 from public.chat_concluir(ta, s4, '+5511900000014', null, null, null, null, 'fim_q', null, null, null);
@@ -745,7 +745,7 @@ begin
   select c.id into v_previo from public.site_captures c where c.tenant_id = ta and c.chat_session_id = s1;
   delete from public.chat_sessions where tenant_id = ta and id = s1;
   select * into v_c from public.site_captures where tenant_id = ta and id = v_previo;
-  if v_c.id is null or v_c.chat_session_id is not null or v_c.source <> 'chat' then
+  if v_c.id is null or v_c.chat_session_id is not null or v_c.source is distinct from 'chat' then
     raise exception 'FALHOU: apagar a sessão mexeu errado no cadastro: %', row_to_json(v_c);
   end if;
 end $$;
@@ -850,7 +850,7 @@ begin
   select * into v_r from public.chat_concluir(ta, s5, '+5511911112222', null, '{"nome": "Cris"}', '{}', array['n7'],
             'fim_q', 'quente', 'AT-Q', null);
   select * into v_c from public.site_captures where tenant_id = ta and id = v_r.capture_id;
-  if v_c.tracked_link_id is not null or v_c.source <> 'chat' or v_c.phone_key is distinct from '1111112222' then
+  if v_c.tracked_link_id is not null or v_c.source is distinct from 'chat' or v_c.phone_key is distinct from '1111112222' then
     raise exception 'FALHOU: cadastro do funil gravado errado: %', row_to_json(v_c);
   end if;
 
@@ -860,13 +860,13 @@ begin
   select l into v_linha from jsonb_array_elements(v_rel -> 'linhas') as l
    where l ->> 'nivel' = 'anuncio' and l ->> 'campanha' = 'check-funil-camp'
      and l ->> 'conjunto' = 'check-funil-conj' and l ->> 'anuncio' = 'check-funil-anuncio';
-  if v_linha is null or (v_linha ->> 'cadastros')::int <> 1 or (v_linha ->> 'pedidos')::int <> 1
-     or (v_linha ->> 'compradores')::int <> 1 or (v_linha ->> 'vendido')::numeric <> 150.00 then
+  if v_linha is null or (v_linha ->> 'cadastros')::int is distinct from 1 or (v_linha ->> 'pedidos')::int is distinct from 1
+     or (v_linha ->> 'compradores')::int is distinct from 1 or (v_linha ->> 'vendido')::numeric is distinct from 150.00 then
     raise exception 'FALHOU: o cadastro do chat não entrou no funil com o pedido: linha % (relatório %)', v_linha, v_rel;
   end if;
-  if (v_rel -> 'total' ->> 'cadastros')::int
+  if ((v_rel -> 'total' ->> 'cadastros')::int
        <> (select count(*) from public.site_captures c where c.tenant_id = ta and c.phone_key is not null)
-     or (v_rel -> 'fora' ->> 'pedidos_sem_origem')::int <> 0 then
+     or (v_rel -> 'fora' ->> 'pedidos_sem_origem')::int <> 0) is not false then
     raise exception 'FALHOU: total do funil não bate com os cadastros da loja: %', v_rel;
   end if;
 end $$;

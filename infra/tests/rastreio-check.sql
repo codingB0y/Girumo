@@ -36,7 +36,7 @@ begin
     if to_regclass(v_tabela) is null then
       raise exception 'FALHOU: tabela % ausente', v_tabela;
     end if;
-    if not (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_tabela)) then
+    if (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_tabela)) is not true then
       raise exception 'FALHOU: RLS desligado em %', v_tabela;
     end if;
     if exists (select 1 from pg_policy p where p.polrelid = to_regclass(v_tabela)) then
@@ -48,10 +48,10 @@ begin
        or has_any_column_privilege('authenticated', v_tabela, 'SELECT,INSERT,UPDATE,REFERENCES') then
       raise exception 'FALHOU: anon/authenticated com privilégio em %', v_tabela;
     end if;
-    if not (has_table_privilege('service_role', v_tabela, 'SELECT')
+    if (has_table_privilege('service_role', v_tabela, 'SELECT')
                and has_table_privilege('service_role', v_tabela, 'INSERT')
                and has_table_privilege('service_role', v_tabela, 'UPDATE')
-               and has_table_privilege('service_role', v_tabela, 'DELETE')) then
+               and has_table_privilege('service_role', v_tabela, 'DELETE')) is not true then
       raise exception 'FALHOU: service_role sem SELECT/INSERT/UPDATE/DELETE em %', v_tabela;
     end if;
   end loop;
@@ -138,7 +138,7 @@ begin
     raise exception 'FALHOU: TB pegou o slug de TA';
   exception when unique_violation then
     get stacked diagnostics v_msg = message_text;
-    if v_msg not like '%tracking_settings_public_slug_key%' then
+    if (v_msg not like '%tracking_settings_public_slug_key%') is not false then
       raise exception 'FALHOU: 23505 do slug repetido sem citar tracking_settings_public_slug_key: %', v_msg;
     end if;
   end;
@@ -147,7 +147,7 @@ begin
     raise exception 'FALHOU: TA ganhou uma segunda linha de settings';
   exception when unique_violation then
     get stacked diagnostics v_msg = message_text;
-    if v_msg not like '%tracking_settings_pkey%' then
+    if (v_msg not like '%tracking_settings_pkey%') is not false then
       raise exception 'FALHOU: 23505 da segunda linha sem citar tracking_settings_pkey: %', v_msg;
     end if;
   end;
@@ -164,9 +164,9 @@ begin
   insert into public.tracking_orders (tenant_id, external_id, numero, order_created_at, status_raw, etapa, buyer_phone)
   values (ta, 'chk-n1', '2001', now(), 'on_carriage', 'enviado', '5511987654321');
   select * into v_o from public.tracking_orders where tenant_id = ta and external_id = 'chk-n1';
-  if v_o.link_token !~ '^[0-9a-f]{32}$' or v_o.phone_key is distinct from '1187654321'
+  if (v_o.link_token !~ '^[0-9a-f]{32}$' or v_o.phone_key is distinct from '1187654321'
      or v_o.phone_last4 is distinct from '4321' or v_o.source is distinct from 'yampi'
-     or v_o.events is distinct from '[]'::jsonb or v_o.etapa_at is distinct from now() then
+     or v_o.events is distinct from '[]'::jsonb or v_o.etapa_at is distinct from now()) is not false then
     raise exception 'FALHOU: pedido O1 = %', row_to_json(v_o);
   end if;
 
@@ -195,7 +195,7 @@ begin
   -- Aviso
   insert into public.tracking_notices (tenant_id, order_id, etapa, channel) values (ta, v_o.id, 'enviado', 'whatsapp');
   select * into v_n from public.tracking_notices where order_id = v_o.id;
-  if v_n.status is distinct from 'pendente' or v_n.attempts <> 0 or v_n.resends <> 0 then
+  if v_n.status is distinct from 'pendente' or v_n.attempts is distinct from 0 or v_n.resends is distinct from 0 then
     raise exception 'FALHOU: aviso novo = %', row_to_json(v_n);
   end if;
   insert into public.tracking_notices (tenant_id, order_id, etapa, channel) values (ta, v_o.id, 'enviado', 'whatsapp')
@@ -317,18 +317,18 @@ begin
 
   select regexp_replace(lower(p.prosrc), '--[^\n]*', '', 'g') into v_src
     from pg_proc p where p.oid = 'public.rastreio_gravar_pedido(uuid,jsonb)'::regprocedure;
-  if not (0 < position('do nothing' in v_src)
+  if (0 < position('do nothing' in v_src)
           and position('do nothing' in v_src) < position('for update' in v_src)
           and position('for update' in v_src) < position('rastreio_etapa_pode_mudar' in v_src)
-          and position('rastreio_etapa_pode_mudar' in v_src) < position('update public.tracking_orders' in v_src)) then
+          and position('rastreio_etapa_pode_mudar' in v_src) < position('update public.tracking_orders' in v_src)) is not true then
     raise exception 'FALHOU: a regra da etapa precisa vir depois do for update';
   end if;
 
   -- chk-1 novo
   r1 := public.rastreio_gravar_pedido(ta, v_base || jsonb_build_object('external_id', 'chk-1', 'etapa', 'confirmado',
           'status_raw', 'paid', 'tracking_code', null));
-  if (r1->>'mudou')::boolean is not true or r1->>'etapa_anterior' is not null or r1->>'etapa' <> 'confirmado'
-     or r1->>'link_token' !~ '^[0-9a-f]{32}$' then
+  if ((r1->>'mudou')::boolean is not true or r1->>'etapa_anterior' is not null or r1->>'etapa' <> 'confirmado'
+     or r1->>'link_token' !~ '^[0-9a-f]{32}$') is not false then
     raise exception 'FALHOU: chk-1 novo devolveu %', r1;
   end if;
   select * into v_o from public.tracking_orders where tenant_id = ta and external_id = 'chk-1';
@@ -340,24 +340,24 @@ begin
   -- chk-1 igual (a varredura repetindo o aviso)
   r := public.rastreio_gravar_pedido(ta, v_base || jsonb_build_object('external_id', 'chk-1', 'etapa', 'confirmado',
          'status_raw', 'paid', 'tracking_code', null));
-  if (r->>'mudou')::boolean is not false or r->>'etapa_anterior' is distinct from 'confirmado'
-     or r->>'id' <> r1->>'id' or r->>'link_token' <> r1->>'link_token' then
+  if ((r->>'mudou')::boolean is not false or r->>'etapa_anterior' is distinct from 'confirmado'
+     or r->>'id' <> r1->>'id' or r->>'link_token' <> r1->>'link_token') is not false then
     raise exception 'FALHOU: chk-1 repetido devolveu %', r;
   end if;
   select count(*) into v_qtd from public.tracking_orders where tenant_id = ta and external_id = 'chk-1';
   select * into v_o from public.tracking_orders where tenant_id = ta and external_id = 'chk-1';
-  if v_qtd <> 1 or jsonb_array_length(v_o.events) <> 1 then
+  if v_qtd is distinct from 1 or jsonb_array_length(v_o.events) is distinct from 1 then
     raise exception 'FALHOU: chk-1 repetido deixou % linhas e events %', v_qtd, v_o.events;
   end if;
 
   -- chk-1 na TB
   r := public.rastreio_gravar_pedido(tb, v_base || jsonb_build_object('external_id', 'chk-1', 'etapa', 'enviado',
          'status_raw', 'on_carriage', 'tracking_code', null));
-  if (r->>'mudou')::boolean is not true or r->>'id' = r1->>'id' then
+  if ((r->>'mudou')::boolean is not true or r->>'id' = r1->>'id') is not false then
     raise exception 'FALHOU: chk-1 na TB devolveu %', r;
   end if;
   select * into v_o from public.tracking_orders where tenant_id = ta and external_id = 'chk-1';
-  if v_o.etapa <> 'confirmado' or jsonb_array_length(v_o.events) <> 1 then
+  if v_o.etapa is distinct from 'confirmado' or jsonb_array_length(v_o.events) is distinct from 1 then
     raise exception 'FALHOU: chk-1 da TB mexeu no de TA: %', row_to_json(v_o);
   end if;
 
@@ -406,7 +406,7 @@ begin
   exception when raise_exception then
     get stacked diagnostics v_msg = message_text;
   end;
-  if v_msg is null or v_msg not like '%obrigatórios%' then
+  if (v_msg is null or v_msg not like '%obrigatórios%') is not false then
     raise exception 'FALHOU: external_id vazio aceito ou recusado com outra mensagem: %', v_msg;
   end if;
   begin
@@ -416,7 +416,7 @@ begin
   exception when raise_exception then
     get stacked diagnostics v_msg = message_text;
   end;
-  if v_msg is null or v_msg not like '%etapa desconhecida%' then
+  if (v_msg is null or v_msg not like '%etapa desconhecida%') is not false then
     raise exception 'FALHOU: etapa xyz aceita ou recusada com outra mensagem: %', v_msg;
   end if;
   begin
@@ -451,8 +451,8 @@ begin
   r := public.rastreio_gravar_pedido(ta, v_base || jsonb_build_object('external_id', 'chk-1', 'etapa', 'enviado',
          'status_raw', 'on_carriage', 'tracking_code', 'AA123456789BR'));
   select * into v_o from public.tracking_orders where tenant_id = ta and external_id = 'chk-1';
-  if r->>'etapa' <> 'enviado' or (r->>'mudou')::boolean is not true or r->>'etapa_anterior' <> 'confirmado'
-     or jsonb_array_length(v_o.events) <> 2 or v_o.tracking_code is distinct from 'AA123456789BR'
+  if r->>'etapa' is distinct from 'enviado' or (r->>'mudou')::boolean is not true or r->>'etapa_anterior' is distinct from 'confirmado'
+     or jsonb_array_length(v_o.events) is distinct from 2 or v_o.tracking_code is distinct from 'AA123456789BR'
      or r->>'notices_stopped_at' is not null or (r->>'tem_telefone')::boolean is not true
      or (r->>'tem_email')::boolean is not false then
     raise exception 'FALHOU: chk-1 (a) devolveu % e gravou %', r, row_to_json(v_o);
@@ -462,8 +462,8 @@ begin
   r := public.rastreio_gravar_pedido(ta, v_base || jsonb_build_object('external_id', 'chk-1', 'etapa', 'entregue',
          'status_raw', 'delivered', 'tracking_code', null));
   select * into v_o from public.tracking_orders where tenant_id = ta and external_id = 'chk-1';
-  if r->>'etapa' <> 'entregue' or (r->>'mudou')::boolean is not true or r->>'etapa_anterior' <> 'enviado'
-     or jsonb_array_length(v_o.events) <> 3 or v_o.purge_after is distinct from now() + interval '90 days'
+  if r->>'etapa' is distinct from 'entregue' or (r->>'mudou')::boolean is not true or r->>'etapa_anterior' is distinct from 'enviado'
+     or jsonb_array_length(v_o.events) is distinct from 3 or v_o.purge_after is distinct from now() + interval '90 days'
      or v_o.tracking_code is distinct from 'AA123456789BR' then
     raise exception 'FALHOU: chk-1 (b) devolveu % e gravou %', r, row_to_json(v_o);
   end if;
@@ -473,8 +473,8 @@ begin
   r := public.rastreio_gravar_pedido(ta, v_base || jsonb_build_object('external_id', 'chk-1', 'etapa', 'enviado',
          'status_raw', 'on_carriage', 'tracking_code', 'AA123456789BR'));
   select * into v_o from public.tracking_orders where tenant_id = ta and external_id = 'chk-1';
-  if r->>'etapa' <> 'entregue' or (r->>'mudou')::boolean is not false or r->>'etapa_anterior' <> 'entregue'
-     or jsonb_array_length(v_o.events) <> 3 or v_o.status_raw <> 'delivered'
+  if r->>'etapa' is distinct from 'entregue' or (r->>'mudou')::boolean is not false or r->>'etapa_anterior' is distinct from 'entregue'
+     or jsonb_array_length(v_o.events) is distinct from 3 or v_o.status_raw is distinct from 'delivered'
      or v_o.purge_after is distinct from v_purge then
     raise exception 'FALHOU: chk-1 (c) devolveu % e gravou %', r, row_to_json(v_o);
   end if;
@@ -483,8 +483,8 @@ begin
   r := public.rastreio_gravar_pedido(ta, v_base || jsonb_build_object('external_id', 'chk-1', 'etapa', null,
          'status_raw', 'alias_novo', 'tracking_code', null));
   select * into v_o from public.tracking_orders where tenant_id = ta and external_id = 'chk-1';
-  if r->>'etapa' <> 'entregue' or (r->>'mudou')::boolean is not false or r->>'etapa_anterior' <> 'entregue'
-     or jsonb_array_length(v_o.events) <> 3 or v_o.status_raw <> 'delivered' then
+  if r->>'etapa' is distinct from 'entregue' or (r->>'mudou')::boolean is not false or r->>'etapa_anterior' is distinct from 'entregue'
+     or jsonb_array_length(v_o.events) is distinct from 3 or v_o.status_raw is distinct from 'delivered' then
     raise exception 'FALHOU: chk-1 (d) devolveu % e gravou %', r, row_to_json(v_o);
   end if;
 
@@ -505,22 +505,22 @@ begin
     if (r->>'mudou')::boolean is distinct from v_passo.mudou then
       raise exception 'FALHOU: chk-2 passo % (%) devolveu %', v_passo.n, v_passo.etapa, r;
     end if;
-    if v_passo.n = 1 and (r->>'notices_stopped_at' is not null or (r->>'tem_telefone')::boolean is not true
-                          or (r->>'tem_email')::boolean is not false) then
+    if (v_passo.n = 1 and (r->>'notices_stopped_at' is not null or (r->>'tem_telefone')::boolean is not true
+                          or (r->>'tem_email')::boolean is not false)) is not false then
       raise exception 'FALHOU: chk-2 criado devolveu %', r;
     end if;
     if v_passo.n = 2 then
       select * into v_o from public.tracking_orders where tenant_id = ta and external_id = 'chk-2';
-      if v_o.status_raw <> 'on_carriage' then
+      if v_o.status_raw is distinct from 'on_carriage' then
         raise exception 'FALHOU: chk-2 na mesma etapa não gravou o status_raw novo: %', row_to_json(v_o);
       end if;
     end if;
-    if v_passo.n = 8 and r->'notices_stopped_at' is distinct from to_jsonb(now()) then
+    if (v_passo.n = 8 and r->'notices_stopped_at' is distinct from to_jsonb(now())) is not false then
       raise exception 'FALHOU: chk-2 não devolveu o notices_stopped_at gravado: %', r;
     end if;
   end loop;
   select * into v_o from public.tracking_orders where tenant_id = ta and external_id = 'chk-2';
-  if v_o.etapa <> 'retirada' or jsonb_array_length(v_o.events) <> 7 or v_o.purge_after is not null then
+  if v_o.etapa is distinct from 'retirada' or jsonb_array_length(v_o.events) is distinct from 7 or v_o.purge_after is not null then
     raise exception 'FALHOU: chk-2 terminou em %', row_to_json(v_o);
   end if;
 
@@ -541,12 +541,12 @@ begin
   for v_passo in select * from (values (1, 'enviado'), (2, 'entregue'), (3, 'confirmado')) as p(n, etapa) order by n loop
     r := public.rastreio_gravar_pedido(ta, v_base || jsonb_build_object('external_id', 'chk-3', 'etapa', v_passo.etapa,
            'status_raw', 'x', 'buyer_phone', null));
-    if (r->>'mudou')::boolean is not false or r->>'etapa' <> 'cancelado' then
+    if (r->>'mudou')::boolean is not false or r->>'etapa' is distinct from 'cancelado' then
       raise exception 'FALHOU: chk-3 saiu de cancelado com %: %', v_passo.etapa, r;
     end if;
   end loop;
   select * into v_o from public.tracking_orders where tenant_id = ta and external_id = 'chk-3';
-  if v_o.etapa <> 'cancelado' or jsonb_array_length(v_o.events) <> 2 then
+  if v_o.etapa is distinct from 'cancelado' or jsonb_array_length(v_o.events) is distinct from 2 then
     raise exception 'FALHOU: chk-3 terminou em %', row_to_json(v_o);
   end if;
 end $$;

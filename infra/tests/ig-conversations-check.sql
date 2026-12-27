@@ -25,7 +25,7 @@ begin
     if to_regclass('public.' || tab) is null then
       raise exception 'FALHOU: public.% ausente', tab;
     end if;
-    if not (select relrowsecurity from pg_class where oid = ('public.' || tab)::regclass) then
+    if (select relrowsecurity from pg_class where oid = ('public.' || tab)::regclass) is not true then
       raise exception 'FALHOU: RLS desligado em %', tab;
     end if;
     if exists (select 1 from pg_policy where polrelid = ('public.' || tab)::regclass and polcmd <> 'r') then
@@ -87,37 +87,37 @@ declare
 begin
   -- Datas relativas a agora: data no futuro é limitada a agora + 5 min e empataria as três.
   c := public.ig_conversation_touch(t, 'z1', 'u1', null, 'ana', null, 'in', now() - interval '2 hours', repeat('x', 300), 'waiting');
-  if c.unread_count <> 1 or c.status <> 'waiting' or c.last_direction <> 'in' then
+  if c.unread_count is distinct from 1 or c.status is distinct from 'waiting' or c.last_direction is distinct from 'in' then
     raise exception 'FALHOU: primeira mensagem recebida (%)', to_jsonb(c);
   end if;
-  if char_length(c.last_preview) <> 200 then raise exception 'FALHOU: preview deveria ser cortado em 200'; end if;
+  if char_length(c.last_preview) is distinct from 200 then raise exception 'FALHOU: preview deveria ser cortado em 200'; end if;
 
   c := public.ig_conversation_touch(t, 'z1', 'u1', null, null, 'Ana B', 'in', now() - interval '1 hour', 'segunda', null);
-  if c.unread_count <> 2 then raise exception 'FALHOU: recebida soma 1 não lida (%)', c.unread_count; end if;
-  if c.status <> 'waiting' then raise exception 'FALHOU: status nulo deveria manter a situação'; end if;
-  if c.username <> 'ana' or c.display_name <> 'Ana B' then raise exception 'FALHOU: nome vazio mantém, novo grava'; end if;
+  if c.unread_count is distinct from 2 then raise exception 'FALHOU: recebida soma 1 não lida (%)', c.unread_count; end if;
+  if c.status is distinct from 'waiting' then raise exception 'FALHOU: status nulo deveria manter a situação'; end if;
+  if c.username is distinct from 'ana' or c.display_name is distinct from 'Ana B' then raise exception 'FALHOU: nome vazio mantém, novo grava'; end if;
 
   -- aviso atrasado: não anda para trás e saída não soma não lida.
   c := public.ig_conversation_touch(t, 'z1', 'u1', null, null, null, 'out', now() - interval '3 hours', 'velha', 'open');
-  if c.last_message_at <> now() - interval '1 hour' or c.last_preview <> 'segunda' or c.last_direction <> 'in' then
+  if (c.last_message_at <> now() - interval '1 hour' or c.last_preview <> 'segunda' or c.last_direction <> 'in') is not false then
     raise exception 'FALHOU: última mensagem andou para trás (%)', to_jsonb(c);
   end if;
-  if c.unread_count <> 2 then raise exception 'FALHOU: saída não pode somar não lida'; end if;
-  if c.status <> 'open' then raise exception 'FALHOU: status decidido pelo servidor deveria gravar'; end if;
-  if (select count(*) from public.ig_conversations where tenant_id = t) <> 1 then raise exception 'FALHOU: upsert duplicou a conversa'; end if;
+  if c.unread_count is distinct from 2 then raise exception 'FALHOU: saída não pode somar não lida'; end if;
+  if c.status is distinct from 'open' then raise exception 'FALHOU: status decidido pelo servidor deveria gravar'; end if;
+  if (select count(*) from public.ig_conversations where tenant_id = t) is distinct from 1 then raise exception 'FALHOU: upsert duplicou a conversa'; end if;
 
   -- reentrega: o mesmo id de mensagem não soma não lida nem mexe na linha; um id novo soma.
   c := public.ig_conversation_touch(t, 'z1', 'u1', null, null, null, 'in', now() - interval '30 minutes', 'terceira', 'waiting', 'm-3');
-  if c.unread_count <> 3 or c.last_in_message_id <> 'm-3' then raise exception 'FALHOU: mensagem nova deveria somar (%)', to_jsonb(c); end if;
+  if c.unread_count is distinct from 3 or c.last_in_message_id is distinct from 'm-3' then raise exception 'FALHOU: mensagem nova deveria somar (%)', to_jsonb(c); end if;
   c := public.ig_conversation_touch(t, 'z1', 'u1', null, null, null, 'in', now() - interval '20 minutes', 'repetida', 'open', 'm-3');
-  if c.unread_count <> 3 or c.last_preview <> 'terceira' then
+  if c.unread_count is distinct from 3 or c.last_preview is distinct from 'terceira' then
     raise exception 'FALHOU: reentrega do mesmo id nao pode somar nem mexer em last_* (%)', to_jsonb(c);
   end if;
-  if c.status <> 'open' then raise exception 'FALHOU: reentrega com situacao deveria aplicar (%)', c.status; end if;
+  if c.status is distinct from 'open' then raise exception 'FALHOU: reentrega com situacao deveria aplicar (%)', c.status; end if;
   c := public.ig_conversation_touch(t, 'z1', 'u1', null, null, null, 'in', now() - interval '20 minutes', 'repetida', null, 'm-3');
-  if c.status <> 'open' or c.unread_count <> 3 then raise exception 'FALHOU: reentrega sem situacao mantem (%)', to_jsonb(c); end if;
+  if c.status is distinct from 'open' or c.unread_count is distinct from 3 then raise exception 'FALHOU: reentrega sem situacao mantem (%)', to_jsonb(c); end if;
   c := public.ig_conversation_touch(t, 'z1', 'u1', null, null, null, 'in', now() - interval '10 minutes', 'quarta', null, 'm-4');
-  if c.unread_count <> 4 then raise exception 'FALHOU: id novo deveria somar (%)', c.unread_count; end if;
+  if c.unread_count is distinct from 4 then raise exception 'FALHOU: id novo deveria somar (%)', c.unread_count; end if;
 end $$;
 
 -- 3) Respostas prontas: teto de 50 por loja.
@@ -172,19 +172,19 @@ begin
 
   r := public.ig_conversations_rotina(agora);
 
-  if (select status from public.ig_conversations where tenant_id = t1 and zernio_conversation_id = 'A') <> 'resolved' then
+  if (select status from public.ig_conversations where tenant_id = t1 and zernio_conversation_id = 'A') is distinct from 'resolved' then
     raise exception 'FALHOU: Aberta parada há 25 h deveria resolver';
   end if;
-  if (select status from public.ig_conversations where tenant_id = t1 and zernio_conversation_id = 'B') <> 'open' then
+  if (select status from public.ig_conversations where tenant_id = t1 and zernio_conversation_id = 'B') is distinct from 'open' then
     raise exception 'FALHOU: Aberta de 1 h não pode resolver';
   end if;
-  if (select status from public.ig_conversations where tenant_id = t1 and zernio_conversation_id = 'C') <> 'resolved' then
+  if (select status from public.ig_conversations where tenant_id = t1 and zernio_conversation_id = 'C') is distinct from 'resolved' then
     raise exception 'FALHOU: Aguardando com janela fechada (ficha há 8 dias) deveria resolver';
   end if;
-  if (select status from public.ig_conversations where tenant_id = t1 and zernio_conversation_id = 'D') <> 'waiting' then
+  if (select status from public.ig_conversations where tenant_id = t1 and zernio_conversation_id = 'D') is distinct from 'waiting' then
     raise exception 'FALHOU: Aguardando com janela aberta (ficha há 2 dias) não pode resolver';
   end if;
-  if (select status from public.ig_conversations where tenant_id = t1 and zernio_conversation_id = 'E') <> 'resolved' then
+  if (select status from public.ig_conversations where tenant_id = t1 and zernio_conversation_id = 'E') is distinct from 'resolved' then
     raise exception 'FALHOU: Aguardando sem ficha e última mensagem há 8 dias deveria resolver';
   end if;
 
@@ -201,13 +201,13 @@ begin
   if exists (select 1 from public.ig_conversations where tenant_id = t2) then
     raise exception 'FALHOU: loja cancelada há 31 dias deveria perder as conversas';
   end if;
-  if (select count(*) from public.ig_contact_tombstones where tenant_id = t1) <> 1 then
+  if (select count(*) from public.ig_contact_tombstones where tenant_id = t1) is distinct from 1 then
     raise exception 'FALHOU: só o marcador de 13 meses deveria sumir';
   end if;
 
-  if (r ->> 'resolvidas_parada_24h')::int < 1 or (r ->> 'resolvidas_janela_fechou')::int < 2
+  if ((r ->> 'resolvidas_parada_24h')::int < 1 or (r ->> 'resolvidas_janela_fechou')::int < 2
      or (r ->> 'apagadas_12_meses')::int < 1 or (r ->> 'apagadas_loja_cancelada')::int < 1
-     or (r ->> 'marcadores_apagados')::int < 1 then
+     or (r ->> 'marcadores_apagados')::int < 1) is not false then
     raise exception 'FALHOU: contagens da rotina (%)', r;
   end if;
 end $$;

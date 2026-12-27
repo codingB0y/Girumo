@@ -25,7 +25,7 @@ begin
     if to_regclass(v_tabela) is null then
       raise exception 'FALHOU: tabela % ausente', v_tabela;
     end if;
-    if not (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_tabela)) then
+    if (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_tabela)) is not true then
       raise exception 'FALHOU: RLS desligado em %', v_tabela;
     end if;
     if exists (select 1 from pg_policy p where p.polrelid = to_regclass(v_tabela)) then
@@ -37,10 +37,10 @@ begin
        or has_any_column_privilege('authenticated', v_tabela, 'SELECT,INSERT,UPDATE,REFERENCES') then
       raise exception 'FALHOU: anon/authenticated com privilégio em %', v_tabela;
     end if;
-    if not (has_table_privilege('service_role', v_tabela, 'SELECT')
+    if (has_table_privilege('service_role', v_tabela, 'SELECT')
                and has_table_privilege('service_role', v_tabela, 'INSERT')
                and has_table_privilege('service_role', v_tabela, 'UPDATE')
-               and has_table_privilege('service_role', v_tabela, 'DELETE')) then
+               and has_table_privilege('service_role', v_tabela, 'DELETE')) is not true then
       raise exception 'FALHOU: service_role sem SELECT/INSERT/UPDATE/DELETE em %', v_tabela;
     end if;
   end loop;

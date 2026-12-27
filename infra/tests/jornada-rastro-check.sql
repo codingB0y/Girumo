@@ -29,7 +29,7 @@ begin
     if to_regclass(v_t) is null then
       raise exception 'FALHOU: tabela % ausente', v_t;
     end if;
-    if not (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_t)) then
+    if (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_t)) is not true then
       raise exception 'FALHOU: RLS desligado em %', v_t;
     end if;
     if (select count(*) from pg_policy p where p.polrelid = to_regclass(v_t)) <> 1
@@ -50,8 +50,8 @@ begin
        or has_any_column_privilege('authenticated', v_t, 'INSERT,UPDATE,REFERENCES') then
       raise exception 'FALHOU: authenticated deve ter só SELECT em %', v_t;
     end if;
-    if not (has_table_privilege('service_role', v_t, 'SELECT') and has_table_privilege('service_role', v_t, 'INSERT')
-            and has_table_privilege('service_role', v_t, 'UPDATE') and has_table_privilege('service_role', v_t, 'DELETE')) then
+    if (has_table_privilege('service_role', v_t, 'SELECT') and has_table_privilege('service_role', v_t, 'INSERT')
+            and has_table_privilege('service_role', v_t, 'UPDATE') and has_table_privilege('service_role', v_t, 'DELETE')) is not true then
       raise exception 'FALHOU: service_role sem SELECT/INSERT/UPDATE/DELETE em %', v_t;
     end if;
     if not exists (
@@ -123,14 +123,14 @@ declare
 begin
   insert into public.journey_sites (tenant_id, site_key) values (ta, 'gs_10a7000000000000');
   select * into v_site from public.journey_sites where tenant_id = ta;
-  if v_site.window_days <> 90 or v_site.allowed_domains <> '{}' or v_site.checkout_hosts <> '{}'
-     or v_site.own_keys <> '{}' or v_site.custom_funnels <> '[]'::jsonb or v_site.muted_alerts <> '{}'::jsonb
-     or v_site.consent <> '{"modo": "sem_aviso", "versao": 1, "texto": null, "link": null, "sem_visita": true, "declarado_em": null, "declarado_por": null}'::jsonb then
+  if v_site.window_days is distinct from 90 or v_site.allowed_domains is distinct from '{}' or v_site.checkout_hosts is distinct from '{}'
+     or v_site.own_keys is distinct from '{}' or v_site.custom_funnels is distinct from '[]'::jsonb or v_site.muted_alerts is distinct from '{}'::jsonb
+     or v_site.consent is distinct from '{"modo": "sem_aviso", "versao": 1, "texto": null, "link": null, "sem_visita": true, "declarado_em": null, "declarado_por": null}'::jsonb then
     raise exception 'FALHOU: journey_sites com padrão errado: %', row_to_json(v_site);
   end if;
 
   insert into public.journey_visitors (id, tenant_id, visitor_key) values (v1, ta, '7k3f2000000000000000000000');
-  if (select code from public.journey_visitors where id = v1) <> '7K3F2' then
+  if (select code from public.journey_visitors where id = v1) is distinct from '7K3F2' then
     raise exception 'FALHOU: code não é o começo da chave em maiúsculas';
   end if;
 
@@ -1028,12 +1028,12 @@ begin
             set_config('request.jwt.claims', json_build_object('sub', v_user, 'role', 'authenticated')::text, true);
     foreach v_t in array array['journey_sites', 'journey_visitors', 'journey_visits', 'journey_events', 'journey_people', 'journey_keys', 'journey_pages'] loop
       execute format('select count(*) from public.%I where tenant_id = $1', v_t) into v_b using tb;
-      if v_b = 0 then raise exception 'FALHOU: a prova de leitura precisa de linha da loja B em %', v_t; end if;
+      if (v_b = 0) is not false then raise exception 'FALHOU: a prova de leitura precisa de linha da loja B em %', v_t; end if;
       set local role authenticated;
       execute format('select count(*) filter (where tenant_id = $1), count(*) filter (where tenant_id <> $1) from public.%I', v_t)
         into v_a, v_b using ta;
       reset role;
-      if v_b <> 0 or (v_a > 0) <> (v_user like '%d1') then
+      if (v_b <> 0 or (v_a > 0) <> (v_user like '%d1')) is not false then
         raise exception 'FALHOU: leitura de %: % linha(s) da loja A e % de outra', v_t, v_a, v_b;
       end if;
     end loop;

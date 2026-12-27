@@ -14,7 +14,7 @@ do $$
 declare
   v_f text;
 begin
-  if (select count(*) from pg_class c where c.oid in ('public.journey_whatsapp_full'::regclass, 'public.journey_talk_blocks'::regclass) and c.relrowsecurity) <> 2
+  if (select count(*) from pg_class c where c.oid in ('public.journey_whatsapp_full'::regclass, 'public.journey_talk_blocks'::regclass) and c.relrowsecurity) is distinct from 2
      or exists (select 1 from pg_policy p where p.polrelid in ('public.journey_whatsapp_full'::regclass, 'public.journey_talk_blocks'::regclass)) then
     raise exception 'FALHOU: journey_whatsapp_full ou journey_talk_blocks sem RLS ou com policy';
   end if;
@@ -57,14 +57,14 @@ do $$
 declare
   v_c text := pg_get_functiondef('public.conversion_collect(uuid,timestamptz,text[],boolean,uuid,integer)'::regprocedure);
 begin
-  if v_c not like '%v.surface <> ''whatsapp''%' or v_c not like '%a.surface <> ''whatsapp''%' then
+  if (v_c not like '%v.surface <> ''whatsapp''%' or v_c not like '%a.surface <> ''whatsapp''%') is not false then
     raise exception 'FALHOU: conversion_collect conta conversa como visita ao site';
   end if;
-  if pg_get_functiondef('public.audience_page(uuid,uuid,text,text,integer)'::regprocedure) not like '%v.surface <> ''whatsapp''%' then
+  if (pg_get_functiondef('public.audience_page(uuid,uuid,text,text,integer)'::regprocedure) not like '%v.surface <> ''whatsapp''%') is not false then
     raise exception 'FALHOU: audience_page conta conversa como visita ao site';
   end if;
   v_c := pg_get_functiondef('public.journey_forget(uuid,uuid)'::regprocedure);
-  if v_c not like '%journey_talk_blocks%' or v_c not like '%v.surface <> ''whatsapp''%' or v_c not like '%audience_blocks%' then
+  if (v_c not like '%journey_talk_blocks%' or v_c not like '%v.surface <> ''whatsapp''%' or v_c not like '%audience_blocks%') is not false then
     raise exception 'FALHOU: corpo de journey_forget';
   end if;
 end $$;
@@ -105,7 +105,7 @@ begin
     raise exception 'FALHOU: a segunda queda não recua o fim';
   end if;
   update public.journey_whatsapp set status = 'ativa', status_at = now() where tenant_id = v_a;
-  if (select count(*) from public.journey_whatsapp_full f where f.tenant_id = v_a) <> 2 then raise exception 'FALHOU: voltar não abre outro período'; end if;
+  if (select count(*) from public.journey_whatsapp_full f where f.tenant_id = v_a) is distinct from 2 then raise exception 'FALHOU: voltar não abre outro período'; end if;
   delete from public.journey_whatsapp where tenant_id = v_a and phone_key = '1100000002';
   if exists (select 1 from public.journey_whatsapp_full f where f.tenant_id = v_a and f.to_at is null) then raise exception 'FALHOU: aberto sem um dos números'; end if;
   if exists (select 1 from public.journey_whatsapp_full f where f.tenant_id <> v_a and f.tenant_id::text like '91b20000%') then
@@ -127,8 +127,8 @@ begin
   insert into public.journey_keys (tenant_id, kind, value, person_id, source) values (v_a, 'telefone', '1100000009', v_dona, 'bling');
   insert into public.journey_visitors (tenant_id, visitor_key) values (v_a, '7k3f2000000000000000000001') returning id into v_visitante;
   insert into public.journey_visits (tenant_id, visitor_id, visit_key, surface, origin) values (v_a, v_visitante, '7k3f2000000000000000000001', 'site', 'etiqueta');
-  if not public.journey_talk_hit(v_b, 'w2-c3', 'contato', 'chegou', now()) then raise exception 'FALHOU: não contou'; end if;
-  if public.journey_talk_link(v_b, 'contato', now(), '1100000009', null, null, '7k3f2000000000000000000001', '7k3f2000000000000000000001') <> 'desconhecida' then
+  if public.journey_talk_hit(v_b, 'w2-c3', 'contato', 'chegou', now()) is not true then raise exception 'FALHOU: não contou'; end if;
+  if public.journey_talk_link(v_b, 'contato', now(), '1100000009', null, null, '7k3f2000000000000000000001', '7k3f2000000000000000000001') is distinct from 'desconhecida' then
     raise exception 'FALHOU: ligou com a pessoa ou a visita de outra loja';
   end if;
   if exists (select 1 from public.journey_visits v where v.tenant_id = v_a and ('conversa' = any (v.did) or v.person_id is not null))
@@ -136,10 +136,10 @@ begin
     raise exception 'FALHOU: escreveu na outra loja';
   end if;
   -- Contato que a loja não tem, ou que foi esquecido no meio.
-  if public.journey_talk_link(v_a, 'contato', now(), '1100000009', null, null, null, null) <> 'sem_conversa' then raise exception 'FALHOU: ligou sem conversa'; end if;
+  if public.journey_talk_link(v_a, 'contato', now(), '1100000009', null, null, null, null) is distinct from 'sem_conversa' then raise exception 'FALHOU: ligou sem conversa'; end if;
   -- A liberação tirada entre contar e ligar.
   update public.tenant_settings set whatsapp_api_enabled = false where tenant_id = v_b;
-  if public.journey_talk_link(v_b, 'contato', now(), '1100000008', '{"channel":"Meta","ad_id":"1"}', null, null, null) <> 'sem_conversa' then
+  if public.journey_talk_link(v_b, 'contato', now(), '1100000008', '{"channel":"Meta","ad_id":"1"}', null, null, null) is distinct from 'sem_conversa' then
     raise exception 'FALHOU: ligou com a loja desligada';
   end if;
 end $$;
@@ -149,8 +149,8 @@ do $$
 begin
   delete from public.journey_whatsapp where tenant_id = '91b20000-0000-4000-8000-000000000001';
   delete from public.journey_whatsapp_full where tenant_id = '91b20000-0000-4000-8000-000000000001';
-  if public.journey_report('91b20000-0000-4000-8000-000000000001', current_date - 5, current_date, 'x1',
-       array['visita', 'chat', 'whatsapp', 'pedido', 'pago'], 'ultimo', 'todas') ? 'conversas' then
+  if (public.journey_report('91b20000-0000-4000-8000-000000000001', current_date - 5, current_date, 'x1',
+       array['visita', 'chat', 'whatsapp', 'pedido', 'pago'], 'ultimo', 'todas') ? 'conversas') is not false then
     raise exception 'FALHOU: relatório de loja sem número mudou';
   end if;
 end $$;

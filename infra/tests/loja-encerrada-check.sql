@@ -30,7 +30,7 @@ declare
   v_r text;
 begin
   foreach v_nome in array array['public.access_records', 'public.store_deletions', 'public.store_deletion_settings'] loop
-    if not (select relrowsecurity from pg_class where oid = to_regclass(v_nome)) then
+    if (select relrowsecurity from pg_class where oid = to_regclass(v_nome)) is not true then
       raise exception 'FALHOU: RLS desligado em %', v_nome;
     end if;
     if exists (select 1 from pg_policy where polrelid = to_regclass(v_nome)) then
@@ -59,7 +59,7 @@ begin
     if not has_function_privilege('service_role', v_nome, 'EXECUTE') then
       raise exception 'FALHOU: service_role não executa %', v_nome;
     end if;
-    if not (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p where p.oid = to_regprocedure(v_nome)) then
+    if (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p where p.oid = to_regprocedure(v_nome)) is not true then
       raise exception 'FALHOU: % sem security definer com search_path vazio', v_nome;
     end if;
   end loop;
@@ -68,11 +68,11 @@ begin
     if has_function_privilege('anon', v_nome, 'EXECUTE') or has_function_privilege('authenticated', v_nome, 'EXECUTE') then
       raise exception 'FALHOU: anon ou authenticated executa %', v_nome;
     end if;
-    if not (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p where p.oid = to_regprocedure(v_nome)) then
+    if (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p where p.oid = to_regprocedure(v_nome)) is not true then
       raise exception 'FALHOU: % sem security definer com search_path vazio', v_nome;
     end if;
   end loop;
-  if not (select p.proconfig @> array['statement_timeout=60s'] from pg_proc p where p.oid = 'public.store_contents(uuid[])'::regprocedure) then
+  if (select p.proconfig @> array['statement_timeout=60s'] from pg_proc p where p.oid = 'public.store_contents(uuid[])'::regprocedure) is not true then
     raise exception 'FALHOU: store_contents voltou ao corte de 8 s do PostgREST';
   end if;
 end $$;
@@ -131,7 +131,7 @@ begin
                                    'e2000000-0000-4000-8000-000000000005']::uuid[] then
     raise exception 'FALHOU: logins que saem com a loja: %', v_saem;
   end if;
-  if public.store_only_logins(gen_random_uuid()) <> '{}' then raise exception 'FALHOU: loja que não existe tem login'; end if;
+  if public.store_only_logins(gen_random_uuid()) is distinct from '{}' then raise exception 'FALHOU: loja que não existe tem login'; end if;
 end $$;
 
 -- Registros de acesso: a hora é a da última renovação, só os últimos 6 meses, e repetir não duplica.
@@ -157,7 +157,7 @@ declare
   v_lista text;
 begin
   v_n := public.keep_access_records(c_loja, array[c_dona]);
-  if v_n <> 4 then raise exception 'FALHOU: guardou % acessos, eram 4', v_n; end if;
+  if v_n is distinct from 4 then raise exception 'FALHOU: guardou % acessos, eram 4', v_n; end if;
   select string_agg(host(ip) || ' ' || source || ' ' || case when accessed_at = now() - interval '5 months 25 days' then 'antigo' else (extract(epoch from now() - accessed_at) / 86400)::numeric(6, 2)::text end, ', ' order by accessed_at)
     into v_lista from public.access_records where tenant_id = c_loja and auth_user_id = c_dona;
   if v_lista is distinct from '203.0.113.6 sessao antigo, 203.0.113.8 sessao 20.00, 203.0.113.7 sessao 10.00, 2001:db8::1 aceite 3.00' then
@@ -166,12 +166,12 @@ begin
   if exists (select 1 from public.access_records where auth_user_id <> c_dona and tenant_id = c_loja) then
     raise exception 'FALHOU: guardou acesso de quem não foi pedido';
   end if;
-  if public.keep_access_records(c_loja, array[c_dona]) <> 0 then raise exception 'FALHOU: repetir duplicou'; end if;
-  if public.keep_access_records(c_loja, '{}', '203.0.113.11') <> 0 then raise exception 'FALHOU: sem login, guardou alguma coisa'; end if;
+  if public.keep_access_records(c_loja, array[c_dona]) is distinct from 0 then raise exception 'FALHOU: repetir duplicou'; end if;
+  if public.keep_access_records(c_loja, '{}', '203.0.113.11') is distinct from 0 then raise exception 'FALHOU: sem login, guardou alguma coisa'; end if;
   -- O acesso de quem pede a exclusão agora, com o IP que a rota viu. IP que não é IP não entra.
-  if public.keep_access_records(c_loja, array[c_dona], 'desconhecido') <> 0 then raise exception 'FALHOU: guardou IP inválido'; end if;
+  if public.keep_access_records(c_loja, array[c_dona], 'desconhecido') is distinct from 0 then raise exception 'FALHOU: guardou IP inválido'; end if;
   v_n := public.keep_access_records(c_loja, array[c_dona], '203.0.113.11');
-  if v_n <> 1 or not exists (select 1 from public.access_records where auth_user_id = c_dona and source = 'exclusao' and ip = '203.0.113.11' and accessed_at = now()) then
+  if v_n is distinct from 1 or not exists (select 1 from public.access_records where auth_user_id = c_dona and source = 'exclusao' and ip = '203.0.113.11' and accessed_at = now()) then
     raise exception 'FALHOU: não guardou o acesso de quem pediu a exclusão (%)', v_n;
   end if;
 end $$;
@@ -199,10 +199,10 @@ begin
   select count(*) into v_tabelas
     from information_schema.columns c join information_schema.tables t using (table_schema, table_name)
    where c.column_name = 'tenant_id' and c.table_schema in ('public', 'app') and t.table_type = 'BASE TABLE';
-  if jsonb_array_length(v_tudo -> 'tables') <> v_tabelas then
+  if (jsonb_array_length(v_tudo -> 'tables') <> v_tabelas) is not false then
     raise exception 'FALHOU: viu % tabelas com tenant_id, são %', jsonb_array_length(v_tudo -> 'tables'), v_tabelas;
   end if;
-  if not (v_tudo -> 'tables') @> '["leads", "app.convalescenca", "check_tabela_nova"]' then
+  if (v_tudo -> 'tables') @> '["leads", "app.convalescenca", "check_tabela_nova"]' is not true then
     raise exception 'FALHOU: faltou tabela na lista';
   end if;
   if (v_dela -> 'rows' ->> 'check_tabela_nova')::integer is distinct from 2
@@ -213,7 +213,7 @@ begin
   if v_dela - 'rows' is distinct from '{"files": 4, "bytes": 127, "logins": 3}'::jsonb then
     raise exception 'FALHOU: arquivos e logins da loja: %', v_dela - 'rows';
   end if;
-  if (v_tudo -> 'stores' -> c_vizinha::text -> 'rows') ? 'check_tabela_nova' or (v_tudo -> 'stores' -> c_vizinha::text ->> 'files') <> '1' then
+  if ((v_tudo -> 'stores' -> c_vizinha::text -> 'rows') ? 'check_tabela_nova' or (v_tudo -> 'stores' -> c_vizinha::text ->> 'files') <> '1') is not false then
     raise exception 'FALHOU: a vizinha levou o que não é dela';
   end if;
   if (select string_agg(bucket_id || ':' || split_part(name, '/', 2), ' ' order by bucket_id, split_part(name, '/', 2)) from public.store_file_paths(c_loja))

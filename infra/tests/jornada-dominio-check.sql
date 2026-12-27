@@ -16,10 +16,10 @@ begin
     where conrelid = 'public.custom_domains'::regclass and conname = 'custom_domains_tenant_purpose_unique';
   if v is distinct from 'UNIQUE (tenant_id, purpose)' then raise exception 'FALHOU: unicidade (loja, uso): %', v; end if;
   if (select count(*) from pg_indexes where schemaname = 'public'
-      and indexname in ('custom_domains_hostname_ativo', 'custom_domains_endereco_ativo') and indexdef like 'CREATE UNIQUE%') <> 2 then
+      and indexname in ('custom_domains_hostname_ativo', 'custom_domains_endereco_ativo') and indexdef like 'CREATE UNIQUE%') is distinct from 2 then
     raise exception 'FALHOU: índices de endereço ativo';
   end if;
-  if not (select relrowsecurity from pg_class where oid = 'public.custom_domains'::regclass) then raise exception 'FALHOU: RLS'; end if;
+  if (select relrowsecurity from pg_class where oid = 'public.custom_domains'::regclass) is not true then raise exception 'FALHOU: RLS'; end if;
   if (select string_agg(cmd || ' ' || qual, ';') from pg_policies where schemaname = 'public' and tablename = 'custom_domains')
      is distinct from 'SELECT app.has_membership(tenant_id)' then
     raise exception 'FALHOU: policies';
@@ -55,7 +55,7 @@ insert into public.custom_domains (tenant_id, hostname, verification_token, stat
 insert into public.custom_domains (tenant_id, hostname, alias_hostname, verification_token, status, purpose)
   values ('d0a10000-0000-4000-8000-00000000000a', 'loja-a.exemplo.com.br', 'www.loja-a.exemplo.com.br', 't', 'active', 'site');
 do $$ begin
-  if (select purpose from public.custom_domains where hostname = 'links.loja-a.exemplo.com.br') <> 'links' then
+  if (select purpose from public.custom_domains where hostname = 'links.loja-a.exemplo.com.br') is distinct from 'links' then
     raise exception 'FALHOU: o padrão não é links';
   end if;
 end $$;

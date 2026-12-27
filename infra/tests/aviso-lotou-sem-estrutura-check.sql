@@ -32,13 +32,13 @@ begin
   if v_oid is null then
     raise exception 'FALHOU função ausente: public.enviar_avisos_lotou (falta 20261010120000)';
   end if;
-  if position('community_role' in pg_get_functiondef(v_oid)) = 0
-     or position('tenant_concede_plano' in pg_get_functiondef(v_oid)) = 0 then
+  if (position('community_role' in pg_get_functiondef(v_oid)) = 0
+     or position('tenant_concede_plano' in pg_get_functiondef(v_oid)) = 0) is not false then
     raise exception 'FALHOU corpo: public.enviar_avisos_lotou ainda não filtra community_role/plano (migração não aplicada aqui)';
   end if;
-  if has_function_privilege('anon', v_oid, 'execute')
+  if (has_function_privilege('anon', v_oid, 'execute')
      or has_function_privilege('authenticated', v_oid, 'execute')
-     or not has_function_privilege('service_role', v_oid, 'execute') then
+     or not has_function_privilege('service_role', v_oid, 'execute')) is not false then
     raise exception 'FALHOU ACL: execute deveria ser só do service_role';
   end if;
 end $$;
@@ -73,7 +73,7 @@ begin
   end if;
   insert into public.subscriptions (tenant_id, plan_id, status)
   values (v_com, v_plano, 'active');
-  if not app.tenant_concede_plano(v_com) or app.tenant_concede_plano(v_sem) then
+  if (not app.tenant_concede_plano(v_com) or app.tenant_concede_plano(v_sem)) is not false then
     raise exception 'FALHOU fixture: tenant_concede_plano com=% sem=%',
       app.tenant_concede_plano(v_com), app.tenant_concede_plano(v_sem);
   end if;
@@ -104,7 +104,7 @@ begin
 
   -- O cenário é o perigoso: todos lotados agora, inclusive o Avisos, e nenhum avisado.
   if (select count(*) from public.groups g
-      where g.tenant_id in (v_com, v_sem) and g.lotado_em is not null and g.aviso_lotou_em is null) <> 5 then
+      where g.tenant_id in (v_com, v_sem) and g.lotado_em is not null and g.aviso_lotou_em is null) is distinct from 5 then
     raise exception 'FALHOU fixture: esperava os 5 grupos lotados e sem aviso antes da varredura';
   end if;
 
@@ -114,7 +114,7 @@ begin
   -- que lotar entre o dreno e esta chamada daria falso positivo (mesmo risco dos blocos 10 e 11 de
   -- postar-por-grupo-check.sql): rodar de novo.
   v_n := public.enviar_avisos_lotou(100000);
-  if v_n <> 0 then
+  if v_n is distinct from 0 then
     raise exception 'FALHOU retorno: %, esperava 0 (lojas de teste sem número conectado)', v_n;
   end if;
   if exists (select 1 from public.broadcasts b
@@ -145,7 +145,7 @@ begin
   -- Segunda varredura: nada novo (loja sem plano e estrutura seguem de fora, sem marca).
   perform public.enviar_avisos_lotou(100000);
   if (select count(*) from public.broadcasts b
-      where b.tenant_id in (v_com, v_sem) and b.name like 'Aviso ao lotar · %') <> 2 then
+      where b.tenant_id in (v_com, v_sem) and b.name like 'Aviso ao lotar · %') is distinct from 2 then
     raise exception 'FALHOU segunda varredura: criou disparo novo';
   end if;
 end $$;

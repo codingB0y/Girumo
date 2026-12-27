@@ -46,7 +46,7 @@ begin
   values (t, 'Check atendimento A', 'oferta', array['atend-g1@g.us'], 'draft')
   returning id into v_id;
   b := app.enqueue_broadcast(t, v_id);
-  if b.status is distinct from 'queued' or b.total <> 1 then
+  if b.status is distinct from 'queued' or b.total is distinct from 1 then
     raise exception 'FALHOU: o post deveria entrar na fila: status %, total %, error %', b.status, b.total, b.error;
   end if;
   if exists (select 1 from public.engine_commands c
@@ -106,8 +106,8 @@ begin
   perform app.claim_send_commands(10, t);
   -- queued até o PR 3; depois dele, canceled com o motivo (o claim de grupos cancela comando de grupo em
   -- número que não é 'grupos'). Nos dois casos, nunca processing.
-  if (select c.status from public.engine_commands c where c.id = 'a7e00000-0000-4000-8000-0000000000c1')
-     not in ('queued', 'canceled') then
+  if ((select c.status from public.engine_commands c where c.id = 'a7e00000-0000-4000-8000-0000000000c1')
+     not in ('queued', 'canceled')) is not false then
     raise exception 'FALHOU: o claim de post pegou comando de grupo no número do atendimento';
   end if;
   if not exists (select 1 from public.engine_commands c
@@ -135,7 +135,7 @@ begin
   from generate_series(1, 30) n;
 
   r := public.avaliar_disjuntor_saidas(t);
-  if (r->>'aberto')::boolean or r->>'motivo' is distinct from 'sem_envio' then
+  if ((r->>'aberto')::boolean or r->>'motivo' is distinct from 'sem_envio') is not false then
     raise exception 'FALHOU: envio só do número do atendimento não deveria contar para o disjuntor, veio %', r;
   end if;
 
@@ -145,7 +145,7 @@ begin
     ('a7e00000-0000-4000-8000-0000000000c2', t, p, 'dm_text', 'queued', '{}', now(),
      'teste', now() + interval '1 hour');
   r := public.avaliar_disjuntor_saidas(t);
-  if not coalesce((r->>'aberto')::boolean, false) or not coalesce((r->>'novo')::boolean, false) then
+  if (not coalesce((r->>'aberto')::boolean, false) or not coalesce((r->>'novo')::boolean, false)) is not false then
     raise exception 'FALHOU: 30 saídas com envio do número dos grupos deveriam abrir o disjuntor, veio %', r;
   end if;
   if (select c.status from public.engine_commands c where c.id = 'a7e00000-0000-4000-8000-0000000000c2')

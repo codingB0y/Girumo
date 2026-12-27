@@ -38,7 +38,7 @@ begin
     if to_regclass(v_tabela) is null then
       raise exception 'FALHOU: tabela % ausente', v_tabela;
     end if;
-    if not (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_tabela)) then
+    if (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_tabela)) is not true then
       raise exception 'FALHOU: RLS desligado em %', v_tabela;
     end if;
     if exists (select 1 from pg_policy p where p.polrelid = to_regclass(v_tabela)) then
@@ -170,7 +170,7 @@ begin
     raise exception 'FALHOU: PB pegou girumo-check-bio-a2, que já foi de PA';
   exception when unique_violation then
     get stacked diagnostics v_msg = message_text;
-    if v_msg not like '%bio_slugs%' then
+    if (v_msg not like '%bio_slugs%') is not false then
       raise exception 'FALHOU: 23505 do update sem citar bio_slugs: %', v_msg;
     end if;
   end;
@@ -182,7 +182,7 @@ begin
     raise exception 'FALHOU: TC criou página com girumo-check-bio-a2, que já foi de PA';
   exception when unique_violation then
     get stacked diagnostics v_msg = message_text;
-    if v_msg not like '%bio_slugs%' then
+    if (v_msg not like '%bio_slugs%') is not false then
       raise exception 'FALHOU: 23505 do insert sem citar bio_slugs: %', v_msg;
     end if;
   end;
@@ -192,7 +192,7 @@ begin
     raise exception 'FALHOU: PB pegou o slug atual de PA';
   exception when unique_violation then
     get stacked diagnostics v_msg = message_text;
-    if v_msg not like '%bio_pages_slug_key%' then
+    if (v_msg not like '%bio_pages_slug_key%') is not false then
       raise exception 'FALHOU: 23505 do slug atual de outra página: %', v_msg;
     end if;
   end;
@@ -203,7 +203,7 @@ begin
     raise exception 'FALHOU: TA ganhou uma segunda página';
   exception when unique_violation then
     get stacked diagnostics v_msg = message_text;
-    if v_msg not like '%bio_pages_tenant_id_key%' then
+    if (v_msg not like '%bio_pages_tenant_id_key%') is not false then
       raise exception 'FALHOU: 23505 da segunda página da loja: %', v_msg;
     end if;
   end;
@@ -246,7 +246,7 @@ begin
     raise exception 'FALHOU: slug de página apagada voltou a ser usado';
   exception when unique_violation then
     get stacked diagnostics v_msg = message_text;
-    if v_msg not like '%bio_slugs%' then
+    if (v_msg not like '%bio_slugs%') is not false then
       raise exception 'FALHOU: 23505 do slug de página apagada sem citar bio_slugs: %', v_msg;
     end if;
   end;
@@ -368,17 +368,17 @@ begin
   end if;
 
   v := public.bio_relatorio('b10b0000-0000-4000-8000-00000000000c', '2026-01-01', '2026-01-05');
-  if (v ->> 'visitas')::int <> 50 or (v ->> 'toques')::int <> 7
+  if (v ->> 'visitas')::int is distinct from 50 or (v ->> 'toques')::int is distinct from 7
      or v -> 'porLink' is distinct from jsonb_build_array(jsonb_build_object('linkId', l1, 'toques', 7)) then
     raise exception 'FALHOU: relatório de TC = %', v;
   end if;
 
   v := public.bio_relatorio(ta, '2026-01-01', '2026-01-30');
-  if jsonb_array_length(v -> 'porDia') <> 30
-     or (v -> 'porDia' -> 0 ->> 'dia') <> '2026-01-01'
-     or (v -> 'porDia' -> 29 ->> 'dia') <> '2026-01-30'
-     or (v ->> 'visitas')::int <> 8
-     or (v ->> 'toques')::int <> 110 then
+  if jsonb_array_length(v -> 'porDia') is distinct from 30
+     or (v -> 'porDia' -> 0 ->> 'dia') is distinct from '2026-01-01'
+     or (v -> 'porDia' -> 29 ->> 'dia') is distinct from '2026-01-30'
+     or (v ->> 'visitas')::int is distinct from 8
+     or (v ->> 'toques')::int is distinct from 110 then
     raise exception 'FALHOU: relatório de 30 dias = %', v;
   end if;
 end $$;

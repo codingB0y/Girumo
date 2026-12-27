@@ -17,7 +17,7 @@ declare
 begin
   foreach v_t in array array['public.journey_whatsapp', 'public.journey_talks'] loop
     if to_regclass(v_t) is null then raise exception 'FALHOU: % ausente', v_t; end if;
-    if not (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_t)) then raise exception 'FALHOU: % com RLS desligado', v_t; end if;
+    if (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_t)) is not true then raise exception 'FALHOU: % com RLS desligado', v_t; end if;
     if exists (select 1 from pg_policy p where p.polrelid = to_regclass(v_t)) then raise exception 'FALHOU: % tem policy', v_t; end if;
     if has_table_privilege('anon', v_t, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
        or has_table_privilege('authenticated', v_t, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
@@ -25,8 +25,8 @@ begin
        or has_any_column_privilege('authenticated', v_t, 'SELECT,INSERT,UPDATE,REFERENCES') then
       raise exception 'FALHOU: anon ou authenticated com privilégio em %', v_t;
     end if;
-    if not (has_table_privilege('service_role', v_t, 'SELECT') and has_table_privilege('service_role', v_t, 'INSERT')
-            and has_table_privilege('service_role', v_t, 'UPDATE') and has_table_privilege('service_role', v_t, 'DELETE')) then
+    if (has_table_privilege('service_role', v_t, 'SELECT') and has_table_privilege('service_role', v_t, 'INSERT')
+            and has_table_privilege('service_role', v_t, 'UPDATE') and has_table_privilege('service_role', v_t, 'DELETE')) is not true then
       raise exception 'FALHOU: service_role sem SELECT/INSERT/UPDATE/DELETE em %', v_t;
     end if;
   end loop;
@@ -57,15 +57,15 @@ declare
   v_c text;
 begin
   v_c := pg_get_functiondef('public.journey_merge(uuid,uuid,uuid)'::regprocedure);
-  if v_c not like '%journey_talks%' or v_c not like '%conversion_outbox%' or v_c not like '%audience_move%' then
+  if (v_c not like '%journey_talks%' or v_c not like '%conversion_outbox%' or v_c not like '%audience_move%') is not false then
     raise exception 'FALHOU: corpo de journey_merge';
   end if;
   v_c := pg_get_functiondef('public.journey_forget(uuid,uuid)'::regprocedure);
-  if v_c not like '%journey_talks%' or v_c not like '%conversion_outbox%' or v_c not like '%audience_drop%' or v_c not like '%audience_blocks%' then
+  if (v_c not like '%journey_talks%' or v_c not like '%conversion_outbox%' or v_c not like '%audience_drop%' or v_c not like '%audience_blocks%') is not false then
     raise exception 'FALHOU: corpo de journey_forget';
   end if;
   v_c := pg_get_functiondef('public.journey_clean(integer,integer,integer)'::regprocedure);
-  if v_c not like '%journey_talks%' or v_c not like '%conversion_outbox%' or v_c not like '%organic_queries_daily%' or v_c not like '%google_click_keywords%' then
+  if (v_c not like '%journey_talks%' or v_c not like '%conversion_outbox%' or v_c not like '%organic_queries_daily%' or v_c not like '%google_click_keywords%') is not false then
     raise exception 'FALHOU: corpo de journey_clean';
   end if;
 end $$;

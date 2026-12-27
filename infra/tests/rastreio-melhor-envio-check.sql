@@ -32,7 +32,7 @@ begin
     if to_regclass(v_tabela) is null then
       raise exception 'FALHOU: tabela % ausente', v_tabela;
     end if;
-    if not (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_tabela)) then
+    if (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_tabela)) is not true then
       raise exception 'FALHOU: RLS desligado em %', v_tabela;
     end if;
     if exists (select 1 from pg_policy p where p.polrelid = to_regclass(v_tabela)) then
@@ -44,10 +44,10 @@ begin
        or has_any_column_privilege('authenticated', v_tabela, 'SELECT,INSERT,UPDATE,REFERENCES') then
       raise exception 'FALHOU: anon/authenticated com privilégio em %', v_tabela;
     end if;
-    if not (has_table_privilege('service_role', v_tabela, 'SELECT')
+    if (has_table_privilege('service_role', v_tabela, 'SELECT')
                and has_table_privilege('service_role', v_tabela, 'INSERT')
                and has_table_privilege('service_role', v_tabela, 'UPDATE')
-               and has_table_privilege('service_role', v_tabela, 'DELETE')) then
+               and has_table_privilege('service_role', v_tabela, 'DELETE')) is not true then
       raise exception 'FALHOU: service_role sem SELECT/INSERT/UPDATE/DELETE em %', v_tabela;
     end if;
   end loop;
@@ -144,10 +144,10 @@ declare
   r  jsonb;
 begin
   r := public.rastreio_gravar_marco(ta, o1, 'entregue', x, 'melhorenvio:delivered');
-  if (r->>'mudou')::boolean is not true or r->>'etapa_anterior' is distinct from 'enviado'
+  if ((r->>'mudou')::boolean is not true or r->>'etapa_anterior' is distinct from 'enviado'
      or r->>'etapa' is distinct from 'entregue' or (r->>'id')::uuid is distinct from o1
      or r->>'link_token' !~ '^[0-9a-f]{32}$' or (r->>'tem_telefone')::boolean is not false
-     or (r->>'tem_email')::boolean is not false or not (r ? 'notices_stopped_at') then
+     or (r->>'tem_email')::boolean is not false or not (r ? 'notices_stopped_at')) is not false then
     raise exception 'FALHOU: primeiro marco de O1 = %', r;
   end if;
 end $$;
@@ -163,7 +163,7 @@ begin
      or v_o.status_raw is distinct from 'melhorenvio:delivered'
      or v_o.purge_after is distinct from x + interval '90 days'
      or v_o.events -> -1 is distinct from jsonb_build_object('etapa', 'entregue', 'at', x)
-     or jsonb_array_length(v_o.events) <> 1 then
+     or jsonb_array_length(v_o.events) is distinct from 1 then
     raise exception 'FALHOU: O1 depois do marco = %', row_to_json(v_o);
   end if;
 end $$;
@@ -195,7 +195,7 @@ declare
 begin
   select * into v_o from public.tracking_orders where tenant_id = ta and external_id = 'chk-m1';
   if v_o.etapa is distinct from 'entregue' or v_o.etapa_at is distinct from x
-     or v_o.status_raw is distinct from 'melhorenvio:delivered' or jsonb_array_length(v_o.events) <> 1 then
+     or v_o.status_raw is distinct from 'melhorenvio:delivered' or jsonb_array_length(v_o.events) is distinct from 1 then
     raise exception 'FALHOU: O1 mudou com marco repetido ou atrasado = %', row_to_json(v_o);
   end if;
 end $$;
@@ -306,7 +306,7 @@ begin
   select * into v_o from public.tracking_orders
    where tenant_id = '7a5c0000-0000-4000-8000-00000000000a' and external_id = 'chk-m1';
   if v_o.etapa is distinct from 'entregue' or v_o.status_raw is distinct from 'melhorenvio:delivered'
-     or jsonb_array_length(v_o.events) <> 1 then
+     or jsonb_array_length(v_o.events) is distinct from 1 then
     raise exception 'FALHOU: O1 mudou numa recusa = %', row_to_json(v_o);
   end if;
 end $$;

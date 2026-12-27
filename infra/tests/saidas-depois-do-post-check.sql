@@ -91,14 +91,14 @@ declare
   f oid := to_regprocedure('public.campaign_post_leaves(uuid,uuid,text[],timestamptz,timestamptz)');
 begin
   if f is null then raise exception 'FALHOU: public.campaign_post_leaves não existe'; end if;
-  if (select prosecdef from pg_proc where oid = f) then raise exception 'FALHOU: a função é security definer'; end if;
+  if ((select prosecdef from pg_proc where oid = f)) is not false then raise exception 'FALHOU: a função é security definer'; end if;
   if not exists (select 1 from pg_proc where oid = f and proconfig::text like '%search_path=%') then
     raise exception 'FALHOU: sem search_path fixo';
   end if;
-  if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute') then
+  if (has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute')) is not false then
     raise exception 'FALHOU: anon ou authenticated executa a função';
   end if;
-  if not has_function_privilege('service_role', f, 'execute') then
+  if has_function_privilege('service_role', f, 'execute') is not true then
     raise exception 'FALHOU: service_role não executa a função';
   end if;
 end $$;

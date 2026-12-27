@@ -54,7 +54,7 @@ begin
    where s.metadata -> 'price_cents' is distinct from c.esperado;
   if v_erro is not null then raise exception 'FALHOU: preço guardado errado: %', v_erro; end if;
 
-  if exists (select 1 from public.plans where code = 'PERFORMANCE_MAX' and (stripe_price_id is not null or price_cents <> 69700))
+  if not exists (select 1 from public.plans where code = 'PERFORMANCE_MAX' and stripe_price_id is null and price_cents = 69700)
      or (select array_agg(stripe_price_id order by code) from public.plans where code in ('ESSENCIAL', 'GROWTH'))
         is distinct from array['c4_preco_p', 'c4_preco_m'] then
     raise exception 'FALHOU: preço errado em plans';
@@ -81,7 +81,7 @@ begin
   if exists (select 1 from c4_depois a join public.subscriptions d using (tenant_id) where d.metadata is distinct from a.metadata) then
     raise exception 'FALHOU: a segunda rodada mudou uma assinatura';
   end if;
-  if (select metadata from public.subscriptions where tenant_id = '91c40000-0000-4000-8000-000000000010') ? 'price_cents' then
+  if ((select metadata from public.subscriptions where tenant_id = '91c40000-0000-4000-8000-000000000010') ? 'price_cents') is not false then
     raise exception 'FALHOU: a segunda rodada inventou preço';
   end if;
   if exists ((select * from c4_planos_depois) except (select code, name, price_cents, limits, stripe_price_id from public.plans)) then

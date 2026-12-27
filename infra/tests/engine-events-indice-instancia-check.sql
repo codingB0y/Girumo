@@ -37,7 +37,7 @@ begin
   loop
     v_plan := v_plan || v_line || E'\n';
   end loop;
-  if position('engine_events_instance_created_idx' in v_plan) = 0 then
+  if (position('engine_events_instance_created_idx' in v_plan) = 0) is not false then
     raise exception E'FALHOU plano: o max(created_at) por instance_id não usa o índice:\n%', v_plan;
   end if;
 end $$;

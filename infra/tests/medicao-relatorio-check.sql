@@ -48,19 +48,19 @@ declare
     'questions', '[{"name":"preco-alto","total":1}]'::jsonb,
     'sources',   '[{"name":"Direto","total":1},{"name":"anuncio","total":1},{"name":"google.com","total":1},{"name":"outra-porta","total":1}]'::jsonb);
 begin
-  if sete <> esperado then
+  if (sete <> esperado) is not false then
     raise exception 'FALHOU: 7 dias deu %', sete;
   end if;
-  if raiz <> esperado then
+  if (raiz <> esperado) is not false then
     raise exception 'FALHOU: a principal pela funcao nova deu %', raiz;
   end if;
-  if lp2 <> '{"visits":2,"reachedPrice":1,"whatsapp":[{"name":"topo","total":1}],"signups":[],"questions":[],"sources":[{"name":"Direto","total":2}]}'::jsonb then
+  if lp2 is distinct from '{"visits":2,"reachedPrice":1,"whatsapp":[{"name":"topo","total":1}],"signups":[],"questions":[],"sources":[{"name":"Direto","total":2}]}'::jsonb then
     raise exception 'FALHOU: a /lp2 deu %', lp2;
   end if;
-  if (trinta ->> 'visits')::int <> 5 then
+  if (trinta ->> 'visits')::int is distinct from 5 then
     raise exception 'FALHOU: 30 dias deu %', trinta;
   end if;
-  if vazio <> '{"visits":0,"reachedPrice":0,"whatsapp":[],"signups":[],"questions":[],"sources":[]}'::jsonb then
+  if vazio is distinct from '{"visits":0,"reachedPrice":0,"whatsapp":[],"signups":[],"questions":[],"sources":[]}'::jsonb then
     raise exception 'FALHOU: janela vazia deu %', vazio;
   end if;
   if exists (

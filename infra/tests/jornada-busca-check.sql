@@ -16,7 +16,7 @@ declare
 begin
   foreach v_t in array array['public.organic_host_owners', 'public.organic_properties'] loop
   if to_regclass(v_t) is null then raise exception 'FALHOU: tabela % ausente', v_t; end if;
-  if not (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_t)) then raise exception 'FALHOU: RLS desligado'; end if;
+  if (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_t)) is not true then raise exception 'FALHOU: RLS desligado'; end if;
   if exists (select 1 from pg_policy p where p.polrelid = to_regclass(v_t)) then raise exception 'FALHOU: tem policy'; end if;
   if has_table_privilege('anon', v_t, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
      or has_table_privilege('authenticated', v_t, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
@@ -165,8 +165,8 @@ begin
   insert into public.conversion_outbox (tenant_id, event, platform, event_key, dest_ref, occurred_at, status)
   values (pg_temp.ta(), 'venda', 'meta', 'velha-63c7', 'pixel-de-teste', now() - interval '500 days', 'enviado');
   v_r := public.journey_clean(90, 400, 100000);
-  if coalesce((v_r ->> 'buscas')::int, 0) < 1 then raise exception 'FALHOU: a faxina não contou a busca: %', v_r; end if;
-  if coalesce((v_r ->> 'conversoes')::int, 0) < 1 then raise exception 'FALHOU: a faxina não apagou a conversão: %', v_r; end if;
+  if (coalesce((v_r ->> 'buscas')::int, 0) < 1) is not false then raise exception 'FALHOU: a faxina não contou a busca: %', v_r; end if;
+  if (coalesce((v_r ->> 'conversoes')::int, 0) < 1) is not false then raise exception 'FALHOU: a faxina não apagou a conversão: %', v_r; end if;
   perform pg_temp.igual('ficou a de 15 meses', (select count(*) from public.organic_queries_daily where tenant_id = pg_temp.ta()), 1::bigint);
 end $$;
 

@@ -44,9 +44,9 @@ begin
     from public.board_events e
     join public.board_features f on f.id = e.feature_id
    where f.key = 'smoke-quadro';
-  if v_events <> 1 then raise exception 'FALHOU: esperava 1 evento, veio %', v_events; end if;
-  if v_note  <> 'comecou' then raise exception 'FALHOU: motivo nao gravado (%)', v_note; end if;
-  if v_actor <> 'igor'    then raise exception 'FALHOU: ator nao gravado (%)', v_actor; end if;
+  if v_events is distinct from 1 then raise exception 'FALHOU: esperava 1 evento, veio %', v_events; end if;
+  if v_note  is distinct from 'comecou' then raise exception 'FALHOU: motivo nao gravado (%)', v_note; end if;
+  if v_actor is distinct from 'igor'    then raise exception 'FALHOU: ator nao gravado (%)', v_actor; end if;
 
   -- 4) move_card para verificado carimba a prova e passa na constraint
   perform public.move_card('smoke-quadro', 'no_ar_verificado', 'verifiquei em prod', 'query X');
@@ -80,7 +80,7 @@ begin
   delete from public.board_features where key = 'smoke-quadro';
   select count(*) into v_events from public.board_events
    where feature_id not in (select id from public.board_features);
-  if v_events <> 0 then raise exception 'FALHOU: % evento(s) orfao(s)', v_events; end if;
+  if v_events is distinct from 0 then raise exception 'FALHOU: % evento(s) orfao(s)', v_events; end if;
 
   -- 7) verificado exige prova NOVA: nao da pra reciclar a prova antiga.
   -- Sem este guard, um card ja verificado um dia mantinha `evidence` para sempre;

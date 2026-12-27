@@ -30,25 +30,25 @@ begin
     if r is null then
       raise exception 'FALHOU: tabela public.% ausente', t;
     end if;
-    if not (select c.relrowsecurity from pg_class c where c.oid = r) then
+    if (select c.relrowsecurity from pg_class c where c.oid = r) is not true then
       raise exception 'FALHOU: RLS desligado em %', t;
     end if;
-    if (select count(*) from pg_policy p where p.polrelid = r) <> 1
+    if (select count(*) from pg_policy p where p.polrelid = r) is distinct from 1
        or not exists (select 1 from pg_policy p
                        where p.polrelid = r and p.polname = t || '_select_member' and p.polcmd = 'r'
                          and p.polroles = array['authenticated'::regrole]::oid[]
                          and pg_get_expr(p.polqual, p.polrelid) like '%user_tenant_ids%') then
       raise exception 'FALHOU: % sem exatamente a policy %_select_member (select, authenticated, app.user_tenant_ids)', t, t;
     end if;
-    if has_table_privilege('anon', r, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+    if (has_table_privilege('anon', r, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
        or has_any_column_privilege('anon', r, 'SELECT, INSERT, UPDATE, REFERENCES')
        or has_table_privilege('authenticated', r, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
        or has_any_column_privilege('authenticated', r, 'INSERT, UPDATE, REFERENCES')
-       or not has_table_privilege('authenticated', r, 'SELECT') then
+       or not has_table_privilege('authenticated', r, 'SELECT')) is not false then
       raise exception 'FALHOU: privilégio de anon ou authenticated fora do contrato em % (authenticated só lê)', t;
     end if;
-    if not (has_table_privilege('service_role', r, 'SELECT') and has_table_privilege('service_role', r, 'INSERT')
-            and has_table_privilege('service_role', r, 'UPDATE') and has_table_privilege('service_role', r, 'DELETE')) then
+    if (has_table_privilege('service_role', r, 'SELECT') and has_table_privilege('service_role', r, 'INSERT')
+            and has_table_privilege('service_role', r, 'UPDATE') and has_table_privilege('service_role', r, 'DELETE')) is not true then
       raise exception 'FALHOU: service_role sem leitura e escrita em %', t;
     end if;
     if not exists (select 1 from pg_trigger g
@@ -249,10 +249,10 @@ declare
   s public.recovery_settings;
 begin
   select * into s from public.recovery_settings where tenant_id = '0ec00000-0000-4000-8000-00000000000a';
-  if not (s.automatico = false and s.pix_ligado and not s.carrinho_ligado and s.controle and s.responder_com_link
+  if (s.automatico = false and s.pix_ligado and not s.carrinho_ligado and s.controle and s.responder_com_link
           and s.pix_espera_p1_min = 3 and s.pix_lembrete_antes_min = 10
           and s.carrinho_espera_c1 = 'dia_seguinte_10h' and s.carrinho_c2_dias = 1
-          and not s.carrinho_c3_ligado and cardinality(s.numeros_ignorados) = 0) then
+          and not s.carrinho_c3_ligado and cardinality(s.numeros_ignorados) = 0) is not true then
     raise exception 'FALHOU: os padrões de recovery_settings saíram diferentes da Decisão 7 do plano';
   end if;
 end $$;
@@ -325,7 +325,7 @@ begin
   returning id into v_id;
   update public.recovery_cases set stop_reason = 'x' where id = v_id;
   select updated_at into v_depois from public.recovery_cases where id = v_id;
-  if v_depois < now() then
+  if (v_depois < now()) is not false then
     raise exception 'FALHOU: o trigger não atualizou updated_at no update de recovery_cases';
   end if;
 end $$;
@@ -373,7 +373,7 @@ declare
   v_restam text;
 begin
   v_n := app.limpar_dados_vencidos_recuperar();
-  if v_n < 3 then
+  if (v_n < 3) is not false then
     raise exception 'FALHOU: a limpeza devolveu % (esperava >= 3)', v_n;
   end if;
   select string_agg(c.yampi_id, ',' order by c.yampi_id) into v_restam
