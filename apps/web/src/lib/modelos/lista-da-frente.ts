@@ -1,5 +1,6 @@
 import "server-only";
 
+import { naFrente } from "@/lib/custom-domains/frente";
 import { getCustomDomain } from "@/lib/stores/custom-domains";
 import { integracaoPelaChave } from "@/lib/stores/site-integrations";
 
@@ -42,7 +43,7 @@ export async function responderLista(req: Request, deps = DEPS): Promise<Respons
 
 function listar(padroes: readonly string[], mapa: MapaDoSite, modelo: typeof modeloPronto): ListaDaFrente {
   const outras = padroes.filter((p) => p.endsWith("/*")).map((p) => p.slice(0, -1));
-  const escolhido = (c: string) => padroes.includes(c) || outras.some((o) => c.startsWith(o));
+  const escolhido = (c: string) => naFrente(padroes, c);
   const noAr = Object.keys(mapa.paginas).filter((caminho) => {
     const pronto = mapa.paginas[caminho] === "no_ar" ? modelo(mapa.modelos[caminho] ?? "") : null;
     // `/produto` sozinho não é página: leva à vitrine.
