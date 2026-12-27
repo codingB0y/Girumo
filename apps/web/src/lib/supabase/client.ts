@@ -2,10 +2,16 @@
 
 import { createClient } from "@supabase/supabase-js";
 
+import { aceitaSessaoDoEndereco, OAUTH_CALLBACK_PATH, voltaNoPrazo } from "./sessao-no-endereco";
+
 let browserClient: ReturnType<typeof createClient> | null = null;
 const ACTIVE_TENANT_KEY = "hubflow_active_tenant_id";
 const OAUTH_NEXT_KEY = "hubflow_oauth_next";
-export const OAUTH_CALLBACK_PATH = "/auth/callback";
+/**
+ * A hora em que este navegador saiu para o Google. No `localStorage`, onde a volta guarda a sessão: a aba da volta pode ser
+ * outra, e o `sessionStorage` é de cada aba.
+ */
+const OAUTH_STARTED_KEY = "hubflow_oauth_started_at";
 
 export function getSupabaseBrowserClient() {
   if (browserClient) return browserClient;
@@ -16,7 +22,13 @@ export function getSupabaseBrowserClient() {
   if (!supabaseUrl) throw new Error("Variavel publica obrigatoria ausente: NEXT_PUBLIC_SUPABASE_URL");
   if (!supabaseAnonKey) throw new Error("Variavel publica obrigatoria ausente: NEXT_PUBLIC_SUPABASE_ANON_KEY");
 
-  browserClient = createClient(supabaseUrl, supabaseAnonKey);
+  // O padrão da biblioteca guarda a sessão que vier em qualquer endereço.
+  browserClient = createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      detectSessionInUrl: (url, params) =>
+        aceitaSessaoDoEndereco(url, params, window.localStorage.getItem(OAUTH_STARTED_KEY), Date.now()),
+    },
+  });
 
   return browserClient;
 }
@@ -69,6 +81,8 @@ export async function persistSupabaseSession(data: {
   tenantId?: string | null;
 }) {
   setActiveTenantId(data.tenantId);
+  // Entrou por senha: se antes saiu para o Google e desistiu, aquela volta não é mais esperada.
+  window.localStorage.removeItem(OAUTH_STARTED_KEY);
 
   if (!data.accessToken || !data.refreshToken) return;
 
@@ -91,6 +105,7 @@ export async function persistSupabaseSession(data: {
  */
 export async function startGoogleOAuth(next: string): Promise<void> {
   window.sessionStorage.setItem(OAUTH_NEXT_KEY, next);
+  window.localStorage.setItem(OAUTH_STARTED_KEY, String(Date.now()));
 
   const { error } = await getSupabaseBrowserClient().auth.signInWithOAuth({
     provider: "google",
@@ -98,16 +113,22 @@ export async function startGoogleOAuth(next: string): Promise<void> {
   });
 
   if (error) {
-    window.sessionStorage.removeItem(OAUTH_NEXT_KEY);
+    takeOAuthNext();
     throw error;
   }
 }
 
-/** Le e descarta o destino guardado antes do redirect para o Google. */
+/** Este navegador saiu para o Google agora há pouco e ainda não voltou? */
+export function googleReturnExpected(): boolean {
+  return voltaNoPrazo(window.localStorage.getItem(OAUTH_STARTED_KEY), Date.now());
+}
+
+/** Le e descarta o destino guardado antes do redirect para o Google, e a marca da ida: cada ida vale uma volta. */
 export function takeOAuthNext(): string | null {
   if (typeof window === "undefined") return null;
   const value = window.sessionStorage.getItem(OAUTH_NEXT_KEY);
   window.sessionStorage.removeItem(OAUTH_NEXT_KEY);
+  window.localStorage.removeItem(OAUTH_STARTED_KEY);
   return value;
 }
 

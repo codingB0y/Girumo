@@ -62,6 +62,10 @@ test("sessão comum do navegador não libera o formulário de nova senha", () =>
   assert.equal(sessaoDeRecuperacao([{ method: "password", timestamp: agora - 30 }, { method: "mfa/totp", timestamp: agora }], agora), false);
   assert.equal(sessaoDeRecuperacao([], agora), false);
 
+  // O link do e-mail no fluxo implícito, que é o nosso: o Supabase grava "otp", e não "recovery" (visto no Auth 2.197).
+  assert.equal(sessaoDeRecuperacao([{ method: "otp", timestamp: agora - 60 }], agora), true);
+  assert.equal(sessaoDeRecuperacao([{ method: "otp", timestamp: agora - JANELA_DA_RECUPERACAO_S - 1 }], agora), false);
+
   // Só a sessão aberta pelo link de recuperação, enquanto o link ainda valeria.
   assert.equal(sessaoDeRecuperacao([{ method: "recovery", timestamp: agora - 60 }], agora), true);
   assert.equal(sessaoDeRecuperacao([{ method: "recovery", timestamp: agora - JANELA_DA_RECUPERACAO_S }], agora), true);
