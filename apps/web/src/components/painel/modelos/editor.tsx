@@ -347,11 +347,12 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
         ))}
       </div>
 
+      {/* No computador, a lista e a prévia ficam à vista enquanto os campos rolam: os de um artigo passam de dez telas. */}
       <div className="mt-4 grid gap-4 xl:grid-cols-[230px_minmax(0,1fr)_360px] xl:items-start">
-        <div className={cn(aba !== "campos" && "max-xl:hidden")}>
+        <div className={cn("xl:sticky xl:top-[72px]", aba !== "campos" && "max-xl:hidden")}>
           <PartesDaPagina partes={partes} escondidas={rascunho.escondidas} comErro={errosPorParte(modelo, editor.erros)} escolhida={parte.id} aoEscolher={(p) => aoEscolherParte(p, true)} />
         </div>
-        <div id="modelo-painel-previa" role="tabpanel" aria-labelledby="modelo-aba-previa" className={cn("min-w-0", aba !== "previa" && "max-xl:hidden")}>
+        <div id="modelo-painel-previa" role="tabpanel" aria-labelledby="modelo-aba-previa" className={cn("min-w-0 xl:sticky xl:top-[72px]", aba !== "previa" && "max-xl:hidden")}>
           <Previa
             modelo={modelo}
             resposta={resposta}

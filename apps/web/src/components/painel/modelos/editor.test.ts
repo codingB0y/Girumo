@@ -100,6 +100,14 @@ test("cabeçalho, partes, prévia e campos da parte escolhida", () => {
   assert.doesNotMatch(h, /Publicar|Esconder esta parte/);
 });
 
+test("no computador, a lista de partes e a prévia ficam à vista enquanto os campos rolam", () => {
+  const h = html();
+  assert.match(h, /<div class="xl:sticky xl:top-\[72px\]"><nav [^>]*class="[^"]*xl:max-h-\[calc\(100dvh-168px\)\] xl:overflow-y-auto"/);
+  assert.match(h, /id="modelo-painel-previa"[^>]*class="[^"]*xl:sticky xl:top-\[72px\]/);
+  // Os campos rolam com a página, sem caixa própria.
+  assert.doesNotMatch(/<section id="modelo-painel-campos"[^>]*>/.exec(h)![0], /sticky|overflow/);
+});
+
 test("página publicada não oferece excluir; parte que pode esconder oferece", () => {
   const publicada = { ...RESPOSTA, pagina: { ...RESPOSTA.pagina, versao: 1 } as RespostaDoEditor["pagina"] };
   assert.doesNotMatch(html({ resposta: publicada }), /Excluir rascunho/);

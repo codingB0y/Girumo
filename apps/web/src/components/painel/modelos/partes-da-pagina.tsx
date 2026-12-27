@@ -15,7 +15,7 @@ export function PartesDaPagina({
   aoEscolher: (parte: string) => void;
 }) {
   return (
-    <nav aria-labelledby="modelo-partes" className="pn-card rounded-xl p-3">
+    <nav aria-labelledby="modelo-partes" className="pn-card rounded-xl p-3 xl:max-h-[calc(100dvh-168px)] xl:overflow-y-auto">
       <h2 id="modelo-partes" className="font-brand text-15 font-bold text-volt-950">Partes da página</h2>
       <p className="text-13 text-slate-600">A ordem e o desenho são do modelo.</p>
       <ul className="mt-2 grid gap-1">

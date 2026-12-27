@@ -149,6 +149,27 @@ test.describe("páginas-modelo: galeria e editor", () => {
     await semErroDeRuntime(page);
   });
 
+  test("no computador, a prévia e a lista de partes continuam à vista no fim dos campos", async ({ page }) => {
+    await interceptar(page);
+    await page.setViewportSize({ width: 1366, height: 700 });
+    await abrirEditor(page);
+    const partes = page.getByRole("navigation", { name: "Partes da página" });
+    await expect.poll(() => htmlDaPrevia(page)).toContain('data-parte="chamada"');
+    // Sem rolagem lisa: a posição que se mede é a final.
+    await page.addStyleTag({ content: "html{scroll-behavior:auto!important}" });
+    const rolou = await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      return window.scrollY;
+    });
+    expect(rolou).toBeGreaterThan(400);
+    const barra = await page.getByTestId("painel-barra").boundingBox();
+    for (const alvo of [previa(page).locator("xpath=../.."), partes]) {
+      const caixa = await alvo.boundingBox();
+      expect(caixa!.y).toBeGreaterThanOrEqual(barra!.y + barra!.height);
+      expect(caixa!.y + caixa!.height).toBeLessThanOrEqual(700);
+    }
+  });
+
   test("tocar numa parte da prévia abre os campos dela", async ({ page }) => {
     await interceptar(page);
     await abrirEditor(page);
