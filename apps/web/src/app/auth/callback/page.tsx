@@ -6,14 +6,15 @@ import { useRouter } from "next/navigation";
 import { AuthShellVitrine as AuthShell } from "@/components/auth/auth-shell-vitrine";
 import { LEGAL_VERSION } from "@/lib/legal";
 import { safeNextPath } from "@/lib/auth/oauth-account";
-import { getSupabaseBrowserClient, setActiveTenantId, takeOAuthNext } from "@/lib/supabase/client";
+import { getSupabaseBrowserClient, googleReturnExpected, setActiveTenantId, takeOAuthNext } from "@/lib/supabase/client";
 import { CLASSES_DA_PORTA } from "@/lib/painel/auth-classes";
 
 /**
  * Retorno do consentimento do Google.
  *
  * O supabase-js recebe os tokens no fragmento da URL (`#access_token=...`) e os
- * grava sozinho ao inicializar (`detectSessionInUrl`). Daqui, so precisamos
+ * grava sozinho ao inicializar (`detectSessionInUrl`), se foi este navegador que
+ * comecou o login (`sessao-no-endereco.ts`). Daqui, so precisamos
  * pedir ao servidor que provisione a conta no primeiro acesso e emita o cookie
  * de sessao — o fragmento nunca chegaria ao servidor por conta propria.
  */
@@ -38,6 +39,13 @@ export default function OAuthCallbackPage() {
       if (providerError) {
         const code = providerError === "access_denied" ? "oauth_denied" : "oauth_failed";
         router.replace(`/login?error=${code}`);
+        return;
+      }
+
+      // Tambem antes de usar uma sessao ja guardada: esta pagina so fecha um
+      // login com Google que comecou aqui.
+      if (!googleReturnExpected()) {
+        router.replace("/login?error=oauth_failed");
         return;
       }
 
@@ -78,7 +86,8 @@ export default function OAuthCallbackPage() {
       router.refresh();
     }
 
-    void complete();
+    // A ida vale uma volta so, com sucesso ou com erro.
+    void complete().finally(takeOAuthNext);
   }, [router]);
 
   return (
