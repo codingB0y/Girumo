@@ -14,6 +14,8 @@ import { linkSeguro, linksDoTexto, textoComEspacoNasMarcas, textoPuro } from "./
 export const ID_DE_MIDIA_RE = /^[A-Za-z0-9_-]{1,200}$/;
 export const EXEMPLO_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:webp|avif|jpg|png|svg)$/;
 export const SKU_RE = /^[A-Za-z0-9._-]{1,64}$/;
+/** O que vem depois do `#` no link de um trecho. */
+export const ANCORA_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** A de um print transcreve a conversa e a de um infográfico, os números dele: precisa caber inteira. */
 export const ALT_MAX = 500;
 
@@ -38,7 +40,10 @@ const VIDEO = z.string().transform((v, ctx) => {
 
 export const BLOCO = z.discriminatedUnion("tipo", [
   z.strictObject({ tipo: z.literal("paragrafo"), texto: marcado(5000) }),
-  z.strictObject({ tipo: z.literal("subtitulo"), texto: marcado(200), nivel: z.union([z.literal(2), z.literal(3)]).optional() }),
+  z.strictObject({
+    tipo: z.literal("subtitulo"), texto: marcado(200), nivel: z.union([z.literal(2), z.literal(3)]).optional(),
+    ancora: z.string().max(80).regex(ANCORA_RE).optional(),
+  }),
   z.strictObject({ tipo: z.literal("citacao"), texto: marcado(5000), autor: marcado(120).optional() }),
   z.strictObject({ tipo: z.literal("lista"), itens: z.array(marcado(2000)).max(50), ordenada: z.literal(true).optional() }),
   z.strictObject({
@@ -105,12 +110,17 @@ export function contarPalavras(blocos: readonly BlocoRico[], chamada: readonly s
 
 export const minutosDeLeitura = (palavras: number): number => Math.max(1, Math.round(palavras / 200));
 
-/** Posição do bloco → id da âncora, único no texto. */
+/** Posição do bloco → id da âncora, único no texto. O nome que o subtítulo guarda passa na frente dos tirados do título. */
 export function ancorasDosSubtitulos(blocos: readonly BlocoRico[]): Map<number, string> {
   const ancoras = new Map<number, string>();
   const usadas = new Set<string>();
   blocos.forEach((b, i) => {
-    if (b.tipo !== "subtitulo") return;
+    if (b.tipo !== "subtitulo" || !b.ancora || usadas.has(b.ancora)) return;
+    usadas.add(b.ancora);
+    ancoras.set(i, b.ancora);
+  });
+  blocos.forEach((b, i) => {
+    if (b.tipo !== "subtitulo" || ancoras.has(i)) return;
     const base = textoPuro(b.texto).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
       .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "secao";
     let id = base;

@@ -118,6 +118,25 @@ test("artigo: cada bloco no desenho dele; índice só dos subtítulos; um h1 e n
   assert.deepEqual(problemasDoHtml(html), []);
 });
 
+test("artigo que já tinha link para os trechos: o nome guardado vai para o título, o índice e fica no link de outro artigo", () => {
+  const html = desenhar(modeloArtigo, {
+    conteudo: corpo([
+      { tipo: "subtitulo", texto: "Como comprar de longe, passo a passo", ancora: "como-comprar" },
+      { tipo: "subtitulo", texto: "Quanto tempo leva", nivel: 3, ancora: "prazo" },
+      { tipo: "subtitulo", texto: "Perguntas de quem compra", ancora: "barra" },
+      p("Veja [a conta](/blog/outro#custo-real)."),
+    ]),
+    artigos: [artigo("/blog/outro")],
+  });
+  assert.match(html, /<h2 id="como-comprar">Como comprar de longe, passo a passo<\/h2>/);
+  assert.match(html, /<h3 id="prazo">/);
+  assert.match(html, /<h2 id="barra-secao">/);
+  const indice = /<nav class="indice"[\s\S]*?<\/nav>/.exec(html)![0];
+  assert.deepEqual([...indice.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]), ["como-comprar", "barra-secao"]);
+  assert.match(html, /href="\/blog\/outro#custo-real"/);
+  assert.deepEqual(problemasDoHtml(html), []);
+});
+
 test("sem subtítulo não há índice; a chamada sem título some", () => {
   const html = desenhar(modeloArtigo, { conteudo: corpo([p("Só texto."), { tipo: "chamada" }]) });
   assert.doesNotMatch(miolo(html), /class="indice"|cta-meio/);

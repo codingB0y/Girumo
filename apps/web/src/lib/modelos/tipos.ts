@@ -88,7 +88,8 @@ export type ValorDeLink =
 /** Os textos aceitam as marcas de `rico/marcas.ts`; o esquema e os tetos estão em `rico/blocos.ts`. */
 export type BlocoRico =
   | { tipo: "paragrafo"; texto: string }
-  | { tipo: "subtitulo"; texto: string; nivel?: 2 | 3 }
+  /** `ancora`: o nome do trecho no endereço (`/blog/artigo#como-comprar`). Sem ela, sai do título. */
+  | { tipo: "subtitulo"; texto: string; nivel?: 2 | 3; ancora?: string }
   | { tipo: "citacao"; texto: string; autor?: string }
   | { tipo: "lista"; itens: string[]; ordenada?: true }
   /** `meia`: meia largura; duas seguidas ficam lado a lado. `ampliar`: tocar abre a foto grande. */
