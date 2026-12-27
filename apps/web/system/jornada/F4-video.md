@@ -24,6 +24,7 @@ Bloco `video` do campo `rico` (`lib/modelos/rico/blocos.ts`, estrito):
 ## Passagem
 
 - Em pé (9:16): arquivo e Shorts. Deitado (16:9): YouTube comum e Vimeo. A capa pedida é sempre em pé.
+- A capa é um link, e o peso dos links do artigo (600) não vale nela: `.video-texto` volta a 400, e só o nome tem peso próprio.
 - Nada do vídeo carrega antes do toque (`blog/script.ts`); sem JavaScript a capa é um link para o vídeo.
 - No celular (até 480 px), o botão do quadro deitado é menor (52 px) para o nome de 60 letras caber.
 - Colar `<iframe>` ou `<video>` com endereço completo e aceito cria o bloco sem capa e sem nome.
