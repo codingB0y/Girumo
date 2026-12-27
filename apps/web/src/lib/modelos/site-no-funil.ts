@@ -9,7 +9,8 @@ import { modeloPronto } from "./registro";
 
 /**
  * O domínio do site acabou de ativar: as páginas no ar entram em `journey_pages` com o endereço novo e o funil do modelo.
- * Funil que a loja corrigiu fica. `frente` = os `frontPaths` do domínio: com o site da loja na frente, só entra o que ele busca. Nunca derruba quem chamou: o domínio já está ativo, e a etiqueta acha a página sozinha.
+ * Funil que a loja corrigiu fica. `frente` = os `frontPaths` do domínio: com o site da loja na frente, só entra o que ele
+ * busca. Nunca derruba quem chamou: o domínio já está ativo, e a etiqueta acha a página sozinha.
  */
 export async function registrarSiteNoFunil(tenantId: string, host: string, frente: readonly string[] | null): Promise<void> {
   try {

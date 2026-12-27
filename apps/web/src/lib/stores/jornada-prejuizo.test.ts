@@ -678,6 +678,34 @@ test("página fora do ar: vale a visita mais recente do anúncio, em qualquer en
   }
 });
 
+test("com o site da loja na frente, a página pausada não é cobrada no domínio dele: quem responde ali é o site dela", async () => {
+  anuncio("111");
+  banco.journey_visits.pop();
+  banco.journey_pages = [{ tenant_id: LOJA, host: "loja-exemplo.com.br", path: "/comprar", source: "modelo" }];
+  banco.site_pages = [{ tenant_id: LOJA, path: "/comprar", status: "pausada", published: {} }];
+  const site = { tenant_id: LOJA, purpose: "site", hostname: "loja-exemplo.com.br", alias_hostname: "www.loja-exemplo.com.br", status: "active" };
+  const fora = ["gasto_pagina_pausada:meta-111"];
+  let quando = 20;
+  const entrar = async (host: string, front_paths: string[] | null) => {
+    banco.custom_domains = [{ ...site, front_paths }];
+    banco.journey_visits.push(doAnuncio("111", { landing_host: host, landing_path: "/comprar", started_at: dia(quando--) }));
+    banco.notifications = [];
+    await rodar();
+    return tipos();
+  };
+  for (const host of ["loja-exemplo.com.br", "www.loja-exemplo.com.br"]) {
+    banco.journey_pages[0].host = host;
+    assert.deepEqual(await entrar(host, null), fora, `${host} sem frente`);
+    for (const frente of [["/comprar"], ["/*"], []]) assert.deepEqual(await entrar(host, frente), [], `${host} ${JSON.stringify(frente)}`);
+  }
+  // Nos outros endereços, como sempre.
+  banco.site_settings = [{ tenant_id: LOJA, slug: "loja-exemplo" }];
+  banco.custom_domains = [{ ...site, front_paths: ["/comprar"] }];
+  banco.journey_visits.push(doAnuncio("111", { landing_host: "www.girumo.com.br", landing_path: "/s/loja-exemplo/comprar", started_at: dia(quando--) }));
+  await rodar();
+  assert.deepEqual(tipos(), fora);
+});
+
 // ── Estoque ────────────────────────────────────────────────────────────────
 
 test("produto anunciado sem estoque: pelo anúncio das últimas 24h; catálogo velho não julga", async () => {
