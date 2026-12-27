@@ -4,9 +4,9 @@
  * O título que a loja escreveu no produto vem primeiro. O da página só vale com marca do produto (`{produto}`): sem ela,
  * seria o mesmo em todos. Sai sem escapar, porque quem escreve o `<head>` escapa.
  */
-import { enderecoDaFoto, nomeDoProduto } from "../catalogo/produtos";
+import { enderecoDaFoto, MIDIA_DA_LOJA, nomeDoProduto } from "../catalogo/produtos";
 import type { Busca, ContextoDaPagina } from "../tipos";
-import { produtoDaPagina, resumo, valoresDasMarcas } from "./index";
+import { capaEnviada, produtoDaPagina, resumo, valoresDasMarcas } from "./index";
 import { MARCA_RE } from "./marcas";
 
 /** Iguais em todo produto: sozinhas, não fazem um modelo. */
@@ -58,10 +58,13 @@ export function buscaDoProduto(busca: Busca, c: ContextoDaPagina, escrita: Recor
   const doCatalogo = p.skus.map((s) => s.vitrine.resumo).find(Boolean);
   const proprio = p.skus.map((s) => s.vitrine.tituloNaBusca).find(Boolean);
   const marcas = { ...valoresDasMarcas(c, p, p.marcado), resumo: resumo(p, p.marcado) };
+  // O link mostra a foto que abre a página.
+  const capa = capaEnviada(c, p);
+  const foto = capa && "midia" in capa ? `${MIDIA_DA_LOJA}${capa.midia}` : p.skus.flatMap((s) => s.fotos)[0]?.url;
   return {
     ...busca,
     titulo: doModelo(proprio, marcas, 120, true) || doModelo(escrita.titulo, marcas, 120) || `${nome} · ${loja}`.slice(0, 120),
     descricao: doModelo(escrita.descricao, marcas, 300) || (doCatalogo || `${nome}: fotos, preço e como comprar na ${loja}.`).slice(0, 300),
-    imagem: enderecoDaFoto(p.skus.flatMap((s) => s.fotos)[0]?.url, c.url) ?? busca.imagem,
+    imagem: enderecoDaFoto(foto, c.url) ?? busca.imagem,
   };
 }

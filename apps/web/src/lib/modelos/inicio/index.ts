@@ -16,7 +16,7 @@ import { esteira } from "../catalogo";
 import { agruparPorProduto, linhaDoSku, pecasDe, porCategoria, reais, type Cartao } from "../catalogo/produtos";
 import { blocoDoChat, botao, chatDaPagina, chatNoBotao, COMO_O_CHAT_ABRE, dadosDoVideo } from "../chat-na-pagina";
 import { trocarLoja } from "../contexto";
-import { ESQUEMA, idDaLoja, imagemDaBusca, instagramDaLoja, logoDaBusca, perguntasFrequentes } from "../dados-da-busca";
+import { enderecoPostal, ESQUEMA, idDaLoja, imagemDaBusca, instagramDaLoja, logoDaBusca, perguntasFrequentes } from "../dados-da-busca";
 import { enderecoEmUmaLinha, linhasDoEndereco } from "../marca";
 import { acabou, atalhosDaLoja, avisos, campo, CAMPO_TEXTO_GAVETA, foto, modeloLoja, pedir, PROMESSA, topo, type Ancoras } from "../loja";
 import { prateleirasDaLoja } from "../loja/prateleiras";
@@ -330,14 +330,16 @@ function atendimento(c: ContextoDaPagina, trocas: Trocas): string {
     `${blocoDoChat(c)}${falar}${selos ? `<ul class="selos">${selos}</ul>` : ""}</div>`;
 }
 
-/** O mapa é um link: nenhum mapa de terceiro é carregado na página. Sem link escrito, a busca do endereço. */
+/** Sem link escrito, a busca do endereço. */
+const linkDoMapa = (c: ContextoDaPagina): ValorDeLink => linkDe(c, "mapa") ??
+  { tipo: "url", url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(enderecoEmUmaLinha(c.marca).toWellFormed())}` };
+
+/** O mapa é um link: nenhum mapa de terceiro é carregado na página. */
 function mapa(c: ContextoDaPagina): string {
-  const link: ValorDeLink = linkDe(c, "mapa") ??
-    { tipo: "url", url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(enderecoEmUmaLinha(c.marca).toWellFormed())}` };
   const img = fotoDe(c, "mapa_foto", { sizes: "(min-width:900px) 60vw, 100vw", carregamento: "lazy", largura: 1200, altura: 640 });
   const credito = texto(c.conteudo, "mapa_credito");
   const abrir = `<span class="abrir">${texto(c.conteudo, "mapa_botao") || "Abrir o mapa"} ↗</span>`;
-  const a = ancora(c, link, { classe: `mapa rv${img ? "" : " sem-foto"}` }, `${img}${abrir}${credito ? `<span class="credito">${credito}</span>` : ""}`);
+  const a = ancora(c, linkDoMapa(c), { classe: `mapa rv${img ? "" : " sem-foto"}` }, `${img}${abrir}${credito ? `<span class="credito">${credito}</span>` : ""}`);
   return c.modo === "previa" ? a : a.replace("<a", '<a target="_blank"');
 }
 
@@ -639,20 +641,27 @@ export const modeloInicio: Modelo = {
   exemplo: EXEMPLO,
   css: CSS,
   script: `${SCRIPT_DA_SACOLA};${SCRIPT_DA_GAVETA};${SCRIPT}`,
-  dadosDaBusca(c) {
+  dadosDaBusca(c, descricao = "") {
     const redes = instagramDaLoja(c);
     const capa = imagemDaBusca(c, valorDe(c.conteudo, "foto_capa") as ValorDeFoto | null);
     const logo = logoDaBusca(c);
+    const razao = textoCru(c.conteudo, "razao_social");
+    const endereco = enderecoPostal(c.marca, textoCru(c.conteudo, "endereco_complemento"));
+    const mapa = linkDoMapa(c);
+    const noMapa = endereco && mapa.tipo === "url" ? destinoDoLink(c, mapa) : null;
     const loja = {
       "@context": ESQUEMA,
-      "@type": "Store",
+      "@type": /\batacad/i.test(`${c.marca.nome} ${descricao}`) ? "WholesaleStore" : "Store",
       ...(c.url ? { "@id": idDaLoja(c.url), url: c.url } : {}),
       name: c.marca.nome,
+      ...(razao ? { legalName: razao } : {}),
+      ...(descricao ? { description: descricao } : {}),
       ...(logo ? { logo } : {}),
       ...(capa ? { image: capa } : {}),
       ...(c.marca.whatsapp ? { telephone: `+${c.marca.whatsapp}` } : {}),
       ...(c.marca.cnpj ? { taxID: cnpjFormatado(c.marca.cnpj) } : {}),
-      ...(c.marca.endereco ? { address: { "@type": "PostalAddress", streetAddress: enderecoEmUmaLinha(c.marca) } } : {}),
+      ...(endereco ? { address: endereco } : {}),
+      ...(noMapa ? { hasMap: noMapa } : {}),
       ...(redes.length ? { sameAs: redes } : {}),
     };
     // É daqui que o buscador tira o nome do site escrito em cima do resultado.

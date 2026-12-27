@@ -154,8 +154,8 @@ export type Modelo = {
   mostraBrinde?: boolean;
   /** Um arquivo pequeno por modelo, com nonce. */
   script: string | null;
-  /** JSON-LD. */
-  dadosDaBusca?(c: ContextoDaPagina): object[];
+  /** JSON-LD. `descricao` = a da página no buscador, já como sai no `<meta name="description">`. */
+  dadosDaBusca?(c: ContextoDaPagina, descricao?: string): object[];
   /**
    * `filhos: "categoria"`: o título e a descrição da página de `c.filho`. `"vazio"` = a categoria existe e não tem o que
    * mostrar (leva à geral); `"nao_existe"` = 404. `conhecidas` = os slugs de toda categoria que a loja já teve.

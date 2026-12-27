@@ -5,8 +5,9 @@
  */
 import { urlDaImagem } from "@/lib/bio/render/partes";
 
+import { enderecoEmUmaLinha } from "./marca";
 import { textoPuro } from "./rico/marcas";
-import type { ContextoDaPagina, ValorDeFoto } from "./tipos";
+import type { ContextoDaPagina, Marca, ValorDeFoto } from "./tipos";
 
 export const ESQUEMA = "https://schema.org";
 
@@ -34,6 +35,32 @@ export const idDoArtigo = (url: string): string => `${url}#artigo`;
 
 export const instagramDaLoja = (c: ContextoDaPagina): string[] =>
   c.marca.instagram ? [`https://www.instagram.com/${c.marca.instagram}/`] : [];
+
+const UF = "A[CLMP]|BA|CE|DF|ES|GO|M[AGST]|P[ABEIR]|R[JNORS]|S[CEP]|TO";
+/** O fim do endereço: "…, Cidade (UF)", "… - Cidade - UF", "…, Cidade/UF". Hífen sem espaço em volta é do nome da cidade. */
+const CIDADE_RE = new RegExp(`^(.*\\S)(?:\\s*[,·]\\s*|\\s+[-–]\\s+)([^\\s,·\\d][^,·\\d]*?)(?:\\s*\\((${UF})\\)|\\s*[,/]\\s*(${UF})|\\s+[-–]\\s+(${UF}))$`);
+const CEP_RE = /(?:^|[\s,·–-]+)(?:CEP:?\s*)?(\d{2})\.?(\d{3})-?(\d{3})(?!\d)/i;
+
+/**
+ * O endereço dos Dados da loja, separado como o buscador pede. A pessoa escreve como quer: se o fim não é cidade e estado, vai
+ * inteiro na rua. `complemento` = o que a página escreve depois dele, onde costuma estar o CEP.
+ */
+export function enderecoPostal(marca: Pick<Marca, "endereco">, complemento: string): object | null {
+  const inteiro = enderecoEmUmaLinha(marca);
+  if (!inteiro) return null;
+  const cep = CEP_RE.exec(inteiro) ?? CEP_RE.exec(complemento);
+  const achado = CIDADE_RE.exec(inteiro.replace(CEP_RE, "").replace(/[\s.,]+$/, ""));
+  if (!achado) return { "@type": "PostalAddress", streetAddress: inteiro };
+  const [, rua, cidade, ...estado] = achado;
+  return {
+    "@type": "PostalAddress",
+    streetAddress: rua,
+    addressLocality: cidade,
+    addressRegion: estado.find(Boolean),
+    ...(cep ? { postalCode: `${cep[1]}${cep[2]}-${cep[3]}` } : {}),
+    addressCountry: "BR",
+  };
+}
 
 /** A loja como quem publica. */
 export function lojaQuePublica(c: ContextoDaPagina, nome: string) {

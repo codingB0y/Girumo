@@ -616,6 +616,21 @@ test("produto: no domínio da loja, canônica e fotos de lá; descrição padrã
   assert.match(html, /"image":"https:\/\/links\.loja-a\.test\/_next\/image\?url=%2Fapi%2Fp%2Fmedia%2Fabc&w=1200/);
 });
 
+test("produto: o link mostra a capa que a loja enviou para ele, e nunca a de outro produto", async () => {
+  const imagem = async (extras: object[], o: Partial<ProdutoNaPagina> = {}, busca: Record<string, unknown> = {}) => {
+    const p = paginaDeProduto(busca);
+    p.publicada.conteudo = { ...modeloProduto.exemplo, extras };
+    const porSlug = { "kit-lua": { skus: [doProduto("101", o), doProduto("102", o)], saiuDoCatalogo: false } };
+    const html = await (await cenario({ ...DE_PRODUTO, paginas: { "/produto": p }, porSlug }).abrir("/s/loja-a/produto/kit-lua")).text();
+    return /property="og:image" content="([^"]*)"/.exec(html)?.[1] ?? null;
+  };
+  const capa = (sku: string, midia: string) => ({ produto: [sku], capa: { midia, alt: "" } });
+  assert.match((await imagem([capa("900", "do_outro"), { produto: ["101"] }, capa("102", "dele")]))!, /^https:\/\/www\.girumo\.com\.br\/_next\/image\?url=%2Fapi%2Fp%2Fmedia%2Fdele&amp;w=1200/);
+  assert.equal(await imagem([capa("900", "do_outro")]), "https://fotos.loja-exemplo.com.br/101.jpg");
+  assert.equal(await imagem([capa("900", "do_outro")], { fotos: [] }), null);
+  assert.match((await imagem([capa("900", "do_outro")], { fotos: [] }, { imagem: "da_pagina" }))!, /media%2Fda_pagina/);
+});
+
 test("produto: os SKUs de `extras` não são lidos, nem como produto nem como item", async () => {
   const p = paginaDeProduto();
   p.publicada.conteudo = { ...modeloProduto.exemplo, extras: [{ produto: ["101"], pecas: "10" }, { produto: ["900"], pecas: "10" }] };

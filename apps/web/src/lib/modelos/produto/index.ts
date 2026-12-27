@@ -26,7 +26,7 @@ import { ancora, imagemDaFoto, imagemDoProduto, itens, ligado, parte, texto, tex
 import { precoDeVenda } from "../sacola/conferir";
 import { comprar, freteDasOpcoes } from "../sacola/marcacao";
 import { SCRIPT_DA_SACOLA } from "../sacola/script.gerado";
-import type { Campo, ContextoDaPagina, ItemDeLista, Modelo, Parte, ProdutoNaPagina } from "../tipos";
+import type { Campo, ContextoDaPagina, ItemDeLista, Modelo, Parte, ProdutoNaPagina, ValorDeFoto } from "../tipos";
 import { CSS } from "./css";
 import { DETALHE_DE_EXEMPLO, EXEMPLO, PARECIDOS_DE_EXEMPLO, PRODUTO_DE_EXEMPLO } from "./exemplo";
 import { ICONES_DOS_FATOS } from "./icones";
@@ -257,13 +257,18 @@ function brindeNaBarra(c: ContextoDaPagina, p: Produto, i: number): string {
   return `<small class="com-brinde">${leva ? "com brinde" : `brinde a partir de ${dinheiroDoBrinde(minimo!)}`}</small>`;
 }
 
+/** A capa que a loja enviou para este produto: a da primeira variação que tem uma. */
+export function capaEnviada(c: ContextoDaPagina, p: Produto): ValorDeFoto | null {
+  const lista = itens(c, "extras");
+  const capas = p.skus.map((s) => valorDe(lista[p.posicoes.get(s.sku) ?? -1] ?? {}, "capa") as ValorDeFoto | null);
+  return capas.find((foto) => c.fotoDoValor(foto)) ?? null;
+}
+
 /** A foto do topo: a capa que a loja enviou para este produto; sem ela, a primeira do SKU (ou do produto). */
 function capaDo(c: ContextoDaPagina, p: Produto): string {
   const o = { largura: 480, altura: 853, sizes: "(min-width:600px) 250px, 46vw" } as const;
-  for (const sku of p.skus) {
-    const enviada = c.foto(`extras.${p.posicoes.get(sku.sku) ?? -1}.capa`);
-    if (enviada) return imagemDaFoto({ ...enviada, alt: "" }, { ...o, carregamento: "prioridade" });
-  }
+  const enviada = c.fotoDoValor(capaEnviada(c, p));
+  if (enviada) return imagemDaFoto({ ...enviada, alt: "" }, { ...o, carregamento: "prioridade" });
   const fotos = p.skus.map((s) => (s.fotos[0] ?? p.cartao.fotos[0])?.url ?? "");
   const desenhar = (url: string, i: number) =>
     url ? fotoDe({ url, alt: "" }, { ...o, carregamento: i === p.marcado ? "prioridade" : "lazy" }) : "";

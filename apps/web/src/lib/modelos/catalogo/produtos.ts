@@ -57,7 +57,7 @@ export function nomeDoProduto(nomes: readonly string[]): string {
   return resto.length && comum.length >= 3 ? comum : primeiro.join(" ");
 }
 
-const MIDIA_DA_LOJA = "/api/p/media/";
+export const MIDIA_DA_LOJA = "/api/p/media/";
 
 /** O nome de um SKU onde a página o escreve: o próprio leva a variação, o da Yampi já a tem no título. */
 export function nomeDoSku(p: { nome: string; vitrine: { nome: string | null }; variacao?: string }): string {
