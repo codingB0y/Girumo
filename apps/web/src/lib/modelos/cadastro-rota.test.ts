@@ -146,6 +146,21 @@ test("cadastro: grava a porta da página, devolve o link do grupo com o cid e ma
   assert.equal(m.capi[0].eventId, "evento-do-teste-1");
 });
 
+test("o site da loja manda o Lead: o cadastro, a pessoa e o link são os de sempre, e daqui nada vai à Meta", async () => {
+  for (const conversoes of [null, { meta: true } as never]) {
+    const fila: unknown[] = [];
+    const m = mundo({ ligada: true, nucleo: { caminho: async () => ({ conversoes, loja: null }), pelaFila: async (...a) => void fila.push(a) } });
+    const res = await receberCadastro(pedido({ headers: { cookie: COOKIES } }), m.rota, { leadDoSite: true });
+    assert.deepEqual(await res.json(), { redirect: `/r/grupo-a?cid=${m.linhas[0].id}`, pixel: null, evento: "Lead", event_id: "evento-do-teste-1" });
+    await m.rodarDepois();
+    assert.deepEqual([m.linhas.length, m.identificados.length, m.capi.length, fila.length], [1, 1, 0, 0]);
+  }
+  const m = mundo();
+  await receberCadastro(pedido(), m.rota, { leadDoSite: false });
+  await m.rodarDepois();
+  assert.equal(m.capi.length, 1);
+});
+
 test("duplo toque: uma linha, um Lead no servidor, o mesmo cid", async () => {
   const m = mundo();
   const um = await (await receberCadastro(pedido(), m.rota)).json();

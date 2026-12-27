@@ -14,6 +14,7 @@ import { cadastrar, eventIdValido, sha256, type Cadastrado, type DepsDoCadastro 
 import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, paginaPublicada } from "./cache";
 import { caminhoValido } from "./caminho";
 import { conteudoSeguro, UUID_RE } from "./campos";
+import type { Frente } from "./frente";
 import { conteudoNaVersao, modeloPronto } from "./registro";
 import { acharLoja } from "./rota-publica";
 
@@ -113,7 +114,7 @@ export function pedacos(url: URL): { primeiro: string; caminho: string } | null 
   return loja ? { primeiro: loja, caminho: `/${caminho.join("/")}` } : null;
 }
 
-export async function receberCadastro(req: Request, deps: DepsDaRota = DEPS): Promise<Response> {
+export async function receberCadastro(req: Request, deps: DepsDaRota = DEPS, frente?: Frente): Promise<Response> {
   const querJson = (req.headers.get("content-type") ?? "").includes("application/json");
   const semPagina = respostas(querJson, null);
   if (!deps.comBanco()) return semPagina.falha("indisponivel", "Tente de novo em instantes.", 503);
@@ -195,6 +196,7 @@ export async function receberCadastro(req: Request, deps: DepsDaRota = DEPS): Pr
         userAgent: req.headers.get("user-agent")?.slice(0, 500) ?? "",
         ip: firstForwardedIp(req.headers.get("x-forwarded-for")),
         host,
+        leadDoSite: frente?.leadDoSite,
       },
       deps.nucleo,
     );
