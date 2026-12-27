@@ -30,15 +30,22 @@ export async function responderLista(req: Request, deps = DEPS): Promise<Respons
     if (!tenantId) return recusa(401, "chave");
     const site = await deps.dominio(tenantId, "site");
     if (site?.status !== "active") return recusa(409, "dominio");
-    const padroes = site.frontPaths ?? [];
-    // Com as páginas prontas desligadas nada abre aqui: o domínio volta a ser só do site da loja.
-    const mapa = padroes.length && (await deps.ajustes(tenantId)) ? await deps.mapa(tenantId) : null;
-    const lista: ListaDaFrente = mapa ? listar(padroes, mapa, deps.modelo) : { paginas: [], outras: [] };
+    const lista = await listaDaFrente(tenantId, site.frontPaths ?? [], deps);
     return Response.json(lista, { headers: { "cache-control": "no-store" } });
   } catch {
     console.error("[frente] lista não lida");
     return recusa(503, "erro");
   }
+}
+
+/** O que a lista lê da loja. */
+export type LeiturasDaLista = Pick<typeof DEPS, "ajustes" | "mapa" | "modelo">;
+
+/** A lista de uma loja para os `frontPaths` dela. O painel pergunta aqui de quem é cada endereço (`jornada-paginas.ts`). */
+export async function listaDaFrente(tenantId: string, padroes: readonly string[], deps: LeiturasDaLista = DEPS): Promise<ListaDaFrente> {
+  // Com as páginas prontas desligadas nada abre aqui: o domínio volta a ser só do site da loja.
+  const mapa = padroes.length && (await deps.ajustes(tenantId)) ? await deps.mapa(tenantId) : null;
+  return mapa ? listar(padroes, mapa, deps.modelo) : { paginas: [], outras: [] };
 }
 
 function listar(padroes: readonly string[], mapa: MapaDoSite, modelo: typeof modeloPronto): ListaDaFrente {

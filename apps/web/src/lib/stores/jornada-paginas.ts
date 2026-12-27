@@ -2,6 +2,9 @@ import "server-only";
 
 import { isFirstPartyHost } from "@/lib/custom-domains/host";
 import { PAGINAS_POR_VEZ, type CorpoDaPagina, type PaginaAchada } from "@/lib/jornada/ajustes";
+import { caminhoLimpo } from "@/lib/jornada/caminho";
+import { listaDaFrente, type LeiturasDaLista } from "@/lib/modelos/lista-da-frente";
+import { getCustomDomain } from "@/lib/stores/custom-domains";
 import { dominiosProprios, esquecerJornada } from "@/lib/stores/jornada-sites";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -38,11 +41,29 @@ function termo(q: string): string {
 
 /**
  * Quais endereços a Girumo serve: o host dela e os domínios próprios ativos da loja. A página de lá já grava o próprio
- * cadastro, e a etiqueta não lê o formulário dela.
+ * cadastro, e a etiqueta não lê o formulário dela. No domínio com o site da loja na frente, só o que ele busca aqui.
  */
-export async function servidosPelaGirumo(tenantId: string): Promise<(host: string) => boolean> {
+export async function servidosPelaGirumo(
+  tenantId: string,
+  leituras?: LeiturasDaLista,
+): Promise<(host: string, caminho: string) => boolean> {
   const proprios = await dominiosProprios(tenantId);
-  return (host) => isFirstPartyHost(host) || proprios.includes(host);
+  const site = await getCustomDomain(tenantId, "site");
+  const padroes = site?.status === "active" ? site.frontPaths : null;
+  const naFrenteDe = padroes ? [site!.hostname, site!.aliasHostname] : [];
+  let buscadas: Set<string> | null = null;
+  if (padroes) {
+    try {
+      // A Jornada grava o caminho já limpo (id longo vira ":id").
+      const { paginas } = await listaDaFrente(tenantId, padroes, leituras);
+      buscadas = new Set(paginas.map((c) => caminhoLimpo(`https://x${c}`)?.caminho ?? c));
+    } catch {
+      // Sem a lista, fica como da Girumo: dizer que é da loja poderia abrir a leitura de formulário numa página nossa.
+      console.error("[jornada] lista da frente não lida");
+    }
+  }
+  return (host, caminho) =>
+    buscadas && naFrenteDe.includes(host) ? buscadas.has(caminho) : isFirstPartyHost(host) || proprios.includes(host);
 }
 
 export async function listarPaginas(
@@ -70,7 +91,7 @@ export async function listarPaginas(
   }
   const paginas = ((data ?? []) as Linha[]).map((l) => ({
     host: l.host, caminho: l.path, funil: l.funnel, fonte: l.source, ignorada: l.ignored, formulario: l.form,
-    daGirumo: daGirumo(l.host), vistaEm: l.last_seen_at,
+    daGirumo: daGirumo(l.host, l.path), vistaEm: l.last_seen_at,
   }));
   return { paginas, total: count ?? paginas.length };
 }

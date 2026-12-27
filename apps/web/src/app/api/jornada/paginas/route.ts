@@ -40,7 +40,7 @@ export async function PATCH(req: Request): Promise<Response> {
     return recusa("A leitura de formulário ainda não está disponível.");
   }
   try {
-    if (lido.data.formulario === "ligado" && (await servidosPelaGirumo(loja.tenantId))(lido.data.host)) {
+    if (lido.data.formulario === "ligado" && (await servidosPelaGirumo(loja.tenantId))(lido.data.host, lido.data.caminho)) {
       return recusa("Esta página é da Girumo e já grava o cadastro sozinha.");
     }
     if (!(await mudarPagina(loja.tenantId, lido.data))) return recusa("Página não encontrada.", 404);
