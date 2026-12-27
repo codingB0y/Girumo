@@ -14,6 +14,7 @@ import { nonceAttribute } from "@/lib/security/csp";
 import { urlHttps } from "./campos";
 import { regrasDoFoco } from "./contexto";
 import { comCoresProntas } from "./cor-pronta";
+import { comJanelas, SCRIPT_DAS_JANELAS } from "./janelas";
 import { variaveisDaMarca } from "./marca";
 import { textoCru } from "./partes";
 import type { ContextoDaPagina, DadosDaPagina, Marca, ModoDaPagina } from "./tipos";
@@ -105,13 +106,14 @@ function doTeste(d: DadosDaPagina, nonce: string): string {
   return `<script${nonce}>${tirar}var k=${paraScript(c.cookie)};if(${tem("k")}<0){window.stop();var u=new URL(location.href);u.searchParams.set("gsem","1");location.replace(u)}${volta}</script>`;
 }
 
-function scripts(c: ContextoDaPagina, d: DadosDaPagina, nonce: string): string {
+function scripts(c: ContextoDaPagina, d: DadosDaPagina, nonce: string, temJanela: boolean): string {
   const chave = d.medidor?.chave ?? "";
   const rastreio = scriptDeRastreio(d.rastreio, d.aviso);
   return [
     dadoEstruturado(c, d, nonce),
     CHAVE_DO_MEDIDOR_RE.test(chave) ? `<script async src="${escapeHtml(getPublicSiteUrl())}/j/t.js" data-girumo="${chave}"${nonce}></script>` : "",
     rastreio ? `<script${nonce}>${rastreio}</script>` : "",
+    temJanela ? `<script${nonce}>${SCRIPT_DAS_JANELAS}</script>` : "",
     d.modelo.script ? `<script${nonce}>${d.modelo.script}</script>` : "",
   ].join("");
 }
@@ -125,7 +127,9 @@ export function renderPagina(d: DadosDaPagina, o: { modo: ModoDaPagina; nonce: s
   const corpo = d.modelo.corpo(c).replaceAll("<script data-nonce>", () => `<script${nonce}>`);
   const css = comCoresProntas(`${d.modelo.css}${d.modelo.cssDaPagina?.(c) ?? ""}${variaveisDaMarca(c.marca, d.modelo.css)}${regrasDoFoco(corpo)}`);
   const publica = o.modo === "publica";
-  return `<!doctype html><html lang="pt-BR"><head>${publica ? cabeca(d, publica).replace(META_DO_CELULAR, () => META_DO_CELULAR + doTeste(d, nonce)) : cabeca(d, publica)}<style${nonce}>${css}</style></head><body>${corpo}${publica ? scripts(c, d, nonce) : ""}</body></html>`;
+  // Na prévia não há script: a janela fica por conta do navegador.
+  const temJanela = publica && corpo.includes(" popover ");
+  return `<!doctype html><html lang="pt-BR"><head>${publica ? cabeca(d, publica).replace(META_DO_CELULAR, () => META_DO_CELULAR + doTeste(d, nonce)) : cabeca(d, publica)}<style${nonce}>${temJanela ? comJanelas(css) : css}</style></head><body>${corpo}${publica ? scripts(c, d, nonce, temJanela) : ""}</body></html>`;
 }
 
 const CSS_404 =

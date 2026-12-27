@@ -433,6 +433,16 @@ test("tudo esgotado: pergunta no lugar da compra, sem sacola nem frete, e os par
   await semSobra(page);
 });
 
+test("foto ampliada: o toque na própria foto fecha, e o foco volta a quem a abriu", async ({ page }) => {
+  await abrir(page, "kit-solo");
+  const abre = page.getByRole("button", { name: "Ampliar a foto 2" });
+  await abre.click();
+  const janela = page.getByRole("dialog", { name: "Foto ampliada" });
+  await janela.getByRole("img").click();
+  await expect(janela).toBeHidden();
+  await expect(abre).toBeFocused();
+});
+
 test("produto sem foto: abre, vende e não mostra imagem quebrada nem fotos vazias", async ({ page }) => {
   await abrir(page, "kit-sem-foto");
   await expect(page.locator(".hero .filme, .trilho, .lb")).toHaveCount(0);

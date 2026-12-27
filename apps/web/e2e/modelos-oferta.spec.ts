@@ -191,9 +191,13 @@ test("vídeos: a capa pequena toca o do cliente onde ele está; o da loja abre c
   const janela = page.getByRole("dialog", { name: "Por onde entrar" });
   await expect(janela).toContainText("Rua de Exemplo, 10");
   await expect(janela.locator("video")).toHaveAttribute("poster", /e2e-oferta-loja/);
+  // A faixa ao lado do vídeo já é fora dele.
+  await page.mouse.click(5, 400);
+  await expect(janela).toBeHidden();
+  await page.getByRole("button", { name: "Ver o vídeo da loja" }).click();
   await janela.getByRole("button", { name: "Ver as opções" }).click();
   await expect(janela).toBeHidden();
-  await expect.poll(tocou).toEqual(["toca video", "toca v-loja", "para v-loja"]);
+  await expect.poll(tocou).toEqual(["toca video", "toca v-loja", "para v-loja", "toca v-loja", "para v-loja"]);
   await expect.poll(() => page.locator("#kits").evaluate((el) => Math.abs(Math.round(el.getBoundingClientRect().top)))).toBeLessThanOrEqual(2);
 });
 

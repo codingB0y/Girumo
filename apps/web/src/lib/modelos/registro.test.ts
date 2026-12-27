@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { test } from "node:test";
 
 import { montarContexto } from "./contexto";
+import { SCRIPT_DAS_JANELAS } from "./janelas";
 import { lerMarca } from "./marca";
 import { conteudoNaVersao, modeloPronto, MODELOS_PRONTOS, type ModeloPronto } from "./registro";
 import { renderPagina } from "./render";
@@ -36,6 +37,8 @@ for (const [nome, modelo] of TODOS) {
           { modo, nonce: "bm9uY2UtZG8tdGVzdGUtMTIz" },
         );
         assert.deepEqual(problemasDoHtml(html), []);
+        // Página com janela leva o script que a fecha no toque em volta e a abre em navegador antigo.
+        if (modo === "publica") assert.equal(html.includes(SCRIPT_DAS_JANELAS), /<\w[^<>]*\spopover[\s>=]/.test(html));
       }
     }
   });

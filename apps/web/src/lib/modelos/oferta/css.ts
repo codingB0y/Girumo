@@ -333,7 +333,7 @@ export const CSS =
   ".sem-kits{display:grid;justify-items:center;gap:16px;text-align:center}" +
   ".video>video,.video>iframe{width:100%;height:100%;object-fit:cover;border:0;display:block}" +
   ".player iframe{width:100%;aspect-ratio:9/16;max-height:calc(100dvh - 190px);border:0;border-radius:16px;background:#000}" +
-  ".player:popover-open{position:fixed;inset:0;margin:auto;height:fit-content}" +
+  ".player:popover-open{position:fixed;inset:0;width:fit-content;margin:auto;height:fit-content}" +
   "body:has(.player:popover-open){overflow:hidden}" +
   ".fecho .btn-zap{margin-top:24px}" +
   ".sem-kits .btn{margin:0}" +

@@ -27,7 +27,7 @@ const produto = (sku_id: number, name: string, price: number, o: Extra = {}) => 
   checkout_host: PAGAR, checkout_token: `TOKEN${sku_id}`,
 });
 const PRODUTOS = [
-  produto(980001, "Camiseta Listrada Tamanho P", 40, { product_id: 980001 }),
+  produto(980001, "Camiseta Listrada Tamanho P", 40, { product_id: 980001, showcase: { video: "https://videos.loja-exemplo.com.br/camiseta.mp4" } }),
   produto(980002, "Camiseta Listrada Tamanho M", 42, { product_id: 980001 }),
   produto(980003, "Camiseta Listrada Tamanho G", 44, { product_id: 980001, stock: 0 }),
   produto(980010, "Short de Praia", 55),
@@ -197,6 +197,82 @@ test("vídeo da loja: a capa entra no toque, e o rodapé com o nome dela cabe na
   await expect(janela.getByText("Centro da cidade")).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("Escape");
   await expect(janela).toBeHidden();
+});
+
+for (const antigo of [false, true]) {
+  test(`janelas${antigo ? " em navegador sem popover" : ""}: o toque no escuro só fecha, e a de tamanhos abre de dentro da do vídeo e vende`, async ({ page }) => {
+    // O iPhone até o iOS 16 e o Chrome até o 113 não conhecem o recurso: aqui ele chega com outro nome na página inteira.
+    if (antigo) {
+      await page.route(`**${PAGINA}`, async (rota) => {
+        const resposta = await rota.fetch();
+        await rota.fulfill({ response: resposta, body: (await resposta.text()).replaceAll("popover", "xpopover") });
+      });
+      // E o <dialog> deles não avisa sozinho que abriu e fechou, como o de hoje.
+      await page.addInitScript(() => addEventListener("toggle", (e) => void (e.isTrusted && e.target instanceof HTMLDialogElement && e.stopImmediatePropagation()), true));
+    }
+    await page.addInitScript(() => {
+      const tocou: string[] = [];
+      Object.assign(window, { tocou });
+      HTMLMediaElement.prototype.play = async () => void tocou.push("toca");
+      HTMLMediaElement.prototype.pause = () => void tocou.push("para");
+    });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(PAGINA);
+    expect(await page.locator("[popover], [xpopover]").evaluateAll((js) => js.filter((j) => j.getClientRects().length).length)).toBe(0);
+
+    const abre = page.getByRole("button", { name: "Assistir: Camiseta Listrada" });
+    const video = page.getByRole("dialog", { name: "Vídeo: Camiseta Listrada" });
+    await abre.scrollIntoViewIfNeeded();
+    const link = (await page.locator(".cab a").filter({ visible: true }).first().boundingBox())!;
+    const [x, y] = [link.x + link.width / 2, link.y + link.height / 2];
+    expect(await page.evaluate(([x, y]) => Boolean(document.elementFromPoint(x!, y!)?.closest("a")), [x, y])).toBe(true);
+    await abre.click();
+    await expect(video.getByRole("button", { name: "Fechar vídeo" })).toBeFocused();
+    await page.mouse.click(x!, y!);
+    await expect(video).toBeHidden();
+    await expect(abre).toBeFocused();
+    expect(new URL(page.url()).pathname + new URL(page.url()).hash).toBe(PAGINA);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { tocou: string[] }).tocou)).toEqual(["toca", "para"]);
+
+    await abre.click();
+    // Arrastar a barra do vídeo e soltar fora não fecha.
+    const barra = (await video.locator(".pbar").boundingBox())!;
+    await page.mouse.move(barra.x + 8, barra.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(x!, y!);
+    await page.mouse.up();
+    await expect(video).toBeVisible();
+    await video.getByRole("button", { name: "Comprar" }).click();
+    const janela = page.getByRole("dialog", { name: "Camiseta Listrada", exact: true });
+    // A folga de dentro da caixa ainda é a janela.
+    const caixa = (await janela.boundingBox())!;
+    await page.mouse.click(caixa.x + 4, caixa.y + caixa.height / 2);
+    await expect(janela).toBeVisible();
+    await tamanho(janela, "M").getByRole("button", { name: /^(Adicionar|Escolher o tamanho de) / }).click();
+    await expect(gaveta(page)).toContainText("Camiseta Listrada Tamanho M");
+    await page.keyboard.press("Escape");
+    for (const j of [gaveta(page), janela, video]) await expect(j).toBeHidden();
+
+    // No celular o vídeo toma a tela inteira, a página de trás não rola, e a de tamanhos vai de margem a margem.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await abre.click();
+    expect(await video.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY)).toBe("hidden");
+    await video.getByRole("button", { name: "Comprar" }).click();
+    expect(await janela.boundingBox()).toMatchObject({ x: 12, width: 366 });
+  });
+}
+
+test("navegador sem popover e sem <dialog>: nenhuma janela solta na página", async ({ page }) => {
+  await page.addInitScript(() => void delete (HTMLDialogElement.prototype as Partial<HTMLDialogElement>).showModal);
+  await page.route(`**${PAGINA}`, async (rota) => {
+    const resposta = await rota.fetch();
+    // Sem a regra do estilo, que um navegador desses pode não ler, quem esconde é o script.
+    await rota.fulfill({ response: resposta, body: (await resposta.text()).replace("[popover]:not([open]){display:none}", "").replaceAll("popover", "xpopover") });
+  });
+  await page.goto(PAGINA);
+  await expect(page.getByRole("button", { name: "Assistir: Camiseta Listrada" })).toBeVisible();
+  expect(new Set(await page.locator("[xpopover]").evaluateAll((js) => js.map((j) => j.getClientRects().length)))).toEqual(new Set([0]));
 });
 
 test("produto com tamanhos: o escolhido é o que vai no link; o esgotado pergunta quando volta", async ({ page }) => {
