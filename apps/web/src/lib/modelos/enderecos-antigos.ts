@@ -19,9 +19,9 @@ export type Plano = { ok: true; gravar: Endereco[]; apagar: string[] } | { ok: f
 type Site = {
   /** O domínio do site da loja, com ou sem `www.`. */
   hostname: string;
-  /** Os que a loja já tem, velho → novo. */
+  /** Os que a loja já tem, velho → novo. Sem os mantidos, que contam em `noAr`. */
   existentes: Readonly<Record<string, string>>;
-  /** Caminhos com página no ar: ali a página responde, e o endereço antigo nunca seria lido. */
+  /** Caminhos que já abrem, por página no ar ou por endereço mantido: o endereço antigo ali nunca seria lido. */
   noAr: ReadonlySet<string>;
   /** Slugs dos links de campanha da loja: em `/<slug>` o link responde antes do endereço antigo. */
   links: ReadonlySet<string>;

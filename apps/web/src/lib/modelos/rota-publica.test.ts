@@ -58,7 +58,7 @@ const ITENS = PRODUTOS.map((p) => ({
 }));
 
 type Cenario = {
-  paginas?: Record<string, PaginaLida>; pausadas?: string[]; redirecionamentos?: Record<string, string>;
+  paginas?: Record<string, PaginaLida>; pausadas?: string[]; redirecionamentos?: Record<string, string>; mantidos?: Record<string, string>;
   desligada?: boolean; quebra?: keyof DepsDoSite; catalogo?: ProdutoNaPagina[]; chatsNoAr?: Record<string, string[]>;
   aviso?: number; rastreio?: { pixel: string | null; ga4: string | null };
   /** O catálogo por slug (página de produto). */
@@ -84,6 +84,7 @@ function cenario(o: Cenario = {}) {
     mapa: com("mapa", (t) => ({
       paginas: t === A ? Object.fromEntries([...Object.keys(paginas).map((c) => [c, "no_ar"]), ...(o.pausadas ?? []).map((c) => [c, "pausada"])]) : {},
       redirecionamentos: t === A ? (o.redirecionamentos ?? {}) : {},
+      ...(t === A && o.mantidos ? { mantidos: o.mantidos } : {}),
       modelos: t === A ? Object.fromEntries(Object.entries(paginas).map(([c, p]) => [c, p.modelo])) : {},
     })),
     medidor: com("medidor", () => ({ chave: "gs_0123456789abcdef" })),
@@ -850,4 +851,81 @@ test("produto: marca digitada errada ou chave sobrando nunca vai ao ar", async (
   for (const titulo of ["{produto} {preço}", "{produto} {Kit}", "{produto} { preco }", "{produto} {}", "{produto} {preco", "{produto} preco}"]) {
     assert.equal((await cabecaDe({ titulo })).titulo, "Kit Lua · Loja A", titulo);
   }
+});
+
+/* Endereço mantido (F16): o antigo continua abrindo, e o de dentro leva a ele. */
+
+const MANTIDO = "/comprar/kit-exemplo";
+const COM_MANTIDO: Cenario = { ...DE_PRODUTO, mantidos: { [MANTIDO]: "/produto/kit-lua" } };
+const LUGARES = [["/s/loja-a", "www.girumo.com.br", "/s/loja-a"], ["/s/_dominio", "links.loja-a.test", "/s"]] as const;
+const levaA = async (c: ReturnType<typeof cenario>, caminho: string, host?: string) => {
+  const r = await c.abrir(caminho, host);
+  return [r.status, r.headers.get("location")];
+};
+
+test("mantido: abre com 200 no lugar, com tudo da página no endereço dele, na Girumo e nos links", async () => {
+  for (const [entrada, host, prefixo] of LUGARES) {
+    const c = cenario(COM_MANTIDO);
+    const r = await c.abrir(`${entrada}${MANTIDO}?utm_source=x`, host);
+    const html = await r.text();
+    assert.equal(r.status, 200, host);
+    assert.match(html, /<h1 id="kit-nome">Kit Lua<\/h1>/);
+    const base = host === "www.girumo.com.br" ? new URL(/rel="canonical" href="([^"]+)"/.exec(html)![1]).origin : `https://${host}`;
+    const url = `${base}${prefixo}${MANTIDO}`;
+    assert.ok(html.includes(`<link rel="canonical" href="${url}">`), "canônica");
+    assert.ok(html.includes(`property="og:url" content="${url}"`), "og:url");
+    assert.ok(html.includes(encodeURIComponent(url)), "metadata[pagina]");
+    assert.equal(html.includes("/produto/kit-lua"), false, "nada da página diz o caminho de dentro");
+    // O vizinho sem mantido continua no dele.
+    assert.ok(html.includes(`href="${prefixo}/produto/kit-sol"`));
+    assert.deepEqual(await levaA(c, `${entrada}/produto/kit-lua?a=1`, host), [301, `${prefixo}${MANTIDO}?a=1`]);
+  }
+});
+
+test("mantido: o cartão e o botão de outra página já saem com ele", async () => {
+  const p = pagina();
+  p.publicada.conteudo = { titulo: "Moda", botao: { tipo: "produto", slug: "kit-lua" } };
+  const html = await (await cenario({ ...COM_MANTIDO, paginas: { ...COM_MANTIDO.paginas, "/vip": p } }).abrir("/s/loja-a/vip")).text();
+  assert.match(html, /class="mt-botao" href="\/s\/loja-a\/comprar\/kit-exemplo"/);
+});
+
+test("mantido: a página no próprio caminho vence, dos dois lados", async () => {
+  const comPagina = (caminho: string) => cenario({ ...COM_MANTIDO, paginas: { ...COM_MANTIDO.paginas, [caminho]: pagina() } });
+  const no = comPagina(MANTIDO);
+  assert.match(await (await no.abrir(`/s/loja-a${MANTIDO}`)).text(), /Moda na Loja A/);
+  assert.equal((await no.abrir("/s/loja-a/produto/kit-lua")).status, 200, "e o de dentro volta a abrir");
+  const destino = comPagina("/produto/kit-lua");
+  assert.match(await (await destino.abrir("/s/loja-a/produto/kit-lua")).text(), /Moda na Loja A/);
+  assert.deepEqual(await levaA(destino, `/s/loja-a${MANTIDO}`), [301, "/s/loja-a/produto/kit-lua"]);
+  const pausada = cenario({ ...COM_MANTIDO, pausadas: [MANTIDO] });
+  await seco(await pausada.abrir(`/s/loja-a${MANTIDO}`));
+  assert.equal((await pausada.abrir("/s/loja-a/produto/kit-lua")).status, 200);
+});
+
+test("mantido: responde o que o de baixo responderia, sem laço", async () => {
+  await seco(await cenario({ ...COM_MANTIDO, paginas: {}, pausadas: ["/produto"] }).abrir(`/s/loja-a${MANTIDO}`));
+  const semQuemAtenda: Cenario[] = [{ porSlug: {} }, { paginas: {} }, { paginas: { "/produto": pagina() } }];
+  for (const o of semQuemAtenda) {
+    const r = await cenario({ ...COM_MANTIDO, ...o }).abrir(`/s/loja-a${MANTIDO}`);
+    assert.equal(r.status, 404);
+    assert.match(await r.text(), /Loja A/);
+  }
+  // Categoria: a que tem produto abre com os chips no caminho da página, e a vazia leva à geral.
+  const catalogo = [{ ...PRODUTOS[0], categoria: "Conjuntos" }];
+  const c = cenario({ paginas: { "/catalogo": pagina("catalogo") }, catalogo, mantidos: { "/roupas/conjuntos": "/catalogo/conjuntos", "/roupas/vazia": "/catalogo/vazia" } });
+  assert.match(await (await c.abrir("/s/loja-a/roupas/conjuntos")).text(), /data-caminho="\/catalogo"/);
+  assert.deepEqual(await levaA(c, "/s/loja-a/roupas/vazia"), [302, "/s/loja-a/catalogo"]);
+});
+
+test("mantido: nenhum caminho dá dois saltos", async () => {
+  const antigos = cenario({ ...COM_MANTIDO, redirecionamentos: { "/velho": "/produto/kit-lua", "/outro": MANTIDO } });
+  for (const c of ["/velho", "/outro"]) assert.deepEqual(await levaA(antigos, `/s/loja-a${c}`), [301, `/s/loja-a${MANTIDO}`], c);
+  const mudou = cenario({ ...COM_MANTIDO, paginas: { "/kits": paginaDeProduto() }, redirecionamentos: { "/produto": "/kits", "/velho": "/produto/kit-lua" } });
+  for (const c of ["/produto/kit-lua", "/kits/kit-lua", "/velho"]) assert.deepEqual(await levaA(mudou, `/s/loja-a${c}`), [301, `/s/loja-a${MANTIDO}`], c);
+  assert.equal((await mudou.abrir(`/s/loja-a${MANTIDO}`)).status, 200);
+  assert.deepEqual(await levaA(mudou, "/s/loja-a/produto/kit-sol"), [301, "/s/loja-a/kits/kit-sol"], "sem mantido, como sempre");
+});
+
+test("mantido de uma loja não abre em outra", async () => {
+  assert.equal((await cenario(COM_MANTIDO).abrir(`/s/loja-b${MANTIDO}`)).status, 404);
 });

@@ -19,6 +19,7 @@ import { datasDoArtigo } from "./blog/artigos";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
 import { chatsDoModelo, conteudoSeguro, skusDoModelo } from "./campos";
 import { caminhoNoAr, montarContexto, trocarLoja } from "./contexto";
+import { enderecosMantidos } from "./endereco-mantido";
 import { comHexMaiusculo } from "./enderecos-antigos";
 import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
 import { modeloLoja } from "./loja";
@@ -36,7 +37,8 @@ import { sortearNaPagina } from "./teste-ab/na-pagina";
  * `GET|HEAD /s/<loja>/<caminho>` na Girumo e, no domínio de links, `/s/<caminho>` (o middleware reescreve para
  * `/s/_dominio/<caminho>`). Ordem: a página do caminho; o endereço antigo; a página do caminho de cima, se o modelo dela
  * tem `filhos`; o 404 com a cara da loja. O endereço antigo vem antes da de cima porque ela atende qualquer slug: depois
- * dela, o produto que mudou de slug nunca levaria ao novo. A CSP sai do middleware e o 308 de `app.`/apex do next.config.
+ * dela, o produto que mudou de slug nunca levaria ao novo. O endereço mantido (`endereco-mantido.ts`) é um filho que abre fora
+ * do caminho dele. A CSP sai do middleware e o 308 de `app.`/apex do next.config.
  * O domínio do site da loja é da `rota-do-dominio.ts`, que usa as mesmas peças daqui.
  *
  * Cache, banco e modelos entram por parâmetro para o teste trocá-los sem rede.
@@ -109,14 +111,19 @@ export async function responderSite(req: Request, segmentos: readonly string[], 
 
 /** O caminho não tem página no ar: endereço antigo, página de cima com `filhos`, 404 com a cara da loja. */
 export async function semPaginaPropria(req: Request, loja: Loja, caminho: string, deps: DepsDaPagina): Promise<Response> {
+  const mantidos = enderecosMantidos(loja.mapa, deps.modelo);
+  const mantido = mantidos.leva.get(caminho) ?? (mantidos.abre.has(caminho) ? null : mantidos.visto.get(caminho));
+  if (mantido) return paraOCaminhoNovo(req, loja, mantido);
   const novo = doMapa(loja.mapa.redirecionamentos, caminho) ?? doMapa(loja.mapa.redirecionamentos, comHexMaiusculo(caminho));
   // O destino vem do banco e vira Location: fora do formato (`//evil.com`) seria redirecionamento aberto.
-  if (caminhoValido(novo) && novo !== caminho) return paraOCaminhoNovo(req, loja, novo);
+  if (caminhoValido(novo) && novo !== caminho) return paraOCaminhoNovo(req, loja, mantidos.destino(novo));
   const deCima = await paginaDeCima(loja, caminho, deps);
   if (deCima === "pausada") return loja.dominio ? naoEncontrada(req, loja) : seco();
-  if (deCima) return pagina(req, loja, caminho, deCima.pagina, deCima.filho, deps);
+  if (deCima) return pagina(req, loja, caminho, deCima.pagina, deCima, deps);
+  // Responde como o de baixo responderia, e nunca leva a outro lugar.
+  if (mantidos.abre.has(caminho)) return naoEncontrada(req, loja);
   const doFilho = await filhoNoEnderecoNovo(loja, caminho, deps);
-  return doFilho ? paraOCaminhoNovo(req, loja, doFilho) : naoEncontrada(req, loja);
+  return doFilho ? paraOCaminhoNovo(req, loja, mantidos.destino(doFilho)) : naoEncontrada(req, loja);
 }
 
 export function foraDoAr(e: unknown): Response {
@@ -170,18 +177,25 @@ export async function lerLoja(tenantId: string, uso: Lugar["uso"], dominio: stri
   return { tenantId, ajustes, marca: lerMarca(ajustes.marca), lugar: { uso, loja: ajustes.endereco }, mapa: await deps.mapa(tenantId), dominio };
 }
 
-/** `/produto/<slug>` pela página de `/produto`; a de cima pausada tira os filhos do ar junto. null = nada disso. */
+/**
+ * `/produto/<slug>`, ou o endereço mantido dele, pela página de `/produto`; a de cima pausada tira os filhos do ar junto.
+ * null = nada disso. `caminho` da resposta = o da página de cima.
+ */
 export async function paginaDeCima(
-  loja: Loja, caminho: string, deps: Pick<DepsDoSite, "pagina" | "modelo">,
-): Promise<{ pagina: PaginaLida; filho: string } | "pausada" | null> {
+  loja: Loja, pedido: string, deps: Pick<DepsDoSite, "pagina" | "modelo">,
+): Promise<(DeBaixo & { pagina: PaginaLida }) | "pausada" | null> {
+  const caminho = enderecosMantidos(loja.mapa, deps.modelo).abre.get(pedido) ?? pedido;
   const corte = caminho.lastIndexOf("/");
   if (corte <= 0 || !caminhoValido(caminho)) return null;
   const deCima = caminho.slice(0, corte);
   const situacao = doMapa(loja.mapa.paginas, deCima);
   if (situacao === "pausada") return situacao;
   const p = situacao ? await deps.pagina(loja.tenantId, deCima) : null;
-  return p && deps.modelo(p.modelo)?.modelo.filhos ? { pagina: p, filho: caminho.slice(corte + 1) } : null;
+  return p && deps.modelo(p.modelo)?.modelo.filhos ? { pagina: p, filho: caminho.slice(corte + 1), caminho: deCima } : null;
 }
+
+/** O filho e o caminho da página que o atende. */
+type DeBaixo = { filho: string; caminho: string };
 
 /**
  * `/catalogo-velho/conjuntos` depois que a página mudou de endereço: o redirecionamento guarda só o dela, e os filhos vão
@@ -288,7 +302,11 @@ export const FILHOS: Readonly<Record<NonNullable<Modelo["filhos"]>, Filhos>> = {
         console.error("[site] produtos do sitemap não lidos");
         return [];
       });
-      return produtos.map((p) => ({ caminho: `${deCima}/${p.slug}`, publicadaEm: p.atualizadoEm }));
+      const { visto } = enderecosMantidos(loja.mapa, deps.modelo);
+      return produtos.map((p) => {
+        const caminho = `${deCima}/${p.slug}`;
+        return { caminho: visto.get(caminho) ?? caminho, publicadaEm: p.atualizadoEm };
+      });
     },
   },
   categoria: {
@@ -365,8 +383,9 @@ async function lerDoProduto(
   return { produtos, itens };
 }
 
-/** Desenha a página lida. `caminho` é o do pedido. */
-export async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, filho: string | null, deps: DepsDaPagina): Promise<Response> {
+/** Desenha a página lida. `caminho` é o do pedido, o que a visita vê; `deBaixo` = é um filho dela, more onde morar. */
+export async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, deBaixo: DeBaixo | null, deps: DepsDaPagina): Promise<Response> {
+  const filho = deBaixo?.filho ?? null;
   const pronto = deps.modelo(p.modelo);
   const conteudo = pronto && conteudoNaVersao(pronto, p.publicada.conteudo, p.publicada.versaoDoModelo);
   if (!pronto || !conteudo) throw new Error(`modelo ${p.modelo} v${p.publicada.versaoDoModelo} sem como desenhar`);
@@ -389,7 +408,7 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
         })
       : null,
   ]);
-  const daPagina = filho === null ? caminho : caminho.slice(0, caminho.lastIndexOf("/"));
+  const daPagina = deBaixo?.caminho ?? caminho;
   // Sem Jornada não há quem conte, e página com filhos não tem teste: a publicada, como sempre.
   const sorteio = p.teste && medidor && filho === null && !pronto.modelo.filhos
     ? await sortearNaPagina(req, loja.tenantId, p.teste, deps.hostsDaLoja)
@@ -415,7 +434,7 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
   const url = urlDaPagina(loja.lugar, req.headers.get("host") ?? "", caminho);
   const doArtigo = pronto.modelo.blog === "artigo" ? conteudoSeguro(pronto.modelo, conteudo) : null;
   const contexto = montarContexto({
-    mapa: { ...loja.mapa, produto: paginaDeProdutoDaLoja(loja.mapa, deps.modelo) },
+    mapa: { ...loja.mapa, produto: paginaDeProdutoDaLoja(loja.mapa, deps.modelo), vistos: enderecosMantidos(loja.mapa, deps.modelo).visto },
     url,
     ...(doBlog ? { artigos: doBlog.artigos, moldura: doBlog.moldura } : {}),
     loja: lojaNoAr,

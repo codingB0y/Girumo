@@ -84,6 +84,7 @@ export async function lojaQueVende(
 
   const { paginas } = loja.mapa;
   const naLista = Object.hasOwn(paginas, caminho) ? paginas[caminho] : null;
+  // No endereço mantido também: `paginaDeCima` acha o filho, e a `url` continua a que a visita vê.
   const deCima = naLista ? null : await paginaDeCima(loja, caminho, deps);
   const pagina = naLista === "no_ar" ? await deps.pagina(tenantId, caminho) : deCima && deCima !== "pausada" ? deCima.pagina : null;
   const modelo = pagina && deps.modelo(pagina.modelo)?.modelo;

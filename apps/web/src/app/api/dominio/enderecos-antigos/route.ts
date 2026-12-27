@@ -4,7 +4,7 @@ import { planejarEnderecos } from "@/lib/modelos/enderecos-antigos";
 import { assertPermission } from "@/lib/permissions";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getCustomDomain } from "@/lib/stores/custom-domains";
-import { gravarRedirecionamentos, listarPaginas, listarRedirecionamentos } from "@/lib/stores/site-paginas";
+import { gravarRedirecionamentos, listarEnderecosAntigos, listarPaginas, listarRedirecionamentos } from "@/lib/stores/site-paginas";
 import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 import { listTrackedLinks } from "@/lib/stores/tracked-links";
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
@@ -33,7 +33,7 @@ function erroInterno(acao: string, e: unknown): Response {
   return recusa("Não deu para mexer nos endereços antigos. Tente de novo.", 500);
 }
 
-/** GET /api/dominio/enderecos-antigos — os que a loja já tem. */
+/** GET /api/dominio/enderecos-antigos — os que a loja já tem e redirecionam (o endereço mantido não é um deles). */
 export async function GET(req: Request): Promise<Response> {
   try {
     const { tenantId } = await getTenantContext(req);
@@ -67,10 +67,11 @@ export async function POST(req: Request): Promise<Response> {
     }
     if (typeof lista !== "string") return recusa("Cole pelo menos um endereço.", 400);
 
-    const [existentes, paginas, campanhas] = await Promise.all([
-      listarRedirecionamentos(tenantId), listarPaginas(tenantId), listTrackedLinks(tenantId),
+    const [{ redirecionamentos: existentes, mantidos }, paginas, campanhas] = await Promise.all([
+      listarEnderecosAntigos(tenantId), listarPaginas(tenantId), listTrackedLinks(tenantId),
     ]);
-    const noAr = new Set(paginas.flatMap((p) => (p.situacao === "no_ar" ? [p.caminho] : [])));
+    // Endereço mantido é como página no ar: não dá para redirecionar, e quem aponta para ele para ali.
+    const noAr = new Set([...paginas.flatMap((p) => (p.situacao === "no_ar" ? [p.caminho] : [])), ...Object.keys(mantidos)]);
     const plano = planejarEnderecos(lista, { hostname: dominio.hostname, existentes, noAr, links: new Set(campanhas.map((l) => l.slug)) });
     if (!plano.ok) return recusa(plano.motivo, 422, plano.linha);
     const gravou = await gravarRedirecionamentos(tenantId, plano.gravar, plano.apagar);

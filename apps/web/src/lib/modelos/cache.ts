@@ -72,8 +72,8 @@ export function paginaPublicada(tenantId: string, caminho: string): Promise<Pagi
 }
 
 export function mapaDaLoja(tenantId: string): Promise<MapaDoSite> {
-  // `mapa2`: o que ficou guardado sem `modelos` esconderia todo botão de produto até vencer.
-  return guardado(["mapa2", tenantId], [tagDaLoja(tenantId), tagDoMapa(tenantId)], () => fonteDoSite.mapa(tenantId));
+  // `mapa3`: o que ficou guardado sem `mantidos` traz o endereço mantido como redirecionamento comum até vencer.
+  return guardado(["mapa3", tenantId], [tagDaLoja(tenantId), tagDoMapa(tenantId)], () => fonteDoSite.mapa(tenantId));
 }
 
 /**

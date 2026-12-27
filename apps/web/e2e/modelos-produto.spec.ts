@@ -9,6 +9,7 @@ import { modeloCatalogo } from "../src/lib/modelos/catalogo";
 import { modeloLoja } from "../src/lib/modelos/loja";
 import { modeloProduto } from "../src/lib/modelos/produto";
 import { ehBancoDeTeste } from "./banco-de-teste";
+import { abrir as pedirNoHost, cabecalho } from "./dominio-cenario";
 import { ESTADO_LOGADO, exigeCredenciais, TEM_CREDENCIAIS } from "./sessao-helpers";
 
 /**
@@ -30,9 +31,9 @@ const NOME_TORTO = `Kit "Aspas" </script><img src=x onerror=alert(1)>`;
 /**
  * `a`: Loja e Catálogo no ar. `b`: só o Catálogo. `c`: nenhum dos dois, e sem a Jornada. `d`: páginas prontas desligadas.
  * `e` e `f`: com a Jornada, para contar quem viu (produtos que nenhum outro teste abre: o número fica 60 s guardado).
- * A `f` não escreve a frase da meia hora.
+ * A `f` não escreve a frase da meia hora. `g`: o produto dela tem um endereço mantido, e o site dela tem domínio.
  */
-const LOJAS = { a: "e2e-produto-a", b: "e2e-produto-b", c: "e2e-produto-c", d: "e2e-produto-d", e: "e2e-produto-e", f: "e2e-produto-f" } as const;
+const LOJAS = { a: "e2e-produto-a", b: "e2e-produto-b", c: "e2e-produto-c", d: "e2e-produto-d", e: "e2e-produto-e", f: "e2e-produto-f", g: "e2e-produto-g" } as const;
 const pagina = (slug: string, loja: keyof typeof LOJAS = "a") => `/s/${LOJAS[loja]}/produto/${slug}`;
 
 type Extra = { product_id?: number; stock?: number; promo?: number; fotos?: number; showcase?: Record<string, unknown> };
@@ -69,6 +70,9 @@ const TRES = [
 const NOVE = produto(970951, "Kit Nove Vistas", "kit-nove", 60);
 const DEZ = produto(970952, "Kit Dez Vistas", "kit-dez", 60);
 const DA_A = [SOLO, ...VESTIDOS, ...ESGOTADO, SEM_FOTO, ...TORTOS, CARO];
+const DA_G = [produto(970961, "Kit Mantido", "kit-exemplo", 60), produto(970962, "Kit Comum", "kit-comum", 70)];
+const MANTIDO = "/comprar/kit-exemplo";
+const SITE_DA_G = "e2e-produto-g.test";
 const SO_DA_C = produto(970901, "Produto de Outra Loja", "de-outra-loja", 50);
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 800 }, userAgent: NAVEGADOR });
@@ -135,6 +139,16 @@ test.beforeAll(async () => {
   await semear("d", [SOLO], []);
   await semear("e", [DOIS, ...TRES], []);
   await semear("f", [NOVE, DEZ], []);
+  await semear("g", DA_G, ["loja"]);
+  const { id: g } = ok(await banco.from("organizations").select("id").eq("slug", LOJAS.g).single());
+  ok(await banco.from("site_redirects").upsert([
+    { tenant_id: g, from_path: MANTIDO, to_path: "/produto/kit-exemplo", keep: true },
+    { tenant_id: g, from_path: "/velho", to_path: "/produto/kit-exemplo", keep: false },
+  ], { onConflict: "tenant_id,from_path" }).select("from_path"));
+  ok(await banco.from("custom_domains").upsert(
+    { tenant_id: g, purpose: "site", hostname: SITE_DA_G, alias_hostname: `www.${SITE_DA_G}`, status: "active", verification_token: "e2e-produto" },
+    { onConflict: "tenant_id,purpose" },
+  ).select("id"));
 });
 
 let erros: string[] = [];
@@ -476,6 +490,42 @@ test("/produto sozinho leva à Loja; sem ela, ao Catálogo; sem nenhuma, 404", a
   const nada = await ir("c");
   expect(nada.status()).toBe(404);
   expect(await nada.text()).toContain("Loja Exemplo");
+});
+
+test("endereço mantido: abre no lugar, o de dentro leva a ele, o cartão da Loja aponta para ele e a sacola responde", async ({ page }) => {
+  const raiz = `/s/${LOJAS.g}`;
+  for (const de of ["/produto/kit-exemplo", "/velho"]) {
+    const r = await page.request.get(`${raiz}${de}?utm_source=x`, { maxRedirects: 0 });
+    expect([r.status(), r.headers().location], de).toEqual([301, `${raiz}${MANTIDO}?utm_source=x`]);
+  }
+  await page.goto(`${raiz}/loja`);
+  const cartao = page.locator(`a[href="${raiz}${MANTIDO}"]`).first();
+  await expect(cartao).toBeAttached();
+  await expect(page.locator(`a[href="${raiz}/produto/kit-comum"]`).first()).toBeAttached();
+  await expect(page.locator(`a[href*="/produto/kit-exemplo"]`)).toHaveCount(0);
+
+  expect((await page.goto((await cartao.getAttribute("href"))!))?.status()).toBe(200);
+  await expect(page).toHaveURL(new RegExp(`${raiz}${MANTIDO}$`));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kit Mantido");
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", new RegExp(`${raiz}${MANTIDO}$`));
+  const conferida = page.waitForResponse("**/api/p/site/sacola");
+  await visivel(page, ".hero a[data-sacola-por]").click();
+  expect((await conferida).status()).toBe(200);
+  await expect(gaveta(page)).toContainText("Kit Mantido");
+  await expect(gaveta(page).getByRole("link", { name: "Fechar o pedido" })).toHaveAttribute("href", /\/r\/TOKEN970961:1\?.*comprar%2Fkit-exemplo/);
+});
+
+test("endereço mantido no domínio da loja: 200 com a canônica dele, no sitemap, e o de dentro leva a ele", async () => {
+  const r = await pedirNoHost(SITE_DA_G, MANTIDO);
+  expect(r.status).toBe(200);
+  expect(r.corpo).toContain(`<link rel="canonical" href="https://${SITE_DA_G}${MANTIDO}">`);
+  expect(cabecalho(r, "x-robots-tag")).toEqual([]);
+  const de = await pedirNoHost(SITE_DA_G, "/produto/kit-exemplo?a=1");
+  expect([de.status, cabecalho(de, "location")]).toEqual([301, [`${MANTIDO}?a=1`]]);
+  const mapa = [...(await pedirNoHost(SITE_DA_G, "/sitemap.xml")).corpo.matchAll(/<loc>([^<]+)/g)].map((m) => m[1]);
+  expect(mapa).toContain(`https://${SITE_DA_G}${MANTIDO}`);
+  expect(mapa).toContain(`https://${SITE_DA_G}/produto/kit-comum`);
+  expect(mapa).not.toContain(`https://${SITE_DA_G}/produto/kit-exemplo`);
 });
 
 test("loja com as páginas prontas desligadas: 404 sem dizer nada dela", async ({ page }) => {

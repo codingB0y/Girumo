@@ -8,6 +8,8 @@ import {
   criarPagina,
   excluirPagina,
   gravarRedirecionamento,
+  listarEnderecosAntigos,
+  listarRedirecionamentos,
   listarPaginas,
   lojaNoAr,
   listarVersoes,
@@ -264,4 +266,23 @@ test("a Loja no ar: só os campos das prateleiras, sempre com a loja", async () 
   assert.doesNotMatch(filtro(c, "select")!, /(^|,)published(,|$)/);
   tabelas = { [`GET ${PAGINAS}`]: [] };
   assert.equal(await lojaNoAr(LOJA), null);
+});
+
+test("endereços antigos: o mantido sai à parte, e o banco ainda sem a coluna `keep` responde como antes", async () => {
+  tabelas = { [`GET ${REDIRECIONAMENTOS}`]: [{ from_path: "/a", to_path: "/vip" }] };
+  assert.deepEqual(await listarEnderecosAntigos(LOJA), { redirecionamentos: { "/a": "/vip" }, mantidos: {} });
+  assert.equal(await redirecionamentoDe(LOJA, "/a"), "/vip");
+
+  const mantida = { from_path: "/comprar/kit-exemplo", to_path: "/produto/x", keep: true };
+  tabelas = { [`GET ${REDIRECIONAMENTOS}`]: [{ from_path: "/a", to_path: "/vip", keep: false }, mantida] };
+  assert.deepEqual(await listarEnderecosAntigos(LOJA), { redirecionamentos: { "/a": "/vip" }, mantidos: { "/comprar/kit-exemplo": "/produto/x" } });
+  assert.deepEqual(await listarRedirecionamentos(LOJA), { "/a": "/vip" });
+  tabelas = { [`GET ${REDIRECIONAMENTOS}`]: [mantida] };
+  assert.equal(await redirecionamentoDe(LOJA, "/comprar/kit-exemplo"), null);
+
+  for (const c of chamadas) {
+    assert.equal(filtro(c, "tenant_id"), "eq.loja-a");
+    assert.equal(c.url.search.includes("keep"), false, "citar a coluna derrubaria as páginas antes da migração");
+    assert.equal(filtro(c, "select"), "*");
+  }
 });
