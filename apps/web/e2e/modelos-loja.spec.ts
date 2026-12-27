@@ -228,11 +228,14 @@ for (const antigo of [false, true]) {
     expect(await page.evaluate(([x, y]) => Boolean(document.elementFromPoint(x!, y!)?.closest("a")), [x, y])).toBe(true);
     await abre.click();
     await expect(video.getByRole("button", { name: "Fechar vídeo" })).toBeFocused();
+    // O navegador só avisa que abriu no quadro seguinte. Fechada antes, os dois avisos viram um, e o vídeo nem começa.
+    const tocou = () => page.evaluate(() => (window as unknown as { tocou: string[] }).tocou);
+    await expect.poll(tocou).toEqual(["toca"]);
     await page.mouse.click(x!, y!);
     await expect(video).toBeHidden();
     await expect(abre).toBeFocused();
     expect(new URL(page.url()).pathname + new URL(page.url()).hash).toBe(PAGINA);
-    await expect.poll(() => page.evaluate(() => (window as unknown as { tocou: string[] }).tocou)).toEqual(["toca", "para"]);
+    await expect.poll(tocou).toEqual(["toca", "para"]);
 
     await abre.click();
     // Arrastar a barra do vídeo e soltar fora não fecha.
