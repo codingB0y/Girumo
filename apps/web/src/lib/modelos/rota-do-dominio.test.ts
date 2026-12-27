@@ -3,11 +3,13 @@ import { test } from "node:test";
 
 import type { ActiveDomain } from "@/lib/stores/custom-domains";
 
+import { modeloArtigo } from "./blog/artigo";
+import { modeloBlog } from "./blog/lista";
 import type { PaginaLida } from "./leitura";
 import { responderNoDominio, type DepsDoDominio } from "./rota-do-dominio";
 import { problemasDoHtml } from "./teste/conferir";
 import { modeloDeTeste } from "./teste/modelo-de-teste";
-import type { ProdutoNaPagina } from "./tipos";
+import type { ArtigoNaLista, ProdutoNaPagina } from "./tipos";
 
 /** Quem decide no domínio do site (`/s/_raiz/…`). Duas lojas inventadas: A em `loja-a.test`, B em `www.loja-b.test`. */
 
@@ -37,9 +39,23 @@ const foraDoAr = (): never => {
   throw new Error("banco fora");
 };
 
+const artigo = (caminho: string, mudou: string): ArtigoNaLista => ({
+  caminho, titulo: `Artigo ${caminho}`, texto: "Resumo", categoria: "Dicas", autor: "", capa: null, publicadoEm: "2026-10-31T12:00:00-03:00", atualizadoEm: mudou, minutos: 2,
+});
+/** A loja A com blog: `/blog/oculto` a loja tirou da busca. */
+const BLOG = {
+  paginas: {
+    "/blog": { ...pagina("Dicas da {loja}", "blog", { titulo: "Blog da vitrine", descricao: "Guias de {loja}" }), publicadaEm: "2026-11-01T10:00:00Z" },
+    ...Object.fromEntries(["/blog/dois", "/blog/oculto", "/blog/um"].map((c) => [c, pagina(`Artigo ${c}`, "artigo")])),
+  } as Record<string, PaginaLida>,
+  artigos: [artigo("/blog/dois", "2026-11-20T09:00:00Z"), artigo("/blog/oculto", "2026-11-25T09:00:00Z"), artigo("/blog/um", "2026-10-31T12:00:00-03:00")],
+  naBusca: { "/blog": "2026-11-01T10:00:00+00:00", "/blog/dois": "2026-11-20T09:00:00+00:00", "/blog/um": "2026-11-22T09:00:00+00:00" } as Record<string, string>,
+};
+
 type Mundo = {
   desligada?: boolean; quebra?: boolean; pelaUrlInterna?: boolean; saiu?: boolean; semCatalogo?: boolean; busca?: string[]; aviso?: boolean; teste?: PaginaLida["teste"]; mantidos?: Record<string, string>;
   avisoPerdido?: boolean; semLer?: "medidor" | "itens";
+  blog?: "no_ar" | "pausada"; semBlog?: boolean;
 };
 
 function mundo(o: Mundo = {}) {
@@ -51,8 +67,9 @@ function mundo(o: Mundo = {}) {
     r.headers.append("set-cookie", "b=2; Path=/");
     return r;
   };
+  const paginas = (t: string) => ({ ...PAGINAS[t], ...(o.blog && t === A ? BLOG.paginas : {}) });
   const deps: DepsDoDominio = {
-    blog: async () => ({ artigos: [], moldura: null, grupos: {} }),
+    blog: async () => (o.semBlog ? foraDoAr() : { artigos: o.blog ? BLOG.artigos : [], moldura: o.blog ? { conteudo: BLOG.paginas["/blog"].publicada.conteudo, escondidas: [] } : null, grupos: {} }),
     loja: async () => null,
     dominios: async (h) => {
       if (o.quebra) throw new Error("banco fora");
@@ -61,12 +78,12 @@ function mundo(o: Mundo = {}) {
     },
     ajustes: async (t) => (o.desligada ? null : { endereco: t === A ? "loja-a" : "loja-b", marca: t === A ? { nome: "Loja A", icone: "icone_a" } : { nome: "Loja B" }, rastreio: { pixel: "123456789012345", ga4: "G-ABC123DEF4" } }),
     mapa: async (t) => ({
-      paginas: { ...Object.fromEntries(Object.keys(PAGINAS[t]).map((c) => [c, "no_ar" as const])), "/pausada": "pausada", "/so-pausada": "pausada" },
-      modelos: Object.fromEntries(Object.entries(PAGINAS[t]).map(([c, p]) => [c, p.modelo])),
+      paginas: { ...Object.fromEntries(Object.keys(paginas(t)).map((c) => [c, "no_ar" as const])), "/pausada": "pausada", "/so-pausada": "pausada", ...(o.blog === "pausada" && t === A ? { "/blog": "pausada" as const } : {}) },
+      modelos: Object.fromEntries(Object.entries(paginas(t)).map(([c, p]) => [c, p.modelo])),
       redirecionamentos: (t === A ? { "/index.php": "/vip", "/promo": "/vip", "/Velha%20Loja": "/", "/vip": "/produto", "/torto": "//evil.test", "/cole%C3%A7%C3%A3o": "/vip", "/so-pausada": "/vip" } : {}) as Record<string, string>,
       ...(t === A && o.mantidos ? { mantidos: o.mantidos } : {}),
     }),
-    pagina: async (t, c) => (PAGINAS[t][c] ? { ...PAGINAS[t][c], teste: o.teste } : null),
+    pagina: async (t, c) => (paginas(t)[c] ? { ...paginas(t)[c], teste: o.teste } : null),
     medidor: async () => (o.semLer === "medidor" ? foraDoAr() : null),
     produtos: async () => [],
     itens: async () => (o.semLer === "itens" ? foraDoAr() : []),
@@ -83,8 +100,8 @@ function mundo(o: Mundo = {}) {
       if (o.semCatalogo) throw new Error("banco fora");
       return t === A ? [{ slug: "kit-1", atualizadoEm: "2026-12-20T10:00:00+00:00" }, { slug: "kit-2", atualizadoEm: "2026-12-21T10:00:00+00:00" }] : [];
     },
-    modelo: (id) => (id === "produto" ? { modelo: { ...modeloDeTeste, filhos: "produto" } } : { modelo: modeloDeTeste }),
-    paraABusca: async (t) => (t === A ? [{ caminho: "/", publicadaEm: "2026-12-24T12:00:00Z" }, ...(o.busca ?? ["/vip"]).map((caminho) => ({ caminho, publicadaEm: null }))] : []),
+    modelo: (id) => ({ modelo: { produto: { ...modeloDeTeste, filhos: "produto" as const }, blog: modeloBlog, artigo: modeloArtigo }[id] ?? modeloDeTeste }),
+    paraABusca: async (t) => (t === A ? [{ caminho: "/", publicadaEm: "2026-12-24T12:00:00Z" }, ...(o.busca ?? ["/vip"]).map((caminho) => ({ caminho, publicadaEm: BLOG.naBusca[caminho] ?? null }))] : []),
     donoDoLink: async (slug) => LINKS[slug] ?? null,
     // Um ponto de 1 × 1.
     imagem: async () => ({ buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"), contentType: "image/png" }),
@@ -253,6 +270,44 @@ test("mapa: página de produto fora da busca não lista produto; catálogo fora,
     assert.equal(r.status, 200);
     assert.deepEqual((await enderecos(r)).map(([u]) => u), ["https://loja-a.test/", "https://loja-a.test/vip"]);
   }
+});
+
+const COM_BLOG: Mundo = { blog: "no_ar", busca: ["/blog", "/blog/dois", "/blog/um", "/vip"] };
+
+test("feed do blog: os artigos da busca, com o endereço inteiro, e o blog como ele se apresenta nela", async () => {
+  const r = await mundo(COM_BLOG).abrir("loja-a.test", "/blog/feed.xml?utm_source=x");
+  assert.deepEqual([r.status, r.headers.get("content-type"), r.headers.get("x-robots-tag")], [200, "application/atom+xml; charset=utf-8", null]);
+  const xml = await r.text();
+  assert.match(xml, /<title>Blog da vitrine<\/title>\n<subtitle>Guias de Loja A<\/subtitle>\n<link rel="self" href="https:\/\/loja-a\.test\/blog\/feed\.xml"\/>/);
+  assert.deepEqual([...xml.matchAll(/<id>([^<]+)/g)].map((m) => m[1]), ["https://loja-a.test/blog", "https://loja-a.test/blog/dois", "https://loja-a.test/blog/um"]);
+  assert.match(xml, /<\/id>\n<updated>2026-11-20T09:00:00\.000Z<\/updated>\n<author>/, "o que está fora da busca não conta");
+});
+
+test("feed do blog: só o da página que está no ar; banco fora é 503, e não um feed vazio", async (t) => {
+  t.mock.method(console, "error", () => {});
+  for (const [o, caminho] of [[{}, "/blog/feed.xml"], [{ blog: "pausada" }, "/blog/feed.xml"], [COM_BLOG, "/feed.xml"], [COM_BLOG, "/vip/feed.xml"], [COM_BLOG, "/blog/um/feed.xml"]] as [Mundo, string][]) {
+    const r = await mundo(o).abrir("loja-a.test", caminho);
+    assert.equal(r.status, 404, caminho);
+    assert.match(await r.text(), /Página não encontrada[\s\S]*Loja A/, caminho);
+  }
+  assert.equal((await mundo({ ...COM_BLOG, semBlog: true }).abrir("loja-a.test", "/blog/feed.xml")).status, 503);
+});
+
+test("o topo da lista e de cada artigo diz onde está o feed; o das outras páginas não", async () => {
+  const m = mundo(COM_BLOG);
+  const link = async (caminho: string) => /<link rel="alternate"[^>]*>/.exec(await (await m.abrir("loja-a.test", caminho)).text())?.[0];
+  for (const caminho of ["/blog", "/blog/um"]) assert.equal(await link(caminho), '<link rel="alternate" type="application/atom+xml" href="/blog/feed.xml">', caminho);
+  for (const caminho of ["/", "/vip"]) assert.equal(await link(caminho), undefined, caminho);
+  assert.doesNotMatch(await (await mundo({ blog: "pausada" }).abrir("loja-a.test", "/blog/um")).text(), /rel="alternate"/, "sem o blog no ar não há feed");
+});
+
+test("mapa: o artigo leva o dia em que o texto mudou, e a lista, o da última publicação do blog; sem os artigos, os da publicação", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const dias = async (o: Mundo) => Object.fromEntries((await enderecos(await mundo(o).abrir("loja-a.test", "/sitemap.xml"))).map(([u, d]) => [u.replace("https://loja-a.test", ""), d]));
+  assert.deepEqual(await dias(COM_BLOG), {
+    "/": "2026-12-24T12:00:00.000Z", "/blog": "2026-11-22T09:00:00.000Z", "/blog/dois": "2026-11-20T09:00:00.000Z", "/blog/um": "2026-10-31T15:00:00.000Z", "/vip": undefined,
+  });
+  assert.equal((await dias({ ...COM_BLOG, semBlog: true }))["/blog/um"], "2026-11-22T09:00:00.000Z");
 });
 
 test("produto no domínio do site: indexável com a canônica dele; fora do catálogo, noindex", async () => {

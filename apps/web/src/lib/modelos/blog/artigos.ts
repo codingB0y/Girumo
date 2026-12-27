@@ -95,7 +95,7 @@ export function resumirArtigos(lidos: readonly ArtigoLido[]): ArtigoNaLista[] {
       const v = valorDe(c, campo);
       return typeof v === "string" ? v.trim() : "";
     };
-    const datas = datasDoArtigo({ data: linha("data"), primeira: a.busca.publicado_em, publicadaEm: a.publicadaEm });
+    const datas = datasDoArtigo({ data: linha("data"), atualizado: linha("atualizado"), primeira: a.busca.publicado_em, publicadaEm: a.publicadaEm });
     const publicadoEm = datas?.publicadoEm ?? new Date(0).toISOString();
     const minutos = a.busca.minutos;
     const autorFoto = valorDe(c, "autor_foto") as ValorDeFoto | null;
@@ -108,6 +108,7 @@ export function resumirArtigos(lidos: readonly ArtigoLido[]): ArtigoNaLista[] {
       ...(autorFoto ? { autorFoto } : {}),
       capa: (valorDe(c, "capa") as ValorDeFoto | null) ?? null,
       publicadoEm,
+      ...(datas ? { atualizadoEm: datas.atualizadoEm } : {}),
       minutos: typeof minutos === "number" && Number.isInteger(minutos) && minutos > 0 ? minutos : 1,
     };
     return { resumo, dia: diaDoCalendario(publicadoEm), primeiro: Date.parse(instante(a.busca.publicado_em) ?? a.publicadaEm ?? publicadoEm) };

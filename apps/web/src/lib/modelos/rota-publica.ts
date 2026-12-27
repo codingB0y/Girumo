@@ -16,6 +16,7 @@ import {
 
 import { ajustesDaLoja, blogDaLoja, hostsDaLoja, lojaDoEndereco, lojaPublicada, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
 import { datasDoArtigo } from "./blog/artigos";
+import { caminhoDoFeed } from "./blog/feed";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
 import { chatsDoModelo, conteudoSeguro, skusDoModelo } from "./campos";
 import { caminhoNoAr, montarContexto, trocarLoja } from "./contexto";
@@ -220,7 +221,7 @@ export function urlDaPagina(lugar: Lugar, host: string, caminho: string): string
 }
 
 /** O que a loja não escreveu sai do conteúdo da página. A foto sai no endereço da própria página (`url`). */
-function lerBusca(
+export function lerBusca(
   bruto: Record<string, unknown>, modelo: Modelo, conteudo: Conteudo, marca: Marca, escondidas: readonly string[], url: string,
 ): Busca {
   const linha = (v: unknown, max: number) => (typeof v === "string" ? trocarLoja(v.trim(), marca).slice(0, max) : "");
@@ -490,6 +491,7 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
   const html = renderPagina(
     {
       modelo: pronto.modelo, contexto, busca, medidor: sorteio?.semMedidor ? null : medidor, rastreio: loja.ajustes.rastreio,
+      feed: loja.dominio && pronto.modelo.blog && pronto.modelo.blog !== "bloco" ? feedDaLoja(loja.mapa, deps.modelo) : null,
       aviso: permissaoDaPagina(req, loja.tenantId, aviso), semMedir: sorteio?.semMedidor, confereCookie: sorteio?.confere,
       tirarGv: sorteio?.tirarGv,
     },
@@ -531,6 +533,14 @@ export function paginaDeProdutoDaLoja(mapa: MapaDoSite, modelo: DepsDoSite["mode
   const caminho = caminhoNoAr(mapa, "/produto");
   // A página inicial não atende filhos.
   return caminho && caminho !== "/" && modelo(doMapa(mapa.modelos, caminho) ?? "")?.modelo.filhos === "produto" ? caminho : null;
+}
+
+/** O caminho do feed do blog no ar: um por loja, o da página que dá a moldura dos artigos (`blogNoAr`). null = sem blog. */
+export function feedDaLoja(mapa: MapaDoSite, modelo: DepsDoSite["modelo"]): string | null {
+  const [blog] = Object.keys(mapa.paginas)
+    .filter((c) => mapa.paginas[c] === "no_ar" && modelo(doMapa(mapa.modelos, c) ?? "")?.modelo.blog === "lista")
+    .sort();
+  return blog ? caminhoDoFeed(blog) : null;
 }
 
 /** `<caminho>` sem produto leva à Loja; sem ela, ao Catálogo. 302 sem cache: a loja ainda pode pôr a outra no ar. */

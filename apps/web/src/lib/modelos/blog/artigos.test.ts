@@ -87,6 +87,17 @@ test("o resumo leva título, texto, capa e os minutos gravados; conteúdo estrag
   assert.deepEqual([b.titulo, b.minutos], ["", 1]);
 });
 
+test("o resumo leva a última mudança como a página do artigo a mostra: a escrita vale na estreia, e publicar de novo vence", () => {
+  const publicadoEm = "2026-11-20T10:00:00.000Z";
+  const mudou = (publicadaEm: string, atualizado: string) => {
+    const a = lido("/blog/x", { data: "29/10/2026", publicadoEm, publicadaEm });
+    return resumirArtigos([{ ...a, campos: { ...a.campos, atualizado } }])[0]?.atualizadoEm;
+  };
+  assert.equal(mudou("2026-11-20T10:00:02.000Z", ""), "2026-10-29T12:00:00-03:00");
+  assert.equal(mudou("2026-11-20T10:00:02.000Z", "12/11/2026"), "2026-11-12T12:00:00-03:00");
+  assert.equal(mudou("2026-11-25T09:00:00.000Z", "12/11/2026"), "2026-11-25T09:00:00.000Z");
+});
+
 test("os minutos contam o texto, sem as perguntas do fim e sem o resumo", () => {
   const longo = (n: number) => Array.from({ length: n }, () => "palavra").join(" ");
   const conteudo = {

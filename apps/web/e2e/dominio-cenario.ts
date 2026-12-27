@@ -4,7 +4,10 @@ import { request as pedir } from "node:http";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { documentoPadrao } from "../src/lib/bio/documento";
+import { modeloArtigo } from "../src/lib/modelos/blog/artigo";
+import { modeloBlog } from "../src/lib/modelos/blog/lista";
 import { modeloGrupoVip } from "../src/lib/modelos/grupo-vip";
+import type { Conteudo, Modelo } from "../src/lib/modelos/tipos";
 import { gravarAvisoDesligado } from "../src/test/aviso-desligado";
 import { ehBancoDeTeste } from "./banco-de-teste";
 import { BASE_URL } from "./caminhos";
@@ -23,6 +26,7 @@ export const LINKS_DA_A = "links.e2e-dominio-a.test";
 export const SITE_DA_A = "e2e-dominio-a.test";
 export const SITE_DA_B = "www.e2e-dominio-b.test";
 export const SITE_PENDENTE = "e2e-dominio-pendente.test";
+export const ARTIGO_DA_A = "/blog/e2e-dom-artigo";
 
 export const GENTE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
 export const COMPUTADOR = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
@@ -75,12 +79,15 @@ async function campanha(banco: SupabaseClient, tenantId: string, slug: string, s
 const link = (banco: SupabaseClient, tenantId: string, slug: string, resto: Record<string, unknown> = {}) =>
   acharOuCriar(banco, "tracked_links", { tenant_id: tenantId, slug }, { target_url: "https://chat.whatsapp.com/E2ELojaExemplo0009", ...resto });
 
-async function publicar(banco: SupabaseClient, tenantId: string, path: string, titulo: string, idCampanha: string, seo: Record<string, unknown> = {}): Promise<void> {
-  const id = await acharOuCriar(banco, "site_pages", { tenant_id: tenantId, path }, { name: titulo, model: "grupo-vip", model_version: 1, seo });
+async function porNoAr(banco: SupabaseClient, tenantId: string, path: string, modelo: Modelo, conteudo: Conteudo, seo: Record<string, unknown> = {}): Promise<void> {
+  const id = await acharOuCriar(banco, "site_pages", { tenant_id: tenantId, path }, { name: String(conteudo.titulo), model: modelo.id, model_version: modelo.versao, seo });
   const { rev } = ok(await banco.from("site_pages").select("rev").eq("id", id).single()) as { rev: number };
-  ok(await banco.from("site_pages").update({ draft: { ...modeloGrupoVip.exemplo, titulo, campanha: idCampanha }, rev: rev + 1 }).eq("id", id).select("id"));
+  ok(await banco.from("site_pages").update({ draft: { ...modelo.exemplo, ...conteudo }, rev: rev + 1 }).eq("id", id).select("id"));
   ok(await banco.rpc("site_publish", { p_tenant: tenantId, p_page: id, p_rev: rev + 1, p_por: null }));
 }
+
+const publicar = (banco: SupabaseClient, tenantId: string, path: string, titulo: string, campanha: string, seo: Record<string, unknown> = {}) =>
+  porNoAr(banco, tenantId, path, modeloGrupoVip, { titulo, campanha }, seo);
 
 export async function semearDominios(banco: SupabaseClient): Promise<{ a: string; b: string }> {
   const [a, b] = [await loja(banco, "a"), await loja(banco, "b")];
@@ -98,6 +105,9 @@ export async function semearDominios(banco: SupabaseClient): Promise<{ a: string
   await publicar(banco, a, "/vip", "Página VIP da loja A", vip, { titulo: "VIP A", descricao: "Grupo da loja A" });
   await publicar(banco, a, "/e2e-dom-dobrado", "Página dobrada", vip);
   await publicar(banco, a, "/escondida", "Fora da busca", vip, { indexar: false });
+  await porNoAr(banco, a, "/blog", modeloBlog, { titulo: "Dicas da {loja}", titulo_destaque: null }, { descricao: "Guias da loja A" });
+  // Veio de outro site: o dia é o que ela escreveu, e não o da estreia aqui.
+  await porNoAr(banco, a, ARTIGO_DA_A, modeloArtigo, { titulo: "Peças & medidas", texto: "Resumo do artigo", data: "05/03/2026" }, { publicado_em: new Date().toISOString() });
   await publicar(banco, b, "/so-da-b", "Página da loja B", daB);
 
   ok(await banco.from("site_redirects").delete().eq("tenant_id", a).select("from_path"));

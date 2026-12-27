@@ -57,6 +57,7 @@ function cabeca(d: DadosDaPagina, publica: boolean): string {
     ? [
         descricao ? `<meta name="description" content="${descricao}">` : "",
         canonica ? `<link rel="canonical" href="${escapeHtml(canonica)}">` : "",
+        d.feed ? `<link rel="alternate" type="application/atom+xml" href="${escapeHtml(d.feed)}">` : "",
         og("og:type", d.modelo.blog === "artigo" ? "article" : "website"),
         og("og:locale", "pt_BR"),
         og("og:site_name", d.contexto.marca.nome),
