@@ -5,6 +5,7 @@ import { SESSION_COOKIE, signSession, sessionCookieOptions } from "@/lib/auth";
 import { acceptPendingInvite, listPendingInvites } from "@/lib/auth/accept-pending-invite";
 import { requiresInviteLink } from "@/lib/auth/pending-invite";
 import { registrarEntrada } from "@/lib/auth/registro-de-acesso";
+import { recusarOutroSite } from "@/lib/security/outro-site";
 import { createSupabaseAnonClient, getSupabaseAdmin } from "@/lib/supabase/server";
 import { provisionEntrySubscription } from "@/lib/billing/entry-subscription";
 import { INVALID_SEGMENT, parseSegmentInput } from "@/lib/settings/segment-input";
@@ -34,6 +35,9 @@ function toSlug(value: string): string {
 }
 
 export async function POST(req: Request) {
+  const recusa = recusarOutroSite(req, "cadastro");
+  if (recusa) return recusa;
+
   let body: {
     name?: string;
     email?: string;
