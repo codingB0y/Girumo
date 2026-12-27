@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { SESSION_COOKIE, parseSession } from "@/lib/auth";
 import { registrarUso } from "@/lib/auth/registro-de-acesso";
-import { isRevoked } from "@/lib/auth/session-revocation-store";
+import { isSessionEnded } from "@/lib/auth/session-revocation-store";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import {
   isAdminFromQuery,
@@ -55,7 +55,7 @@ export async function getAdminContext(): Promise<AdminContext | null> {
 
   // Sessão revogada não vira admin: o painel de plataforma é a superfície mais
   // sensível, então a checagem entra antes de qualquer decisão de acesso.
-  if (await isRevoked(claims.authUserId, claims.issuedAt)) return null;
+  if (await isSessionEnded(claims)) return null;
 
   const authUserId = claims.authUserId;
 

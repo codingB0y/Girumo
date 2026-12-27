@@ -4,6 +4,8 @@
 import { resolveSecret } from "./runtime-secrets";
 
 export const SESSION_COOKIE = "dz_session";
+/** A troca em andamento: quem é o admin e qual é a loja. Fica ao lado do `dz_session`. */
+export const IMPERSONATE_COOKIE = "dz_impersonate";
 
 // Fail-closed: sem ENGINE_TOKEN na env, nenhuma request da engine autentica
 // (string vazia nunca casa com header). Não há mais default conhecido de dev —
@@ -54,8 +56,8 @@ export type SessionClaims = {
  * Edge-safe: não toca no banco.
  *
  * A revogação NÃO é checada aqui de propósito — exige uma consulta, e isto roda
- * no middleware (Edge). Quem tem banco chama `assertSessionNotRevoked`; ver
- * `lib/auth/session-revocation.ts`.
+ * no middleware (Edge). Quem tem banco chama `isSessionEnded`; ver
+ * `lib/auth/session-revocation-store.ts`.
  */
 export async function parseSession(token: string | undefined | null): Promise<SessionClaims | null> {
   if (!token || !token.includes(".")) return null;

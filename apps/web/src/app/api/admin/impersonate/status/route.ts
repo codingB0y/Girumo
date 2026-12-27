@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyImpersonate } from "@/lib/auth";
-
-const IMPERSONATE_COOKIE = "dz_impersonate";
+import { IMPERSONATE_COOKIE, verifyImpersonate } from "@/lib/auth";
 
 type ImpersonateData = { adminEmail?: string; tenantName?: string; tenantId?: string; startedAt?: string };
 

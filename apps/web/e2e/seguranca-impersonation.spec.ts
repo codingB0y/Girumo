@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { expect, test, type BrowserContext } from "@playwright/test";
 import { segredoDoEnvLocal } from "./segredo-local";
 import { exigeCredenciais } from "./sessao-helpers";
@@ -147,5 +147,47 @@ test.describe("Impersonation recusa cookie que não pode provar quem é (C1)", (
     const emitidos = setCookiesDe(res.headersArray());
     expect(pareceApagado(emitidos.find((c) => c.startsWith(`${COOKIE}=`)))).toBe(true);
     expect(pareceApagado(emitidos.find((c) => c.startsWith(`${SESSAO}=`)))).toBe(true);
+  });
+
+  test("o aviso da troca leva para o login quando a volta é recusada", async ({ page, context, baseURL }) => {
+    test.skip(!SEGREDO, "AUTH_SECRET ausente: sem ele não dá para assinar um cookie que o servidor aceite.");
+
+    await comCookieDeImpersonation(
+      context,
+      assinar(
+        { adminAuthUserId: ADMIN_INEXISTENTE, adminEmail: "ex-admin@exemplo.test", tenantName: "Loja Exemplo", startedAt: new Date().toISOString() },
+        SEGREDO as string,
+      ),
+      baseURL,
+    );
+    await page.goto("/painel");
+    await page.getByRole("button", { name: "Voltar ao Admin" }).click();
+    await expect(page).toHaveURL(/\/login/);
+    expect((await context.cookies()).filter((c) => [COOKIE, SESSAO].includes(c.name))).toEqual([]);
+  });
+});
+
+/** Contas que só existem nestes cookies: sair revoga a pessoa inteira, e a conta de E2E é de todos os specs. */
+test.describe("Sair no lugar da loja", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("sem sessão nenhuma, a resposta apaga os dois cookies", async ({ request }) => {
+    const res = await request.post("/api/auth/logout");
+    expect(res.status()).toBe(200);
+    const emitidos = setCookiesDe(res.headersArray());
+    for (const nome of [SESSAO, COOKIE]) expect(pareceApagado(emitidos.find((c) => c.startsWith(`${nome}=`))), nome).toBe(true);
+  });
+
+  test("encerra a troca, e não a sessão da pessoa", async ({ request }) => {
+    test.skip(!SEGREDO, "AUTH_SECRET ausente: sem ele não dá para assinar um cookie que o servidor aceite.");
+    const [pessoa, admin, iat] = [randomUUID(), randomUUID(), Date.now() - 60_000];
+    const troca = `${SESSAO}=${assinar({ sub: pessoa, iat, imp: admin }, SEGREDO as string)}`;
+    const daPessoa = `${SESSAO}=${assinar({ sub: pessoa, iat }, SEGREDO as string)}`;
+    // Sem loja, a sessão que vale responde 403; a encerrada, 401.
+    const usar = async (cookie: string) => (await request.get("/api/members", { headers: { cookie } })).status();
+
+    expect([await usar(troca), await usar(daPessoa)]).toEqual([403, 403]);
+    expect((await request.post("/api/auth/logout", { headers: { cookie: troca } })).status()).toBe(200);
+    expect([await usar(troca), await usar(daPessoa)]).toEqual([401, 403]);
   });
 });
