@@ -70,8 +70,10 @@ test("a lista ligada: o cartão abre a página daqui e a ficha dele some; o CSS 
   const { inteira, html } = abrir(null);
   assert.equal([...html.matchAll(/<a class="ver" href="\/s\/loja-exemplo\/catalogo\/kit-\d"/g)].length, 6);
   assert.doesNotMatch(html, /popover/);
-  assert.ok(!inteira.includes(CSS_DO_PRODUTO));
-  assert.ok(abrir("kit-1").inteira.includes(CSS_DO_PRODUTO));
+  // As cores saem calculadas: a regra que só o CSS da página tem diz se ele foi junto.
+  const daPagina = CSS_DO_PRODUTO.match(/^\.lb \.x\{.*$/m)![0];
+  assert.ok(!inteira.includes(daPagina));
+  assert.ok(abrir("kit-1").inteira.includes(daPagina));
   // Na prévia o endereço não existe ainda: o cartão não leva a lugar nenhum.
   assert.match(abrir(null, { modo: "previa" }).html, /<a class="ver">/);
 });

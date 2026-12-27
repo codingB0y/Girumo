@@ -71,14 +71,14 @@ footer a{color:var(--claro)}
 footer .rodape-link{display:flex;flex-wrap:wrap;row-gap:26px;white-space:pre-wrap}
 footer .rodape-link a{position:relative}
 footer .rodape-link a::after{content:"";position:absolute;inset:-13px 0}
-.player{--claro:#fff;width:100%;max-width:520px;height:100%;max-height:100dvh;margin:auto;padding:0;border:0;background:#0B1626;color:#fff}
+.player{width:100%;max-width:520px;height:100%;max-height:100dvh;margin:auto;padding:0;border:0;background:#0B1626;color:#fff}
 .player:popover-open{display:flex;flex-direction:column}
 .player::backdrop{background:rgb(4 10 20 / .92)}
 .player video,.player iframe{flex:1;width:100%;min-height:0;height:100%;border:0;object-fit:contain;background:#000}
 .pbar{display:flex;align-items:center;gap:12px;min-height:74px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px))}
 .pbar .pr{flex:1;min-width:0}
 .pbar .pr b{display:block;font-size:16px;line-height:1.2}
-.pbar .pr small{color:color-mix(in srgb,var(--claro) 80%,transparent);font-size:12.5px}
+.pbar .pr small{color:color-mix(in srgb,#fff 80%,transparent);font-size:12.5px}
 .pbar .btn{flex:none;min-height:50px;padding:0 20px;font-size:16px}
 .x{position:absolute;z-index:3;top:calc(10px + env(safe-area-inset-top,0px));right:10px;width:46px;height:46px;border:0;border-radius:50%;background:rgb(0 0 0 / .6);color:#fff;font-size:20px;cursor:pointer}
 @media (min-width:600px){.sec{padding:56px 0}
@@ -346,7 +346,7 @@ button.btn{width:100%;border:0;font-family:inherit;cursor:pointer}
 .pbar button.btn{width:auto}
 .cartao .preco s{font-size:13px;color:var(--tinta-2)}
 .cartao .total s{margin-right:4px;color:var(--tinta-2)}
-.acabou{display:flex;align-items:center;justify-content:center;min-height:50px;margin:12px 0 0;border:2px dashed color-mix(in srgb,currentColor 35%,transparent);border-radius:12px;font-size:14px;font-weight:800}
+.acabou{display:flex;align-items:center;justify-content:center;min-height:50px;margin:12px 0 0;border:2px dashed;border-color:color-mix(in srgb,currentColor 35%,transparent);border-radius:12px;font-size:14px;font-weight:800}
 div.filme{cursor:default}
 .loja-grid.so{grid-template-columns:minmax(0,1fr)}
 html:has(.player:popover-open),html:has(.escolha:popover-open){overflow:hidden}

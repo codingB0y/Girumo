@@ -13,6 +13,7 @@ import { nonceAttribute } from "@/lib/security/csp";
 
 import { urlHttps } from "./campos";
 import { regrasDoFoco } from "./contexto";
+import { comCoresProntas } from "./cor-pronta";
 import { variaveisDaMarca } from "./marca";
 import { textoCru } from "./partes";
 import type { ContextoDaPagina, DadosDaPagina, Marca, ModoDaPagina } from "./tipos";
@@ -122,7 +123,7 @@ export function renderPagina(d: DadosDaPagina, o: { modo: ModoDaPagina; nonce: s
   const nonce = nonceAttribute(o.nonce);
   // O script em linha do corpo (a tira do último visto) recebe o nonce aqui. Texto de loja sai escapado: não forja um.
   const corpo = d.modelo.corpo(c).replaceAll("<script data-nonce>", () => `<script${nonce}>`);
-  const css = `${d.modelo.css}${d.modelo.cssDaPagina?.(c) ?? ""}${variaveisDaMarca(c.marca, d.modelo.css)}${regrasDoFoco(corpo)}`;
+  const css = comCoresProntas(`${d.modelo.css}${d.modelo.cssDaPagina?.(c) ?? ""}${variaveisDaMarca(c.marca, d.modelo.css)}${regrasDoFoco(corpo)}`);
   const publica = o.modo === "publica";
   return `<!doctype html><html lang="pt-BR"><head>${publica ? cabeca(d, publica).replace(META_DO_CELULAR, () => META_DO_CELULAR + doTeste(d, nonce)) : cabeca(d, publica)}<style${nonce}>${css}</style></head><body>${corpo}${publica ? scripts(c, d, nonce) : ""}</body></html>`;
 }

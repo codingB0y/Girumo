@@ -295,6 +295,7 @@ export const CSS =
   ".hc-lista .gf input,.hc-lista .gf button,.hc-lista .gf select{min-height:48px;border:2px solid color-mix(in srgb,var(--tinta) 22%,transparent);border-radius:12px;background:var(--branco,var(--marca-fundo));color:var(--tinta);font-size:17px;font-weight:600}" +
   ".hc-lista .gf button{padding:0 18px;border:0;background:var(--azul);color:var(--marca-sobre-principal);font-size:15.5px;font-weight:800}" +
   ".hc-lista .gf input,.hc-lista .gf select{padding:0 13px}" +
+  ".hc-lista .gf input::placeholder{color:#5A6B80;opacity:1}" +
   ".hc-lista .gf-resultado:not(:empty),.hc-lista .gf-erro:not(:empty){margin-top:1px;font-size:13.5px;font-weight:400;line-height:1.4}" +
   // No claro, o fundo da lista é o risco entre as linhas.
   ".hc-lista .gf ul{background:color-mix(in srgb,var(--tinta) 14%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--tinta) 14%,transparent)}" +
@@ -342,7 +343,8 @@ export const CSS =
   ".cor-d{--laranja-2:var(--marca-destaque);--amarelo:color-mix(in srgb,var(--marca-destaque) 55%,#fff);--mostarda-claro:color-mix(in srgb,var(--marca-destaque) 16%,#fff);--vermelho:color-mix(in srgb,var(--marca-destaque) 45%,#000);--m-mostarda:color-mix(in srgb,var(--marca-destaque) 60%,#fff)}" +
   ".cor-d .btn{box-shadow:none}" +
   ".cor-d .hero{background:var(--papel)}" +
-  ".cor-f{--tinta-2:color-mix(in srgb,var(--marca-texto) 80%,var(--marca-fundo));--papel:color-mix(in srgb,var(--marca-texto) 4%,var(--marca-fundo));--m-gelo:color-mix(in srgb,var(--marca-texto) 8%,var(--marca-fundo));--ceu-2:color-mix(in srgb,var(--marca-texto) 20%,var(--marca-fundo));--mostarda-claro:color-mix(in srgb,var(--m-mostarda) 16%,var(--marca-fundo));--verde-2:var(--papel)}" +
+  ".cor-f{--tinta-2:color-mix(in srgb,var(--marca-texto) 80%,var(--marca-fundo));--papel:color-mix(in srgb,var(--marca-texto) 4%,var(--marca-fundo));--m-gelo:color-mix(in srgb,var(--marca-texto) 8%,var(--marca-fundo));--ceu-2:color-mix(in srgb,var(--marca-texto) 20%,var(--marca-fundo));--mostarda-claro:color-mix(in srgb,#D7A85A 16%,var(--marca-fundo));--verde-2:var(--papel)}" +
+  ".cor-d.cor-f{--mostarda-claro:color-mix(in srgb,color-mix(in srgb,var(--marca-destaque) 60%,#fff) 16%,var(--marca-fundo))}" +
   ".cor-f .ficha:not(.k2):not(.k3),.cor-f .hc-kit:not(.k2):not(.k3),.cor-f .recibo,.cor-f .loja-card,.cor-f .barra,.cor-f .loja-dados .mapa,.cor-f .ficha.k3 .eco{background:var(--marca-fundo)}" +
   ".cor-f .ficha .preco .p,.cor-f .loja-dados .mapa{color:var(--marca-texto)}" +
   ".cor-f .ficha.k2 .preco .p{color:#fff}" +
