@@ -92,7 +92,7 @@ footer p{margin:0 0 4px}
 @media (min-width:900px){.phone{width:min(100%,400px);position:sticky;top:84px}}
 .confere{display:grid;gap:18px}
 .recibo{background:var(--marca-fundo);border:1px solid var(--fio);border-radius:22px;overflow:hidden}
-.recibo .cab{background:var(--noite);color:var(--claro);padding:12px 18px;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+.recibo-topo{background:var(--noite);color:var(--claro);padding:12px 18px;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
 .recibo dl{margin:0;padding:6px 18px 10px;display:grid;grid-template-columns:auto 1fr;gap:0 14px;font-size:14.5px}
 .recibo dt{color:var(--tinta-2);padding:9px 0;border-bottom:1px dashed var(--fio)}
 .recibo dd{margin:0;padding:9px 0;border-bottom:1px dashed var(--fio);font-weight:700;overflow-wrap:anywhere}

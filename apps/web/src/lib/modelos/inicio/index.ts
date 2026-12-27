@@ -313,7 +313,7 @@ function confere(c: ContextoDaPagina, trocas: Trocas): string {
   const depois = frase(c, "aviso_depois", trocas);
   const titulo = texto(c.conteudo, "recibo_titulo");
   return `<div class="in">${cabeca(c, "confere", trocas, "confere-t")}<div class="confere recibo rv">` +
-    `${titulo ? `<div class="cab">${titulo}</div>` : ""}<dl>${dados}</dl>` +
+    `${titulo ? `<div class="recibo-topo">${titulo}</div>` : ""}<dl>${dados}</dl>` +
     (aviso || forte || depois ? `<p class="av">${[aviso, forte && `<b>${forte}</b>`, depois].filter(Boolean).join(" ")}</p>` : "") +
     "</div></div>";
 }

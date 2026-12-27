@@ -61,6 +61,24 @@ test("os blocos que entram ao rolar: só somem com script, e a entrada não pass
   }
 });
 
+test("a classe `cab` é só do cabeçalho preso no topo: outra caixa com ela gruda na tela e passa por cima do menu", () => {
+  const marca = lerMarca({
+    nome: "Loja Exemplo", whatsapp: "11900000001", cnpj: "00000000000191", endereco: "Rua de Exemplo, 1\nBairro Modelo", instagram: "loja.exemplo",
+  });
+  const presos = Object.entries(MODELOS_PRONTOS).filter(([, p]) => /(?:^|[}\n])\.cab\{position:sticky/.test(p.modelo.css));
+  assert.ok(presos.length > 1);
+  for (const [id, { modelo }] of presos) {
+    const contexto = montarContexto({
+      modelo, modo: "publica", conteudo: modelo.exemplo, marca, lugar: { uso: "girumo", loja: "loja-exemplo" }, escondidas: [], produtos: PRODUTOS,
+    });
+    const html = renderPagina(
+      { modelo, contexto, busca: { titulo: "x", descricao: "", imagem: null, indexar: false, canonica: null }, medidor: null, rastreio: { pixel: null, ga4: null } },
+      { modo: "publica", nonce: "bm9uY2UtZG8tdGVzdGUtMTIz" },
+    );
+    assert.deepEqual([...html.matchAll(/<(\w+)[^>]* class="(?:[^"]* )?cab(?: [^"]*)?"/g)].map((m) => m[1]), ["header"], id);
+  }
+});
+
 test("id que não é de modelo não acha nada, nem herdado do objeto", () => {
   for (const id of ["constructor", "__proto__", "toString", "", "GRUPO-VIP"]) assert.equal(modeloPronto(id), null, id);
 });
