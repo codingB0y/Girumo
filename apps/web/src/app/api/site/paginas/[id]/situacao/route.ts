@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { falhou, resposta } from "@/lib/bio/painel-api";
 import { conflito, naoAchou, pedidoDeEscrita, recusa, REV_MAX, type RespostaDaSituacao } from "@/lib/modelos/painel-api";
-import { invalidar, registrarNoFunil } from "@/lib/modelos/publicacao";
+import { avisarDaMudanca, invalidar, registrarNoFunil } from "@/lib/modelos/publicacao";
 import { paginaDaLoja, salvarPagina } from "@/lib/stores/site-paginas";
 
 export const runtime = "nodejs";
@@ -32,6 +32,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
     if (!salvo.ok) return conflito();
     if (situacao === "no_ar") await registrarNoFunil(tenantId, pagina);
+    if (situacao !== pagina.situacao) avisarDaMudanca(tenantId, pagina);
     return resposta({ rev: salvo.rev, situacao } satisfies RespostaDaSituacao, 200);
   } catch (e) {
     return falhou("api/site/paginas/[id]/situacao POST", tenantId, e, "Não deu pra mudar a situação da página.");

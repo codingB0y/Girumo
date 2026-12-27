@@ -25,6 +25,9 @@ export type DadosDoFeed = {
 /** Os mais novos; todos os outros estão no `sitemap.xml`. */
 const ARTIGOS_MAX = 100;
 
+/** Onde o Google lê o feed assim que a loja publica (WebSub): é por ele que o artigo novo chega sem esperar a próxima visita. */
+export const HUB_DO_FEED = "https://pubsubhubbub.appspot.com/";
+
 export const caminhoDoFeed = (blog: string): string => `${blog === "/" ? "" : blog}/feed.xml`;
 
 /** Caractere de controle (a quebra de linha que vem do Word) não existe em XML: um só faz o arquivo inteiro ser recusado. */
@@ -42,6 +45,7 @@ export function feedDoBlog(d: DadosDoFeed): string {
     `<title>${texto(d.titulo)}</title>`,
     ...(d.descricao ? [`<subtitle>${texto(d.descricao)}</subtitle>`] : []),
     `<link rel="self" href="${d.site}${caminhoDoFeed(d.blog)}"/>`,
+    `<link rel="hub" href="${HUB_DO_FEED}"/>`,
     `<link rel="alternate" type="text/html" href="${pagina}"/>`,
     `<id>${pagina}</id>`,
     `<updated>${quando(mudou)}</updated>`,

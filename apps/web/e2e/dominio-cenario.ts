@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { request as pedir } from "node:http";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -27,6 +27,11 @@ export const SITE_DA_A = "e2e-dominio-a.test";
 export const SITE_DA_B = "www.e2e-dominio-b.test";
 export const SITE_PENDENTE = "e2e-dominio-pendente.test";
 export const ARTIGO_DA_A = "/blog/e2e-dom-artigo";
+/** O que o buscador confere quando a loja avisa que uma página mudou: o arquivo, no domínio dela, e o texto exato. */
+export function chaveDaLoja(tenantId: string): { arquivo: string; texto: string } {
+  const texto = createHash("sha256").update(`indexnow:${tenantId}`).digest("hex").slice(0, 32);
+  return { arquivo: `/${texto}.txt`, texto };
+}
 
 export const GENTE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
 export const COMPUTADOR = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";

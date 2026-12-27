@@ -4,7 +4,7 @@ import { z } from "zod";
 import { falhou, resposta } from "@/lib/bio/painel-api";
 import { getPublicSiteUrl } from "@/lib/brand";
 import { conflito, naoAchou, pedidoDeEscrita, recusa, REV_MAX, type RespostaDoEndereco } from "@/lib/modelos/painel-api";
-import { dominiosAtivos, invalidar, registrarNoFunil } from "@/lib/modelos/publicacao";
+import { avisarDaMudanca, dominiosAtivos, invalidar, registrarNoFunil } from "@/lib/modelos/publicacao";
 import { conferirCaminho, dominioDoSiteEm, enderecoPublico } from "@/lib/modelos/publicar";
 import { levarTesteAoEndereco } from "@/lib/modelos/teste-ab/no-painel";
 import { levarEnderecoNaFrente } from "@/lib/stores/custom-domains";
@@ -130,6 +130,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       // Antes do funil e da resposta: os dois perguntam se o site da loja busca o endereço novo.
       if (publicada) await levarEnderecoNaFrente(tenantId, pagina.caminho, caminho);
       if (pagina.situacao === "no_ar") await registrarNoFunil(tenantId, { modelo: pagina.modelo, caminho });
+      if (pagina.situacao === "no_ar") avisarDaMudanca(tenantId, pagina, caminho);
       await levarTesteAoEndereco(tenantId, id, caminho);
     }
 
