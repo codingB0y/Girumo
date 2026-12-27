@@ -14,7 +14,7 @@ import { enderecoEmUmaLinha } from "./marca";
 import { mesDeAgora } from "./partes";
 import { textosDoBloco } from "./rico/blocos";
 import { textoPuro } from "./rico/marcas";
-import type { BlocoRico, Campo, Conteudo, ItemDeLista, Marca, Modelo, Pendencia, ValorDeFoto, ValorDeLink } from "./tipos";
+import type { ArtigoNaLista, BlocoRico, Campo, Conteudo, ItemDeLista, Marca, Modelo, Pendencia, ValorDeFoto, ValorDeLink } from "./tipos";
 
 export type DadoDaLoja = "cnpj" | "endereco";
 
@@ -322,10 +322,13 @@ function primeiraFoto(campos: readonly Campo[], c: Conteudo | ItemDeLista): stri
   return null;
 }
 
-/** O título, a descrição e a imagem da busca quando a loja não escreveu os dela. `imagem` é o id da mídia. */
-export function buscaPadrao(o: { modelo: Modelo; conteudo: Conteudo; marca: Marca; escondidas: readonly string[] }): {
-  titulo: string; descricao: string; imagem: string | null;
-} {
+/**
+ * O título, a descrição e a imagem da busca quando a loja não escreveu os dela. `imagem` é o id da mídia. `artigos` = os do
+ * blog, do mais novo para o mais velho: o link da lista mostra a imagem do primeiro.
+ */
+export function buscaPadrao(
+  o: { modelo: Modelo; conteudo: Conteudo; marca: Marca; escondidas: readonly string[]; artigos?: readonly ArtigoNaLista[] },
+): { titulo: string; descricao: string; imagem: string | null } {
   const fora = escondidasDoModelo(o.modelo, o.escondidas);
   // As partes da página de um produto falam dele, e não desta.
   const naTela = camposDoModelo({ ...o.modelo, partes: o.modelo.partes.filter((p) => !fora.includes(p.id) && !p.doProduto) });
@@ -344,7 +347,7 @@ export function buscaPadrao(o: { modelo: Modelo; conteudo: Conteudo; marca: Marc
     titulo: cortar(titulo || escrito("capa_titulo") || o.marca.nome || o.modelo.nome, TITULO_MAX),
     descricao: cortar(escrito("texto") || escrito("capa_texto") || escrito("faixa"), DESCRICAO_MAX),
     // No artigo, o rosto de quem escreveu não é imagem para compartilhar.
-    imagem: primeiraFoto(o.modelo.id === "artigo" ? naTela.filter((c) => c.id !== "autor_foto") : naTela, o.conteudo) ?? o.marca.logo,
+    imagem: (o.modelo.blog === "lista" ? o.artigos?.[0]?.imagemDoLink : null) ?? primeiraFoto(o.modelo.id === "artigo" ? naTela.filter((c) => c.id !== "autor_foto") : naTela, o.conteudo) ?? o.marca.logo,
   };
 }
 

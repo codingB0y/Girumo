@@ -31,7 +31,7 @@ import { buscaPadrao } from "./publicar";
 import { conteudoNaVersao, modeloPronto } from "./registro";
 import { renderNaoEncontrada, renderPagina } from "./render";
 import { conferirSacola } from "./sacola/conferir";
-import type { Busca, Conteudo, ContextoDaPagina, LojaNoAr, Marca, Modelo, ProdutoNaPagina, VendaDaPagina } from "./tipos";
+import type { ArtigoNaLista, Busca, Conteudo, ContextoDaPagina, LojaNoAr, Marca, Modelo, ProdutoNaPagina, VendaDaPagina } from "./tipos";
 import { sortearNaPagina } from "./teste-ab/na-pagina";
 
 /**
@@ -223,9 +223,10 @@ export function urlDaPagina(lugar: Lugar, host: string, caminho: string): string
 /** O que a loja não escreveu sai do conteúdo da página. A foto sai no endereço da própria página (`url`). */
 export function lerBusca(
   bruto: Record<string, unknown>, modelo: Modelo, conteudo: Conteudo, marca: Marca, escondidas: readonly string[], url: string,
+  artigos: readonly ArtigoNaLista[] = [],
 ): Busca {
   const linha = (v: unknown, max: number) => (typeof v === "string" ? trocarLoja(v.trim(), marca).slice(0, max) : "");
-  const padrao = buscaPadrao({ modelo, conteudo, marca, escondidas });
+  const padrao = buscaPadrao({ modelo, conteudo, marca, escondidas, artigos });
   const imagem = urlDaImagem(linha(bruto.imagem, 200) || (padrao.imagem ?? ""), 1200);
   return {
     titulo: linha(bruto.titulo, 120) || padrao.titulo,
@@ -515,7 +516,8 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
     caminho: daPagina,
   });
   let busca = naBusca(
-    lerBusca(p.busca, pronto.modelo, contexto.conteudo, loja.marca, p.publicada.escondidas, url), p.busca, loja, caminho,
+    lerBusca(p.busca, pronto.modelo, contexto.conteudo, loja.marca, p.publicada.escondidas, url, doBlog?.artigos),
+    p.busca, loja, caminho,
   );
   if (lido.busca) {
     const doFilho = lido.busca({ ...busca, canonica: url }, contexto, p.busca);

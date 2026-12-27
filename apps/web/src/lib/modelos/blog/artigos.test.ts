@@ -87,6 +87,17 @@ test("o resumo leva título, texto, capa e os minutos gravados; conteúdo estrag
   assert.deepEqual([b.titulo, b.minutos], ["", 1]);
 });
 
+test("o resumo leva a imagem do link do artigo: a escolhida, ou a capa", () => {
+  const imagem = (busca: Record<string, unknown>, campos: Record<string, unknown> = {}) => {
+    const a = lido("/blog/x");
+    return resumirArtigos([{ ...a, campos: { ...a.campos, ...campos }, busca }])[0]?.imagemDoLink;
+  };
+  assert.equal(imagem({ imagem: " do-link " }), "do-link");
+  for (const vazia of [{}, { imagem: "" }, { imagem: null }, { imagem: 3 }]) assert.equal(imagem(vazia), "abc");
+  assert.equal(imagem({}, { capa: { exemplo: "capa.webp" } }), undefined);
+  assert.equal(imagem({}, { capa: null }), undefined);
+});
+
 test("o resumo leva a última mudança como a página do artigo a mostra: a escrita vale na estreia, e publicar de novo vence", () => {
   const publicadoEm = "2026-11-20T10:00:00.000Z";
   const mudou = (publicadaEm: string, atualizado: string) => {
