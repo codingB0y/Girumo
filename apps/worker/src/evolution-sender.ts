@@ -9,6 +9,8 @@
  * administração da stack; nunca é logada (ver log.ts / README.evolution.md).
  */
 
+import { log } from "./log.js";
+
 export class EvolutionSendError extends Error {
   /** 0 = sem resposta da Evolution; senão o HTTP status. */
   readonly status: number;
@@ -66,19 +68,34 @@ export type EvolutionSenderConfig = {
   baseUrl: string;
   apiKey: string;
   timeoutMs?: number;
+  stuckAfterMs?: number;
   /** Injetável para teste; default é o fetch global. */
   fetchImpl?: FetchLike;
 };
 
 /**
- * Acima dos 60 s em que o Baileys desiste de uma consulta ao WhatsApp: assim o envio travado volta
- * como erro da Evolution, que dá para tentar de novo. Abaixo dos 2 min do lease (claim_send_commands).
- * Eram 15 s, e o vídeo encosta nisso: mediana 6 s, 1 em cada 100 acima de 14,9 s (out a dez/2026).
+ * Envio calado por este tempo = conexão do número travada: a Evolution segue dizendo `open`, mas não
+ * manda nem recebe nada até o WhatsApp derrubá-la, uns 50 min depois. O normal é 6 s, e passar de 15 s é raro.
+ */
+export const STUCK_AFTER_MS = 45_000;
+
+/**
+ * Depois de religar, o envio preso leva até 60 s para voltar como erro da Evolution, que dá para tentar
+ * de novo: é o prazo em que o Baileys desiste de uma consulta ao WhatsApp. Abaixo dos 2 min do lease
+ * (claim_send_commands), com folga para gravar o desfecho.
  *
  * ponytail: enquanto um número trava, o loop de envio espera por ele e os outros esperam junto.
  * Com muitas lojas postando ao mesmo tempo, dar um loop por número.
  */
-export const SEND_TIMEOUT_MS = 90_000;
+export const SEND_TIMEOUT_MS = 110_000;
+
+/** Se religar não resolveu, insistir só faz o número cair e voltar à toa. */
+export const RESTART_COOLDOWN_MS = 10 * 60_000;
+
+/** Perguntar e religar não pode comer o prazo do envio que está esperando. */
+const INSTANCE_CALL_TIMEOUT_MS = 5_000;
+
+type InstanceReply = { error?: boolean; instance?: { state?: string } };
 
 /** A conexão nem abriu: a Evolution não recebeu o pedido. */
 const NEVER_REACHED = new Set([
@@ -111,13 +128,48 @@ export function createEvolutionSender(config: EvolutionSenderConfig): EvolutionS
   const baseUrl = config.baseUrl.replace(/\/+$/, "");
   const doFetch: FetchLike = config.fetchImpl ?? ((input, init) => fetch(input, init));
   const timeoutMs = config.timeoutMs ?? SEND_TIMEOUT_MS;
+  const restartedAt = new Map<string, number>();
+
+  /** Pergunta ou ordem sobre o número. A Evolution recusa com 200: `error: true` no restart, `null` nos ajustes. */
+  async function instanceCall(method: "GET" | "POST", path: string, instanceName: string): Promise<InstanceReply> {
+    const response = await doFetch(`${baseUrl}${path}/${encodeURIComponent(instanceName)}`, {
+      method,
+      headers: { apikey: config.apiKey },
+      signal: AbortSignal.timeout(INSTANCE_CALL_TIMEOUT_MS),
+    });
+    const reply = response.ok ? ((await response.json()) as InstanceReply | null) : null;
+    if (!reply || reply.error) throw new Error(`${path} recusado (${response.status})`);
+    return reply;
+  }
+
+  /**
+   * Religa só a conexão deste número (a sessão continua, não pede QR Code) COM o envio ainda esperando:
+   * o que estava preso volta como erro ("Connection Closed") e a fila manda de novo, uma vez só.
+   * Religar e desistir do envio não serve: ele ainda pode sair pela conexão nova.
+   */
+  async function restartIfStuck(instanceName: string): Promise<void> {
+    if (Date.now() - (restartedAt.get(instanceName) ?? -Infinity) < RESTART_COOLDOWN_MS) return;
+    const { instance } = await instanceCall("GET", "/instance/connectionState", instanceName);
+    if (instance?.state !== "open") return; // já está religando, ou esperando o QR Code
+    // A Evolution lê os ajustes no banco dela antes de reconectar. Com esse banco fora, o envio também fica
+    // calado, e religar mataria o número: ele perde a reconexão e segue `open` até reiniciarem a Evolution.
+    await instanceCall("GET", "/settings/find", instanceName);
+    restartedAt.set(instanceName, Date.now());
+    await instanceCall("POST", "/instance/restart", instanceName);
+    log.warn("número travado na Evolution: conexão religada", { instance_name: instanceName });
+  }
 
   /** POST comum a todos os envios: sem resposta vira status 0; !ok vira o status HTTP. */
-  async function post(path: string, body: unknown): Promise<void> {
+  async function post(action: string, instanceName: string, body: unknown): Promise<void> {
     const startedAt = Date.now();
+    const stuck = setTimeout(() => {
+      restartIfStuck(instanceName).catch((error: unknown) =>
+        log.warn("não deu para religar o número", { instance_name: instanceName, error: String(error) }),
+      );
+    }, config.stuckAfterMs ?? STUCK_AFTER_MS);
     let response: Response;
     try {
-      response = await doFetch(`${baseUrl}${path}`, {
+      response = await doFetch(`${baseUrl}/message/${action}/${encodeURIComponent(instanceName)}`, {
         method: "POST",
         headers: {
           apikey: config.apiKey,
@@ -130,6 +182,8 @@ export function createEvolutionSender(config: EvolutionSenderConfig): EvolutionS
       const { name, cause } = error as { name?: string; cause?: { code?: string } };
       const code = cause?.code ?? "";
       throw new EvolutionSendError(0, code || name, !NEVER_REACHED.has(code));
+    } finally {
+      clearTimeout(stuck);
     }
 
     if (!response.ok) {
@@ -148,7 +202,7 @@ export function createEvolutionSender(config: EvolutionSenderConfig): EvolutionS
       // Contrato v2.3.7 VERIFICADO no smoke da F1: { number, text } no topo.
       // `number` = número (dígitos) para pessoa, ou o jid inteiro (…@g.us) para
       // grupo — ver send-command.ts.
-      await post(`/message/sendText/${encodeURIComponent(instanceName)}`, {
+      await post("sendText", instanceName, {
         number,
         text,
         ...(opts?.mentionAll ? { mentionsEveryOne: true } : {}),
@@ -159,7 +213,7 @@ export function createEvolutionSender(config: EvolutionSenderConfig): EvolutionS
       // ⚠️ NÃO verificado contra a instância real ainda (o smoke da F1 só exercitou
       // sendText). Os nomes de campo seguem a API v2 documentada. Se o smoke e2e
       // acusar 400, o ajuste é AQUI — nada fora deste módulo depende do shape.
-      await post(`/message/sendMedia/${encodeURIComponent(instanceName)}`, {
+      await post("sendMedia", instanceName, {
         number,
         mediatype: input.mediatype,
         media: input.media,
@@ -175,7 +229,7 @@ export function createEvolutionSender(config: EvolutionSenderConfig): EvolutionS
       // `encoding: true` faz a Evolution converter pra ogg/opus — sem isso um mp3
       // vira arquivo de música em vez de nota de voz.
       // ⚠️ Mesmo aviso do sendMedia — shape a confirmar no smoke e2e.
-      await post(`/message/sendWhatsAppAudio/${encodeURIComponent(instanceName)}`, {
+      await post("sendWhatsAppAudio", instanceName, {
         number,
         audio: input.audio,
         encoding: true,
@@ -184,7 +238,7 @@ export function createEvolutionSender(config: EvolutionSenderConfig): EvolutionS
 
     async sendPoll(instanceName, number, input) {
       // ⚠️ Mesmo aviso do sendMedia — shape a confirmar no smoke e2e.
-      await post(`/message/sendPoll/${encodeURIComponent(instanceName)}`, {
+      await post("sendPoll", instanceName, {
         number,
         name: input.question,
         selectableCount: 1,

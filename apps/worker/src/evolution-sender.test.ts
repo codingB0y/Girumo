@@ -3,7 +3,13 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import test, { type TestContext } from "node:test";
 
-import { createEvolutionSender, EvolutionSendError, SEND_TIMEOUT_MS } from "./evolution-sender.js";
+import {
+  createEvolutionSender,
+  EvolutionSendError,
+  RESTART_COOLDOWN_MS,
+  SEND_TIMEOUT_MS,
+  STUCK_AFTER_MS,
+} from "./evolution-sender.js";
 
 type Captured = { url: string; init: RequestInit };
 
@@ -219,10 +225,122 @@ test("502/504 do gateway: na hora é a Evolution reiniciando (tenta de novo); de
   }
 });
 
-test("o prazo padrão do envio passa dos 60 s do Baileys e cabe nos 2 min do lease, com folga para gravar o desfecho", async (t) => {
-  assert.ok(SEND_TIMEOUT_MS > 60_000);
-  assert.ok(SEND_TIMEOUT_MS <= 100_000);
+test("os prazos: depois de religar, o envio preso tem os 60 s do Baileys para voltar, e tudo cabe nos 2 min do lease", async (t) => {
+  assert.ok(STUCK_AFTER_MS + 60_000 < SEND_TIMEOUT_MS);
+  assert.ok(SEND_TIMEOUT_MS <= 110_000);
   const prazo = t.mock.method(AbortSignal, "timeout");
+  const alarme = t.mock.method(globalThis, "setTimeout");
   await sendErrorOf({ fetchImpl: fakeFetch(new Response("boom", { status: 500 })) });
   assert.deepEqual(prazo.mock.calls.map((c) => c.arguments), [[SEND_TIMEOUT_MS]]);
+  assert.deepEqual(alarme.mock.calls.map((c) => c.arguments[1]), [STUCK_AFTER_MS]);
+});
+
+// --- número travado: a Evolution diz `open` e o envio não volta ---
+
+/**
+ * Evolution com a conexão travada, como a v2.3.7 inteira se comportou no laboratório de 28/12/2026: o envio
+ * fica sem resposta até religarem o número, e aí volta 400 "Connection Closed". As recusas também são as dela:
+ * status 200, com `null` quando o banco não responde e `error: true` quando não deu para religar.
+ */
+async function withStuckEvolution(
+  evolution: { state: string; databaseDown?: boolean; refusesRestart?: boolean },
+  run: (baseUrl: string, calls: string[]) => Promise<void>,
+): Promise<void> {
+  const calls: string[] = [];
+  const waiting: http.ServerResponse[] = [];
+  await withServer(
+    (req, res) => {
+      req.resume();
+      calls.push(`${req.method} ${req.url} ${req.headers.apikey}`);
+      if (req.url!.startsWith("/message/")) return void waiting.push(res);
+      const reply = (body: unknown) => res.writeHead(200).end(JSON.stringify(body));
+      if (req.url!.startsWith("/settings/find/")) return void reply(evolution.databaseDown ? null : { groupsIgnore: false });
+      if (req.url!.startsWith("/instance/connectionState/")) return void reply({ instance: { state: evolution.state } });
+      if (evolution.refusesRestart) return void reply({ error: true, message: "Error: boom" });
+      reply({ instance: { state: "open" } });
+      for (const stuck of waiting.splice(0)) stuck.writeHead(400).end('{"message":["Error: Connection Closed"]}');
+    },
+    (baseUrl) => run(baseUrl, calls),
+  );
+}
+
+const SEND = "POST /message/sendMedia/gr_abc k";
+const STATE = "GET /instance/connectionState/gr_abc k";
+const DATABASE = "GET /settings/find/gr_abc k";
+const RESTART = "POST /instance/restart/gr_abc k";
+
+test("envio calado com o número `open`: religa sem largar o envio, e o preso volta como erro que dá para repetir", async () => {
+  await withStuckEvolution({ state: "open" }, async (baseUrl, calls) => {
+    const err = await sendErrorOf({ baseUrl, stuckAfterMs: 20, timeoutMs: 5_000 });
+    assert.deepEqual(calls, [SEND, STATE, DATABASE, RESTART]);
+    assert.equal(err.status, 400);
+    assert.equal(err.unconfirmed, false);
+  });
+});
+
+test("número que já está religando, ou esperando o QR Code: não mexe", async () => {
+  for (const state of ["connecting", "close"]) {
+    await withStuckEvolution({ state }, async (baseUrl, calls) => {
+      const err = await sendErrorOf({ baseUrl, stuckAfterMs: 20, timeoutMs: 200 });
+      assert.deepEqual(calls, [SEND, STATE], state);
+      assert.equal(err.unconfirmed, true);
+    });
+  }
+});
+
+test("banco da Evolution fora: não religa, porque ela perderia a reconexão e o número ficaria morto", async () => {
+  await withStuckEvolution({ state: "open", databaseDown: true }, async (baseUrl, calls) => {
+    const err = await sendErrorOf({ baseUrl, stuckAfterMs: 20, timeoutMs: 200 });
+    assert.deepEqual(calls, [SEND, STATE, DATABASE]);
+    assert.equal(err.unconfirmed, true);
+  });
+});
+
+test("envio que responde a tempo não pergunta nem religa nada", async () => {
+  const calls: string[] = [];
+  await withServer(
+    (req, res) => {
+      calls.push(req.url!);
+      req.resume();
+      res.writeHead(201).end("{}");
+    },
+    async (baseUrl) => {
+      const sender = createEvolutionSender({ baseUrl, apiKey: "k", stuckAfterMs: 50 });
+      await sender.sendText("gr_abc", "12036@g.us", "oi");
+      await new Promise((r) => setTimeout(r, 120));
+      assert.deepEqual(calls, ["/message/sendText/gr_abc"]);
+    },
+  );
+});
+
+test("depois de religar, só religa de novo passado o intervalo; cada número conta o seu, e tentativa que não religou não conta", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000 });
+  const evolution = { state: "connecting", databaseDown: true };
+  await withStuckEvolution(evolution, async (baseUrl, calls) => {
+    const sender = createEvolutionSender({ baseUrl, apiKey: "k", stuckAfterMs: 20, timeoutMs: 200 });
+    const restarts = async (instanceName: string) => {
+      calls.length = 0;
+      await assert.rejects(() => sender.sendText(instanceName, "12036@g.us", "oi"));
+      return calls.filter((c) => c.includes("/restart/")).length;
+    };
+    assert.equal(await restarts("gr_abc"), 0);
+    evolution.state = "open";
+    assert.equal(await restarts("gr_abc"), 0);
+    evolution.databaseDown = false;
+    assert.equal(await restarts("gr_abc"), 1);
+    assert.equal(await restarts("gr_abc"), 0);
+    assert.equal(await restarts("gr_outro"), 1);
+    t.mock.timers.setTime(1_000 + RESTART_COOLDOWN_MS);
+    assert.equal(await restarts("gr_abc"), 1);
+  });
+});
+
+test("a Evolution recusou religar: o envio segue sem confirmação, e o log não diz que religou", async (t) => {
+  const logged = t.mock.method(console, "log", () => {});
+  await withStuckEvolution({ state: "open", refusesRestart: true }, async (baseUrl, calls) => {
+    const err = await sendErrorOf({ baseUrl, stuckAfterMs: 20, timeoutMs: 200 });
+    assert.deepEqual(calls, [SEND, STATE, DATABASE, RESTART]);
+    assert.equal(err.unconfirmed, true);
+  });
+  assert.deepEqual(logged.mock.calls.map((c) => JSON.parse(String(c.arguments[0])).msg), ["não deu para religar o número"]);
 });
