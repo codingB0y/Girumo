@@ -131,6 +131,10 @@ test("botão do cabeçalho e rodapé do cartão abrem o diálogo", () => {
     /^3 lançamentos · <button[^>]*>lançar<\/button>$/,
   );
   assert.match(renderToStaticMarkup(createElement(RodapeDoGasto, { quantos: 0, onLancar: noop })), /^nenhum lançamento · /);
+  assert.match(
+    renderToStaticMarkup(createElement(RodapeDoGasto, { quantos: 0, doFunil: true, onLancar: noop })),
+    /^o automático e, onde não há, o lançado · <button[^>]*>lançar<\/button>$/,
+  );
 });
 
 test("Editar fica desabilitado durante o envio, para o salvar que termina não apagar a edição nova", () => {

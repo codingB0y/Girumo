@@ -117,6 +117,7 @@ test("período do lançamento, começos para o gráfico e o rodapé do cartão",
   assert.equal(textoDoRodape(0), "nenhum lançamento");
   assert.equal(textoDoRodape(1), "1 lançamento");
   assert.equal(textoDoRodape(3), "3 lançamentos");
+  assert.equal(textoDoRodape(3, true), "o automático e, onde não há, o lançado");
 });
 
 test("guarda da resposta: só lançamentos com valor numérico e campanhas em texto", () => {
