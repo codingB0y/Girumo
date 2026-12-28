@@ -201,6 +201,16 @@ test("a Evolution respondeu com erro, na hora ou depois de um minuto: não saiu,
   }
 });
 
+test("a Evolution mandou e não conseguiu gravar no banco dela: pode ter saído; banco fora antes de mandar, não", async () => {
+  // Os dois corpos são da v2.3.7 com o banco derrubado de propósito, depois e antes de o post sair.
+  const depois =
+    '{"status":400,"error":"Bad Request","response":{"message":["PrismaClientKnownRequestError: \\nInvalid `this.prismaRepository.contact.findMany()` invocation in"]}}';
+  const antes =
+    '{"status":500,"error":"Internal Server Error","response":{"message":"\\nInvalid `this.prismaRepository.contact.findMany()` invocation in"}}';
+  assert.equal((await sendErrorOf({ fetchImpl: fakeFetch(new Response(depois, { status: 400 })) })).unconfirmed, true);
+  assert.equal((await sendErrorOf({ fetchImpl: fakeFetch(new Response(antes, { status: 500 })) })).unconfirmed, false);
+});
+
 test("502/504 do gateway: na hora é a Evolution reiniciando (tenta de novo); depois de segundos, ela caiu no meio", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 0 });
   for (const status of [502, 504]) {

@@ -94,6 +94,12 @@ const NEVER_REACHED = new Set([
 const GATEWAY_REFUSAL_MS = 5_000;
 
 /**
+ * A Evolution manda e só depois grava no banco dela. Se gravar falha, ela responde 400 com o nome do erro
+ * do Prisma, e o post já está no grupo. Banco fora ANTES de mandar volta 500, sem esse nome.
+ */
+const SENT_BUT_NOT_SAVED = /"PrismaClient\w+Error/;
+
+/**
  * Extrai uma mensagem curta do corpo de erro sem despejar o corpo inteiro
  * (a resposta da Evolution pode conter dados da instância).
  */
@@ -129,7 +135,11 @@ export function createEvolutionSender(config: EvolutionSenderConfig): EvolutionS
     if (!response.ok) {
       const detail = await response.text().catch(() => "");
       const droppedMidway = [502, 504].includes(response.status) && Date.now() - startedAt > GATEWAY_REFUSAL_MS;
-      throw new EvolutionSendError(response.status, safeDetail(detail), droppedMidway);
+      throw new EvolutionSendError(
+        response.status,
+        safeDetail(detail),
+        droppedMidway || SENT_BUT_NOT_SAVED.test(detail),
+      );
     }
   }
 

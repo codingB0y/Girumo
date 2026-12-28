@@ -19,6 +19,7 @@ Até aqui isso era aceito ("at-least-once", no comentário de `send-command.ts`)
 |---|---|---|
 | A conexão com a Evolution nem abriu, ou 502/504 na hora | não | tenta de novo, com espera crescente (como já era) |
 | A Evolution respondeu com erro | não | tenta de novo (como já era) |
+| A Evolution mandou e falhou ao gravar no banco dela (400 com `PrismaClient…Error`) | quase certo que sim | fecha com aviso, sem repetir |
 | Sem resposta em 90 s, conexão caída no meio, 502/504 depois de 5 s | não se sabe | fecha com aviso, sem tentar de novo |
 | Lease vencido (worker caiu, banco fora na hora de gravar) | não se sabe | fecha com aviso, sem tentar de novo |
 
@@ -46,7 +47,6 @@ A loja lê: "O WhatsApp não confirmou se o post chegou. Olhe no grupo antes de 
 
 - **Um número travado segura os outros.** O loop de envio espera o lote inteiro, agora por até 90 s. Com muitas lojas postando ao
   mesmo tempo, dar um loop por número.
-- **Erro da Evolution depois de mandar** (o banco dela fora, por exemplo) ainda conta como "não saiu" e tenta de novo. Raro, e já era assim.
 - **Limite de posts por grupo no dia e intervalo de 2 h** continuam sem contar `failed`, para a loja poder postar de novo na hora quando
   olhar no grupo e não achar. O preço: se o post tinha chegado, o próximo pode sair sem o intervalo.
 - **Evolution que cai nos primeiros 5 s com a mensagem já mandada.** Pelo gateway isso volta igual a uma Evolution reiniciando (502 na
