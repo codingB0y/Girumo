@@ -62,6 +62,8 @@ before(async () => {
     did: ["grupo", "pagina"], pages: ["loja-exemplo.com.br/vip"], origin: "etiqueta",
   };
   await inserir("journey_visits", [
+    // De antes do período: gasto só é repartido entre visitas quando o período começa com a loja já medindo.
+    { ...visita, id: randomUUID(), tenant_id: lojaA, visitor_id: id.g3, visit_key: CHAVE.replace("7k3f2", "2p6j5"), person_id: null, person_via: null, started_at: "2026-11-30T10:00:00-03:00" },
     { ...visita, id: id.v1, tenant_id: lojaA, visitor_id: id.g1, visit_key: CHAVE, person_id: id.um, person_via: "codigo", started_at: "2026-12-02T10:00:00-03:00" },
     { ...visita, id: randomUUID(), tenant_id: lojaA, visitor_id: id.g2, visit_key: CHAVE.replace("7k3f2", "8m4g3"), person_id: id.dois, person_via: "cadastro", started_at: "2026-12-03T10:00:00-03:00" },
     { ...visita, id: randomUUID(), tenant_id: lojaA, visitor_id: id.g3, visit_key: CHAVE.replace("7k3f2", "9n5h4"), person_id: null, person_via: null, started_at: "2026-12-04T10:00:00-03:00" },
