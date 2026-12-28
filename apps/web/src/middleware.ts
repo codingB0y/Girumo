@@ -36,6 +36,8 @@ const RATE_LIMITS: Record<string, number> = {
   // Fecha o login social: autentica pelo Bearer no handler, então precisa de
   // teto próprio para não virar oráculo de validação de token.
   "/api/auth/oauth-complete": 10,
+  // Senha nova pelo link do e-mail: também autentica pelo Bearer no handler. Sobra para errar a senha algumas vezes.
+  "/api/auth/reset-password": 10,
   // Webhook da Evolution: o teto só pega quem NÃO manda o secret certo
   // (`webhookSkipsIpLimit`). Com Upstash o balde é global e a Evolution manda as
   // lojas todas de um IP, então contar o tráfego autenticado aqui fazia dos 300

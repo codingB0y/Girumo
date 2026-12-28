@@ -7,6 +7,7 @@ import {
   linkDeRecuperacaoFalhou,
   mensagemDaNovaSenha,
   mensagemDoNovoEmail,
+  metodosDoToken,
   sessaoDeRecuperacao,
   tipoDaFalhaDeLogin,
 } from "./erros-do-auth";
@@ -73,4 +74,11 @@ test("sessão comum do navegador não libera o formulário de nova senha", () =>
   assert.equal(sessaoDeRecuperacao([{ method: "recovery", timestamp: agora - JANELA_DA_RECUPERACAO_S - 1 }], agora), false);
   // Formato RFC 8176 (só com hook customizado de token): sem horário, não prova que é recente.
   assert.equal(sessaoDeRecuperacao(["recovery"], agora), false);
+});
+
+test("métodos do token: lê o amr em base64url, com acento no meio, e token ilegível não tem nenhum", () => {
+  const amr = [{ method: "otp", timestamp: 1 }];
+  const corpo = Buffer.from(JSON.stringify({ amr, user_metadata: { name: "Conceição ÿ?>" } })).toString("base64url");
+  assert.deepEqual(metodosDoToken(`x.${corpo}.y`), amr);
+  for (const ruim of ["", "a", "x.%%%.y", `x.${Buffer.from("{}").toString("base64url")}.y`]) assert.deepEqual(metodosDoToken(ruim), []);
 });

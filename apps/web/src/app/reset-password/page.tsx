@@ -3,13 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { AuthShellVitrine as AuthShell } from "@/components/auth/auth-shell-vitrine";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { tirarSessaoSupabase } from "@/lib/supabase/client";
+import { getClienteDaRecuperacao } from "@/lib/supabase/cliente-da-recuperacao";
 import { CLASSES_DA_PORTA } from "@/lib/painel/auth-classes";
-import { linkDeRecuperacaoFalhou, mensagemDaNovaSenha, sessaoDeRecuperacao } from "@/lib/auth/erros-do-auth";
+import { linkDeRecuperacaoFalhou, metodosDoToken, sessaoDeRecuperacao } from "@/lib/auth/erros-do-auth";
 
 type EstadoDoLink = "conferindo" | "valido" | "vencido";
 
@@ -17,6 +17,8 @@ export default function ResetPasswordPage() {
   const c = CLASSES_DA_PORTA;
   const router = useRouter();
   const [link, setLink] = useState<EstadoDoLink>("conferindo");
+  /** O token da sessão do link: fica só na memória desta aba. */
+  const [token, setToken] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
@@ -35,12 +37,12 @@ export default function ResetPasswordPage() {
       setLink("vencido");
       return;
     }
-    getSupabaseBrowserClient()
-      .auth.mfa.getAuthenticatorAssuranceLevel()
-      .then(({ data }) =>
-        setLink(sessaoDeRecuperacao(data?.currentAuthenticationMethods ?? [], Date.now() / 1000) ? "valido" : "vencido"),
-      )
-      .catch(() => setLink("vencido"));
+    void (async () => {
+      const { data } = await getClienteDaRecuperacao().auth.getSession();
+      const doLink = data.session?.access_token ?? "";
+      setToken(doLink);
+      setLink(sessaoDeRecuperacao(metodosDoToken(doLink), Date.now() / 1000) ? "valido" : "vencido");
+    })().catch(() => setLink("vencido"));
   }, []);
 
   async function submit(e: React.FormEvent) {
@@ -49,15 +51,31 @@ export default function ResetPasswordPage() {
     setLoading(true);
     setError("");
 
-    const { error: updateError } = await getSupabaseBrowserClient().auth.updateUser({ password });
-
-    if (updateError) {
-      if (isAuthSessionMissingError(updateError)) setLink("vencido");
-      else setError(mensagemDaNovaSenha(updateError));
+    try {
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ password }),
+      });
+      if (!res.ok) {
+        const { error: motivo } = (await res.json().catch(() => ({}))) as { error?: string };
+        if (res.status === 401) setLink("vencido");
+        else setError(motivo || "Não foi possível salvar a senha. Tente de novo.");
+        setLoading(false);
+        return;
+      }
+    } catch {
+      setError("Erro de conexão. Tente de novo.");
       setLoading(false);
       return;
     }
 
+    // A entrada que estava neste navegador também caiu.
+    try {
+      tirarSessaoSupabase(window.localStorage);
+    } catch {
+      // localStorage bloqueado: não há sessão guardada.
+    }
     router.replace("/login");
     router.refresh();
   }
