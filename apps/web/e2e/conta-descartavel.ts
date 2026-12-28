@@ -67,8 +67,10 @@ export async function criarConta(banco: SupabaseClient): Promise<ContaDescartave
   return { userId: data.user.id, email, senha };
 }
 
-/** A adesão e o corte de sessão caem junto, pela FK. */
+/** A adesão cai junto, pela FK; o corte de sessão não tem uma. */
 export async function apagarConta(banco: SupabaseClient, userId: string): Promise<void> {
+  const { error: erroDoCorte } = await banco.from("session_revocations").delete().eq("auth_user_id", userId);
+  if (erroDoCorte) throw new Error(`session_revocations: ${erroDoCorte.message}`);
   const { error } = await banco.auth.admin.deleteUser(userId);
   if (error) throw new Error(`deleteUser: ${error.message}`);
 }
