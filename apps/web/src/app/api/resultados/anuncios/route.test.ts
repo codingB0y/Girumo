@@ -24,6 +24,12 @@ const RELATORIO = {
   por_dia: [{ dia: "2026-10-10", cadastros: 6, entraram: 4 }],
   fora: { entradas_sem_cadastro: 2, pedidos_sem_origem: 1, vendido_sem_origem: 90 },
 };
+/** O link do anúncio só traz o número do conjunto. */
+const CONJUNTO = "120210000000000021";
+const COM_NUMERO = {
+  ...RELATORIO,
+  linhas: RELATORIO.linhas.map((l) => (l.nivel === "anuncio" ? { ...l, conjunto: CONJUNTO } : l)),
+};
 const ZERADO = {
   ...RELATORIO,
   total: { ...RELATORIO.total, cadastros: 0, foram: 0, entraram: 0, ja_membros: 0, compradores: 0, pedidos: 0, vendido: 0 },
@@ -38,6 +44,7 @@ let rpc: { status: number; corpo: unknown } = { status: 200, corpo: RELATORIO };
 let capturasDoSite: unknown[] = [];
 let capturasDePagina: unknown[] = [];
 let jornadaLigada = false;
+let nomesCaem = false;
 /** A lista do plano; `null` é a loja de antes dos planos P, M e G. */
 let lista: string[] | null = null;
 let planoCai = false;
@@ -59,6 +66,7 @@ const supabase = createServer((req, res) => {
     }
     else if (chave === "POST /rest/v1/rpc/journey_spend") [status, corpo] = [200, [{ campaign: "C1", cost: 70 }, { campaign: "Só automática", cost: 30 }]];
     else if (chave === "POST /rest/v1/rpc/journey_rel_match") [status, corpo] = [200, [{ numeros: "", texto: "C1", campanha: null }]];
+    else if (chave === "GET /rest/v1/ad_entities") [status, corpo] = nomesCaem ? [500, { message: "fora do ar" }] : [200, [{ external_id: CONJUNTO, name: "Público aberto" }]];
     else if (chave === "GET /rest/v1/site_captures") [status, corpo] = [200, capturasDoSite];
     else if (chave === "GET /rest/v1/lp_captures") [status, corpo] = [200, capturasDePagina];
     res.setHeader("Content-Type", "application/json");
@@ -85,6 +93,7 @@ beforeEach(() => {
   capturasDoSite = [];
   capturasDePagina = [];
   jornadaLigada = false;
+  nomesCaem = false;
   lista = null;
   planoCai = false;
 });
@@ -225,6 +234,29 @@ test("com a Jornada o gasto é o do funil, da loja da sessão, e o operador cont
   const semGasto = await (await GET(pedir("?jornada=1"))).json();
   assert.equal(semGasto.relatorio.total.gasto, null);
   assert.equal(chamadas.some((c) => c.url.pathname.includes("journey_")), false);
+});
+
+test("com a Jornada, o número do conjunto sai com o nome da conta, também para o operador; sem ela, nem é perguntado", async () => {
+  rpc = { status: 200, corpo: COM_NUMERO };
+  type Linha = { nivel: string; conjunto: string | null; nomes?: unknown };
+  const doAnuncio = async (busca: string) => {
+    const r = await GET(pedir(busca));
+    assert.equal(r.status, 200);
+    return ((await r.json()).relatorio.linhas as Linha[]).filter((l) => l.nivel === "anuncio").map((l) => [l.conjunto, l.nomes]);
+  };
+  const perguntas = () => chamadas.filter((c) => c.url.pathname === "/rest/v1/ad_entities");
+  assert.deepEqual(await doAnuncio("?jornada=1"), [[CONJUNTO, undefined]]);
+  assert.equal(perguntas().length, 0);
+
+  jornadaLigada = true;
+  for (papel of ["owner", "operator"]) {
+    chamadas.length = 0;
+    assert.deepEqual(await doAnuncio("?jornada=1"), [[CONJUNTO, { conjunto: "Público aberto" }]], papel);
+    assert.deepEqual(perguntas().map((c) => [c.url.searchParams.get("tenant_id"), c.url.searchParams.get("external_id")]), [["eq.loja-b", `in.(${CONJUNTO})`]]);
+  }
+
+  nomesCaem = true;
+  assert.deepEqual(await doAnuncio("?jornada=1"), [[CONJUNTO, undefined]], "sem os nomes, a aba sai com os números");
 });
 
 const PEDIDO = "?de=2026-09-11&ate=2026-10-10";

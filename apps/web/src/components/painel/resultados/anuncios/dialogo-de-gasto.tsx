@@ -51,10 +51,10 @@ export function BotaoLancarGasto({ onClick }: { onClick: () => void }) {
 }
 
 /** Rodapé do cartão "Gasto lançado" (encaixe `rodapeDoGasto`): "3 lançamentos · lançar". */
-export function RodapeDoGasto({ quantos, onLancar }: { quantos: number; onLancar: () => void }) {
+export function RodapeDoGasto({ quantos, doFunil, onLancar }: { quantos: number; doFunil?: boolean; onLancar: () => void }) {
   return (
     <>
-      {`${textoDoRodape(quantos)} · `}
+      {`${textoDoRodape(quantos, doFunil)} · `}
       <button
         type="button"
         onClick={onLancar}

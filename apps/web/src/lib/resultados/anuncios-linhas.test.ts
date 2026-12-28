@@ -248,6 +248,21 @@ test("rótulos, caminho e chave da linha", () => {
   assert.deepEqual(chaveDaLinha(A1), { campanha: G, conjunto: S1, anuncio: "Verão Kids — vídeo 15s" });
 });
 
+test("com o nome que está na conta, a linha mostra o nome e continua com o número na chave", () => {
+  const numero = "120210000000000021";
+  const nomes = { conjunto: "Público aberto", anuncio: "Vídeo novo" };
+  const linhas = LINHAS.map((l) => (l.conjunto === S1 ? { ...l, conjunto: numero, nomes } : l));
+  const conjunto = arvoreDasLinhas(linhas)[0].filhos.find((s) => s.linha.conjunto === numero)!;
+  assert.equal(conjunto.rotulo, "Público aberto");
+  assert.equal(conjunto.chave, JSON.stringify(["conjunto", G, numero, null]));
+  const [anuncio] = conjunto.filhos;
+  assert.equal(anuncio.rotulo, "Vídeo novo");
+  assert.equal(caminhoDaLinha(anuncio.linha), `${G} › Público aberto`);
+  assert.equal(chaveDaLinha(anuncio.linha).conjunto, numero);
+  // Só o conjunto tem nome na conta: o anúncio fica com o texto do link.
+  assert.equal(rotuloDaLinha({ ...anuncio.linha, nomes: { conjunto: "Público aberto" } }), anuncio.linha.anuncio);
+});
+
 test("resumo da linha no cartão aberto", () => {
   assert.equal(legivel(resumoDaLinha(A1)), "141 cadastros · 16 compraram · R$ 7.920");
   assert.equal(legivel(resumoDaLinha(linha("anuncio", "C", "S", "A", [1, 1, 1, 1], 50))), "1 cadastro · 1 comprou · R$ 50");

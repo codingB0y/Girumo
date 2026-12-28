@@ -29,6 +29,9 @@ const pedidosPorEmail = contagem.optional();
 /** Conversas que a Meta informa. Não vem do SQL do funil: entra junto do gasto, só quando há alguma no período. */
 const conversas = contagem.optional();
 
+/** O nome que a conta dá ao conjunto e ao anúncio de que o link só traz o número. Também não vem do SQL do funil. */
+const nomes = z.object({ conjunto: z.string().optional(), anuncio: z.string().optional() }).optional();
+
 const linhaSchema = z.object({
   nivel: z.enum(["campanha", "conjunto", "anuncio"]),
   campanha: z.string().nullable(),
@@ -44,6 +47,7 @@ const linhaSchema = z.object({
   vendido,
   gasto: gasto.nullable(),
   conversas,
+  nomes,
 });
 
 const relatorioSchema = z.object({

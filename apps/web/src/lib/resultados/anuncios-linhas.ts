@@ -51,17 +51,19 @@ export function alternado(abertos: ReadonlySet<string>, chave: string): Readonly
   return novo;
 }
 
-type Nomes = Pick<LinhaRelatorio, "nivel" | "campanha" | "conjunto" | "anuncio">;
+type Nomes = Pick<LinhaRelatorio, "nivel" | "campanha" | "conjunto" | "anuncio" | "nomes">;
+
+const nomeDoConjunto = (l: Nomes) => l.nomes?.conjunto ?? l.conjunto ?? SEM_CONJUNTO;
 
 export function rotuloDaLinha(l: Nomes): string {
   if (l.nivel === "campanha") return l.campanha ?? SEM_CAMPANHA;
-  if (l.nivel === "conjunto") return l.conjunto ?? SEM_CONJUNTO;
-  return l.anuncio ?? SEM_ANUNCIO;
+  if (l.nivel === "conjunto") return nomeDoConjunto(l);
+  return l.nomes?.anuncio ?? l.anuncio ?? SEM_ANUNCIO;
 }
 
 /** "Campanha › Conjunto", acima do nome do anúncio na gaveta. */
 export function caminhoDaLinha(l: Nomes): string {
-  return `${l.campanha ?? SEM_CAMPANHA} › ${l.conjunto ?? SEM_CONJUNTO}`;
+  return `${l.campanha ?? SEM_CAMPANHA} › ${nomeDoConjunto(l)}`;
 }
 
 export function chaveDaLinha(l: Nomes): ChaveDoAnuncio {

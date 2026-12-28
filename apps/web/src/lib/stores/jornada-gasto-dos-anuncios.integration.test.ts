@@ -6,6 +6,7 @@ import { lerRelatorioAnuncios } from "@/lib/resultados/relatorio-anuncios";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import { relatorioComGastoDaJornada } from "./jornada-gasto-dos-anuncios";
+import { nomesDosAnuncios } from "./jornada-nomes-dos-anuncios";
 
 /**
  * A aba Anúncios contra o banco de verdade (Jornada T10), em duas lojas criadas aqui e apagadas no fim: o cadastro que traz o
@@ -94,6 +95,14 @@ test("o número do link acha a campanha da conta, em quantos pares a loja tiver"
       ["muitos", MUITOS, 10], ["Parada", 0, 5], ["promo-natal", 3, 70], ["sem-numero", 1, null], ["zz-ultima", 1, 7],
     ],
   });
+});
+
+test("o nome de cada conjunto e anúncio, em quantos números a loja tiver, e nada de outra loja", { skip: PULAR }, async () => {
+  const numeros = [numero(21), numero(5021), ...Array.from({ length: MUITOS }, (_, i) => numero(1000 + i)), numero(41), numero(99)];
+  const nomes = await nomesDosAnuncios(id.a, numeros);
+  assert.equal(nomes.size, MUITOS + 2);
+  assert.deepEqual([nomes.get(numero(21)), nomes.get(numero(5021)), nomes.get(numero(1999))], ["Conjunto 21", "Anúncio 21", "Conjunto 1999"]);
+  assert.deepEqual([...(await nomesDosAnuncios(id.b, [numero(21), numero(41)]))], [[numero(41), "Conjunto 41"]]);
 });
 
 test("conta fora da soma: vale o lançado à mão com o nome do link, e o número de outra loja não liga nada", { skip: PULAR }, async () => {

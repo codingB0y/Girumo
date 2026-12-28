@@ -99,6 +99,8 @@ export type CartaoDaFaixa = {
 
 /** Quem não tem `ads:manage` recebe o gasto `null` (spec §3): o cartão diz por quê, sem link de lançar. */
 const GASTO_ESCONDIDO = "só o dono e a administração veem o gasto";
+/** De onde vem o gasto da loja com a Jornada. */
+export const GASTO_DO_FUNIL = "o automático e, onde não há, o lançado";
 
 /**
  * Os três números do topo (spec §4): gasto lançado, vendido, retorno. `jornada`: o gasto é o do funil, também o automático.
@@ -122,7 +124,7 @@ export function faixaDoTotal(
           ? GASTO_ESCONDIDO
           : !temGasto
             ? "nenhum gasto lançado no período"
-            : jornada ? "o automático e, onde não há, o lançado" : "proporcional aos dias do período",
+            : jornada ? GASTO_DO_FUNIL : "proporcional aos dias do período",
       sucesso: false,
     },
     {

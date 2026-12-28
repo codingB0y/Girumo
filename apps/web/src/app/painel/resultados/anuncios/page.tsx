@@ -121,7 +121,13 @@ export default function PainelResultadosAnuncios() {
         }
         acoesDoCabecalho={lancaGasto ? <BotaoLancarGasto onClick={abrir} /> : undefined}
         rodapeDoGasto={
-          lancaGasto && gasto ? <RodapeDoGasto quantos={gasto.lancamentos.length} onLancar={abrir} /> : undefined
+          lancaGasto && gasto ? (
+            <RodapeDoGasto
+              quantos={gasto.lancamentos.length}
+              doFunil={daJornada && (resposta?.relatorio.total.gasto ?? 0) > 0}
+              onLancar={abrir}
+            />
+          ) : undefined
         }
         iniciosDeGasto={lancaGasto ? inicios : undefined}
         conexoes={

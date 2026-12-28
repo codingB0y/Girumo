@@ -1,5 +1,5 @@
 // apps/web/src/lib/resultados/gasto-de-anuncio.ts
-import { contagem, custo, diaMes, duasCasas, type InicioDeGasto } from "@/lib/resultados/anuncios-tela";
+import { contagem, custo, diaMes, duasCasas, GASTO_DO_FUNIL, type InicioDeGasto } from "@/lib/resultados/anuncios-tela";
 import { dataValida, diasEntre, type Periodo } from "@/lib/resultados/periodo-anuncios";
 import type { LinhaRelatorio } from "@/lib/resultados/relatorio-anuncios";
 
@@ -137,8 +137,12 @@ export function iniciosDosLancamentos(lancamentos: readonly LancamentoDeGasto[])
   return lancamentos.map((l) => ({ dia: l.starts_on, campanha: l.utm_campaign }));
 }
 
-/** Rodapé do cartão "Gasto lançado" (mockup Main: "3 lançamentos · lançar"). */
-export function textoDoRodape(quantos: number): string {
+/**
+ * Rodapé do cartão do gasto (mockup Main: "3 lançamentos · lançar"). `doFunil`: há gasto, e ele é o da Jornada, que pode ter
+ * vindo todo da conta de anúncios. Contar só os lançamentos diria que a loja digitou o que está ali.
+ */
+export function textoDoRodape(quantos: number, doFunil = false): string {
+  if (doFunil) return GASTO_DO_FUNIL;
   return quantos === 0 ? "nenhum lançamento" : contagem(quantos, "lançamento", "lançamentos");
 }
 
