@@ -6,7 +6,7 @@ import { AuthShellVitrine as AuthShell } from "@/components/auth/auth-shell-vitr
 import { Button } from "@/components/ui/button";
 import { CLASSES_DA_PORTA } from "@/lib/painel/auth-classes";
 
-type Estado = { tela: "abrindo" | "confirmar" | "vencido" } | { tela: "feito"; etapa: "atual" | "novo"; email: string };
+type Estado = { tela: "abrindo" | "confirmar" | "vencido" | "de-outra-conta" } | { tela: "feito"; etapa: "atual" | "novo"; email: string };
 
 /** O código do link: sai do endereço na hora, e fica só na memória desta aba. */
 let codigo = "";
@@ -47,9 +47,9 @@ export default function ConfirmEmailPage() {
       if (res.ok && corpo.etapa && corpo.email) {
         codigo = "";
         setEstado({ tela: "feito", etapa: corpo.etapa, email: corpo.email });
-      } else if (res.status === 401) {
+      } else if (res.status === 401 || res.status === 409) {
         codigo = "";
-        setEstado({ tela: "vencido" });
+        setEstado({ tela: res.status === 401 ? "vencido" : "de-outra-conta" });
       } else {
         setErro(corpo.error || "Não deu para confirmar. Tente de novo.");
       }
@@ -60,11 +60,14 @@ export default function ConfirmEmailPage() {
     }
   }
 
-  if (estado.tela === "vencido") {
+  if (estado.tela === "vencido" || estado.tela === "de-outra-conta") {
+    const vencido = estado.tela === "vencido";
     return (
-      <AuthShell title="Link vencido" subtitle="Este link não vale mais">
+      <AuthShell title={vencido ? "Link vencido" : "Não deu para trocar"} subtitle={vencido ? "Este link não vale mais" : "Este e-mail já é usado por outra conta"}>
         <div className="space-y-4">
-          <p className={c.texto}>Peça a troca de novo em Configurações, na aba Conta.</p>
+          <p className={c.texto}>
+            {vencido ? "Peça a troca de novo em Configurações, na aba Conta." : "Peça a troca para outro e-mail em Configurações, na aba Conta."}
+          </p>
           <Link href="/painel/configuracoes?secao=conta" className={c.primario}>
             Ir para Configurações
           </Link>

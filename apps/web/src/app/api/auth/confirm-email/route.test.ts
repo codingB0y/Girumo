@@ -14,13 +14,17 @@ type Chamada = { metodo: string; caminho: string; url: URL; corpo: Record<string
 
 const LOJA = "11111111-1111-4111-8111-111111111111";
 const SEGREDO = "segredo-do-teste";
-const [ATUAL, NOVO] = ["dona@loja.test", "nova@loja.test"];
+const ATUAL = "dona@loja.test";
+/** Outro a cada teste: o teto por endereço mora na memória do processo. */
+let NOVO = "";
+let quantos = 0;
+const pedidoFeito = () => ({ email: ATUAL, new_email: NOVO, email_change_sent_at: "2026-12-28T12:00:00Z" });
 
 const chamadas: Chamada[] = [];
 const emails: { to: string; subject: string; html: string }[] = [];
 const logs: string[] = [];
 let pessoa = "";
-let login: { email: string; new_email?: string } | null = null;
+let login: { email: string; new_email?: string; email_change_sent_at?: string } | null = null;
 let corte: string | null = null;
 let falhaDaLeitura: Falha | null = null;
 let falhaDaTroca: Falha | null = null;
@@ -92,7 +96,8 @@ beforeEach(() => {
   chamadas.length = emails.length = logs.length = 0;
   // Outra pessoa a cada teste: o teto por hora mora na memória do processo.
   pessoa = randomUUID();
-  login = { email: ATUAL, new_email: NOVO };
+  NOVO = `nova${quantos++}@loja.test`;
+  login = pedidoFeito();
   corte = falhaDaLeitura = falhaDaTroca = null;
   falhaDoCorte = falhaDaCopia = tomado = resendRecusa = false;
 });
@@ -140,7 +145,7 @@ test("o primeiro link manda o segundo para o endereço novo, e não troca nada",
   assert.doesNotMatch(JSON.stringify(em("/rest/v1/logs")[0].corpo) + logs.join(), new RegExp(`${NOVO}|${ATUAL}|${cod}`));
 });
 
-test("o segundo troca o login e a cópia em todas as lojas da pessoa, e não vale de novo", async () => {
+test("o segundo troca o login e a cópia em todas as lojas da pessoa", async () => {
   const cod = codigo("novo");
   assert.deepEqual(await confirmar(cod), { status: 200, corpo: { ok: true, etapa: "novo", email: NOVO } });
   assert.deepEqual(trocas()[0].corpo, { email: NOVO, email_confirm: true });
@@ -150,25 +155,58 @@ test("o segundo troca o login e a cópia em todas as lojas da pessoa, e não val
   assert.equal(emails.length, 0);
 
   chamadas.length = 0;
-  for (const velho of [cod, codigo("atual")]) assert.deepEqual(await confirmar(velho), VENCIDO);
+  assert.deepEqual(await confirmar(codigo("atual")), VENCIDO);
+  nadaMudou();
+});
+
+test("o segundo tocado de novo depois da troca: diz que está pronto e só refaz a cópia, sem tocar no login", async () => {
+  // A resposta que se perdeu no caminho: a pessoa tenta de novo, e o e-mail já é o novo.
+  login = { email: NOVO };
+  assert.deepEqual(await confirmar(codigo("novo")), { status: 200, corpo: { ok: true, etapa: "novo", email: NOVO } });
+  assert.deepEqual([trocas(), emails], [[], []]);
+  assert.deepEqual(em("/rest/v1/users", "PATCH")[0].corpo, { email: NOVO });
+
+  // Trocou outra vez depois: o link antigo não desfaz.
+  login = { email: "terceiro@loja.test", new_email: "terceiro@loja.test" };
+  chamadas.length = 0;
+  assert.deepEqual(await confirmar(codigo("novo")), VENCIDO);
   nadaMudou();
 });
 
 test("outro pedido no meio, login que já mudou ou conta apagada: os dois links morrem", async () => {
-  for (const agora of [{ email: ATUAL, new_email: "outro@loja.test" }, { email: ATUAL }, { email: "mudou@loja.test", new_email: NOVO }, null]) {
+  for (const agora of [{ ...pedidoFeito(), new_email: "outro@loja.test" }, { ...pedidoFeito(), new_email: undefined }, { ...pedidoFeito(), email: "mudou@loja.test" }, null]) {
     login = agora;
     for (const etapa of ["atual", "novo"] as const) assert.deepEqual(await confirmar(codigo(etapa)), VENCIDO, JSON.stringify(agora));
     nadaMudou();
   }
 });
 
-test("senha trocada depois de o segundo link sair: ele morre; antes, não", async () => {
+test("senha trocada depois de o link sair: os dois morrem; antes, não", async () => {
   const saiu = Date.now() - 60_000;
-  corte = new Date(saiu + 1).toISOString();
-  assert.deepEqual(await confirmar(codigo("novo", {}, saiu)), VENCIDO);
-  nadaMudou();
+  for (const etapa of ["atual", "novo"] as const) {
+    corte = new Date(saiu + 1).toISOString();
+    assert.deepEqual(await confirmar(codigo(etapa, {}, saiu)), VENCIDO);
+    // Sem o corte gravado, o Auth também conta: ele esquece a hora do pedido quando a senha muda.
+    corte = null;
+    login = { email: ATUAL, new_email: NOVO };
+    assert.deepEqual(await confirmar(codigo(etapa, {}, saiu)), VENCIDO);
+    nadaMudou();
+    login = pedidoFeito();
+  }
   corte = new Date(saiu - 1).toISOString();
-  assert.equal((await confirmar(codigo("novo", {}, saiu))).status, 200);
+  for (const etapa of ["atual", "novo"] as const) assert.equal((await confirmar(codigo(etapa, {}, saiu))).status, 200);
+});
+
+test("até 3 envios por hora para o mesmo endereço, mesmo vindo de contas diferentes", async () => {
+  const novo = "estranha@loja.test";
+  const respostas = [];
+  for (let n = 0; n < 4; n++) {
+    pessoa = randomUUID();
+    login = { ...pedidoFeito(), new_email: novo };
+    respostas.push((await confirmar(codigo("atual", { novo }))).status);
+  }
+  assert.deepEqual(respostas, [200, 200, 200, 429]);
+  assert.equal(emails.length, 3);
 });
 
 test("Auth ou banco fora do ar: 503, e não 'link vencido'; nada muda", async () => {

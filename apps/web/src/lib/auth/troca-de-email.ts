@@ -1,6 +1,8 @@
 import "server-only";
+import { createHash } from "node:crypto";
+
 import { emitirCodigo, lerCodigo, type CodigoLido, type Etapa, type PedidoDeTroca } from "@/lib/auth/codigo-da-troca-de-email";
-import { MENSAGEM_DE_LIMITE, mensagemDoNovoEmail, tipoDaFalhaDeLogin } from "@/lib/auth/erros-do-auth";
+import { mensagemDoNovoEmail, tipoDaFalhaDeLogin } from "@/lib/auth/erros-do-auth";
 import { lojaDoRegistro } from "@/lib/auth/link-de-recuperacao";
 import { sessionsRevokedAt } from "@/lib/auth/session-revocation-store";
 import { sendEmail } from "@/lib/email/send";
@@ -26,14 +28,15 @@ export type FalhaDaTroca = { error: string; status: number };
 type AuthError = { status?: number; code?: string; message?: string };
 
 const VENCIDO: FalhaDaTroca = { error: "Link vencido. Peça a troca de novo em Configurações, na aba Conta.", status: 401 };
+const NO_TETO: FalhaDaTroca = { error: "Você já tentou 3 vezes. Espere 1 hora e peça a troca de novo.", status: 429 };
 const NAO_SAIU: FalhaDaTroca = { error: "O e-mail não saiu. Espere um pouco e tente de novo.", status: 503 };
 const NAO_TROCOU: FalhaDaTroca = { error: mensagemDoNovoEmail({}), status: 503 };
 
 const segredo = () => resolveSecret("AUTH_SECRET", process.env.AUTH_SECRET, process.env.NODE_ENV, "dz-dev-secret-troque-em-producao");
 
 /** `maxSeFalhar`: com o Upstash lento, a biblioteca deixaria passar. */
-const passouDoTeto = (etapa: Etapa, authUserId: string) =>
-  checkRateLimit(`troca-de-email:${etapa}:${authUserId}`, POR_HORA, UMA_HORA_MS, { maxSeFalhar: POR_HORA });
+const passouDoTeto = (balde: Etapa | "destino", quem: string) =>
+  checkRateLimit(`troca-de-email:${balde}:${quem}`, POR_HORA, UMA_HORA_MS, { maxSeFalhar: POR_HORA });
 
 /** O código vai no fragmento (`#`), que o navegador não manda ao servidor: não aparece em log. */
 function linkDaTroca(pedido: PedidoDeTroca): string {
@@ -52,7 +55,7 @@ export async function pedirTrocaDeEmail(
   novo: string,
 ): Promise<FalhaDaTroca | null> {
   if (novo === atual.toLowerCase()) return { error: "Este já é o e-mail da sua conta.", status: 400 };
-  if (await passouDoTeto("atual", authUserId)) return { error: MENSAGEM_DE_LIMITE, status: 429 };
+  if (await passouDoTeto("atual", authUserId)) return NO_TETO;
 
   const erro = await registrarNoAuth(atual, novo);
   if (erro) {
@@ -77,31 +80,40 @@ export async function confirmarTrocaDeEmail(codigo: string | null): Promise<{ et
     return NAO_TROCOU;
   }
   const atual = data.user?.email;
+  // Já trocou, e a resposta se perdeu ou o link foi aberto de novo: "vencido" mandaria pedir uma troca que já aconteceu.
+  if (lido.etapa === "novo" && atual?.toLowerCase() === lido.novo) {
+    await atualizarCopia(lido);
+    return { etapa: "novo", email: lido.novo };
+  }
   if (!atual || !lido.saiDe(atual) || data.user?.new_email?.toLowerCase() !== lido.novo) return VENCIDO;
+
+  // Senha trocada depois de o link sair: é o que o primeiro e-mail manda fazer se não foi a pessoa, e os dois morrem. O Auth
+  // esquece a hora do pedido quando a senha muda, por qualquer caminho; o corte cobre também quem saiu da conta. Aqui, ao
+  // contrário das sessões, banco fora do ar recusa.
+  if (!data.user?.email_change_sent_at) return VENCIDO;
+  let corte: number | null;
+  try {
+    corte = await sessionsRevokedAt(lido.authUserId);
+  } catch {
+    console.error("[auth] troca de e-mail: o corte das sessões não foi lido");
+    return NAO_TROCOU;
+  }
+  if (corte !== null && lido.emitidoEm <= corte) return VENCIDO;
 
   const falha = lido.etapa === "atual" ? await mandarSegundoLink(lido, atual) : await trocar(lido, atual);
   return falha ?? { etapa: lido.etapa, email: lido.novo };
 }
 
 async function mandarSegundoLink({ authUserId, novo }: CodigoLido, atual: string): Promise<FalhaDaTroca | null> {
-  if (await passouDoTeto("novo", authUserId)) return { error: MENSAGEM_DE_LIMITE, status: 429 };
+  // Por pessoa e por endereço: várias contas juntas também não enchem a caixa de uma pessoa estranha.
+  if (await passouDoTeto("novo", authUserId)) return NO_TETO;
+  if (await passouDoTeto("destino", createHash("sha256").update(novo).digest("hex"))) return NO_TETO;
   const link = linkDaTroca({ authUserId, atual, novo, etapa: "novo" });
   const tenantId = await lojaDoRegistro(authUserId, "troca de e-mail");
   return (await sendEmail({ to: novo, ...trocaDeEmailNoNovo(link), tenantId, kind: "troca_de_email_novo" })) ? null : NAO_SAIU;
 }
 
-async function trocar({ authUserId, novo, emitidoEm }: CodigoLido, atual: string): Promise<FalhaDaTroca | null> {
-  // Trocar a senha é o que o primeiro e-mail manda fazer se não foi a pessoa: o segundo link, que já saiu, morre junto. Aqui, ao
-  // contrário das sessões, banco fora do ar recusa.
-  let corte: number | null;
-  try {
-    corte = await sessionsRevokedAt(authUserId);
-  } catch {
-    console.error("[auth] troca de e-mail: o corte das sessões não foi lido");
-    return NAO_TROCOU;
-  }
-  if (corte !== null && emitidoEm <= corte) return VENCIDO;
-
+async function trocar({ authUserId, novo }: CodigoLido, atual: string): Promise<FalhaDaTroca | null> {
   const supabase = getSupabaseAdmin();
   const { error } = await supabase.auth.admin.updateUserById(authUserId, { email: novo, email_confirm: true });
   if (error) {
@@ -111,8 +123,12 @@ async function trocar({ authUserId, novo, emitidoEm }: CodigoLido, atual: string
     return NAO_TROCOU;
   }
 
-  // A cópia que o admin e o convite da equipe leem, em todas as lojas da pessoa: por isso sem `tenant_id`.
-  const copia = await supabase.from("users").update({ email: novo }).eq("auth_user_id", authUserId);
-  if (copia.error) console.error(`[auth] troca de e-mail: o login de ${authUserId} trocou, mas a cópia em users não:`, copia.error.code);
+  await atualizarCopia({ authUserId, novo });
   return null;
+}
+
+/** A cópia que o admin e o convite da equipe leem, em todas as lojas da pessoa: por isso sem `tenant_id`. Falhar não desfaz a troca. */
+async function atualizarCopia({ authUserId, novo }: Pick<CodigoLido, "authUserId" | "novo">): Promise<void> {
+  const copia = await getSupabaseAdmin().from("users").update({ email: novo }).eq("auth_user_id", authUserId);
+  if (copia.error) console.error(`[auth] troca de e-mail: o login de ${authUserId} trocou, mas a cópia em users não:`, copia.error.code);
 }

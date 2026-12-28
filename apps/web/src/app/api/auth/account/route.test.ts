@@ -201,6 +201,13 @@ test("PATCH e-mail ou senha sem a senha atual: 400 e nada muda no Auth", async (
   nadaMudouNoAuth();
 });
 
+test("PATCH e-mail e senha juntos: 400 e nada muda", async () => {
+  const res = await rota.PATCH(pedido("PATCH", { email: "novo@loja.test", password: "senha-nova-456", currentPassword: SENHA_ATUAL }));
+  assert.equal(res.status, 400);
+  assert.deepEqual(em("/auth/v1/token"), []);
+  nadaMudouNoAuth();
+});
+
 test("PATCH com a senha atual errada: 403 'Senha atual incorreta.' e nada muda", async () => {
   const res = await rota.PATCH(pedido("PATCH", { email: "novo@loja.test", currentPassword: "chute" }));
   assert.equal(res.status, 403);

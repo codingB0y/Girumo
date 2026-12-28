@@ -97,6 +97,10 @@ async function lerPedido(req: Request): Promise<PedidoDaConta | NextResponse> {
   if (password !== undefined && password.length < MINIMO_DA_SENHA) {
     return NextResponse.json({ error: "Senha precisa ter pelo menos 6 caracteres." }, { status: 400 });
   }
+  // Trocar a senha mata o link do e-mail: juntos, ele já sairia morto.
+  if (email !== undefined && password !== undefined) {
+    return NextResponse.json({ error: "Troque o e-mail e a senha um de cada vez." }, { status: 400 });
+  }
   if ((email !== undefined || password !== undefined) && !currentPassword) {
     return NextResponse.json({ error: "Informe a senha atual para trocar o e-mail ou a senha." }, { status: 400 });
   }

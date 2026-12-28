@@ -91,13 +91,14 @@ test.describe("trocar o e-mail da conta", () => {
     await tela.reload();
     await expect(tela.getByLabel("E-mail", { exact: true })).toHaveValue(novo);
 
-    // Os dois links morreram.
-    for (const etapa of ["atual", "novo"] as const) {
-      const velho = await semLogin.newPage();
-      await velho.goto(link(etapa));
-      await confirmar(velho).click();
-      await expect(velho.getByRole("heading", { name: "Link vencido" })).toBeVisible();
-    }
+    // O primeiro link morreu. O segundo, aberto na mesma aba, só repete que está pronto.
+    const velho = await semLogin.newPage();
+    await velho.goto(link("atual"));
+    await confirmar(velho).click();
+    await expect(velho.getByRole("heading", { name: "Link vencido" })).toBeVisible();
+    await velho.goto(link("novo"));
+    await confirmar(velho).click();
+    await expect(velho.getByText(`Agora você entra com ${novo}.`)).toBeVisible();
     await Promise.all([logado.close(), semLogin.close()]);
   });
 

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { test } from "node:test";
 
 import { parseSession, signSession } from "@/lib/auth";
@@ -23,6 +23,10 @@ test("quem recebe o link não lê nele o endereço atual, nem o hash simples del
   const aberto = Buffer.from(codigo.split(".")[0], "base64url").toString("utf8");
   assert.match(aberto, /nova@loja\.test/);
   assert.doesNotMatch(aberto, /dona/);
+  for (const formato of ["hex", "base64", "base64url"] as const) assert.ok(!aberto.includes(createHash("sha256").update(PEDIDO.atual).digest(formato)));
+  // Com outro segredo a marca é outra: sem ele, não dá para testar uma lista de e-mails.
+  const marca = (segredo: string) => (JSON.parse(Buffer.from(emitirCodigo(PEDIDO, segredo, AGORA).split(".")[0], "base64url").toString("utf8")) as { de: string }).de;
+  assert.notEqual(marca(SEGREDO), marca("outro-segredo"));
 });
 
 test("vale 1 hora", () => {
