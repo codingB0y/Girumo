@@ -114,8 +114,8 @@ test("o cliente ainda com o e-mail antigo passa para o novo, com registro na loj
   await levar();
   assert.deepEqual(trocas, [["cus_a", { email: NOVO }]]);
   assert.deepEqual(eventos(), [[LOJA_A, "info", "billing.customer_email.updated"]]);
-  // Só as lojas em que a pessoa entrou.
-  assert.deepEqual([adesoes[0].searchParams.get("user_id"), adesoes[0].searchParams.get("accepted_at")], [`eq.${PESSOA}`, "not.is.null"]);
+  // Só as lojas em que a pessoa entrou e cuida da cobrança.
+  assert.deepEqual(["user_id", "accepted_at", "role"].map((c) => adesoes[0].searchParams.get(c)), [`eq.${PESSOA}`, "not.is.null", "in.(owner,admin)"]);
   assert.ok(prazos.length === 2 && prazos.every((p) => Number(p?.timeout) <= 10_000), "sem prazo, vale o de 80 s da biblioteca");
   semEndereco();
 });

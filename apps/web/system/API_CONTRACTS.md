@@ -257,7 +257,7 @@ O botão de `/confirm-email#codigo=…`, nos dois links da troca. `Authorization
 com o endereço novo em `email`. `etapa` `atual`: o segundo link saiu para o endereço novo (`kind` `troca_de_email_novo`), e nada mudou.
 `etapa` `novo`: o login trocou, e junto, em todas as lojas da pessoa, `public.users.email`, `memberships.invited_email` (se preenchido) e
 `platform_admins.email` (se houver linha). O convite pendente para o endereço antigo fica. Depois da resposta, o cliente do Stripe de cada
-loja dela passa para o endereço novo, se ainda estava com o antigo; `public.logs` guarda `billing.customer_email.updated` ou `.failed`. As sessões abertas continuam. Não pede nem abre
+loja em que ela é dona ou admin passa para o endereço novo, se ainda estava com o antigo; `public.logs` guarda `billing.customer_email.updated` ou `.failed`. As sessões abertas continuam. Não pede nem abre
 sessão, e não mexe em cookie. O segundo tocado de novo depois da troca responde igual: não mexe no login, e refaz o que faltou das cópias e da cobrança. O código é assinado por nós (`lib/auth/codigo-da-troca-de-email.ts`), vale 1 hora e morre se o e-mail do login
 mudou ou se outro endereço foi pedido depois, e também se a senha mudou ou a pessoa saiu da conta depois de ele sair. O segundo e-mail sai até 3 vezes por hora
 por pessoa e por endereço. Recusas,

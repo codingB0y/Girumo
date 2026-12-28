@@ -16,7 +16,8 @@ const EVENTOS = {
 } as const;
 
 /**
- * Depois da troca do e-mail de entrada: o cliente do Stripe de cada loja da pessoa passa para o novo, se ainda estiver com o
+ * Depois da troca do e-mail de entrada: o cliente do Stripe de cada loja em que a pessoa é dona ou
+ * admin passa para o novo, se ainda estiver com o
  * antigo. A loja que pôs outro e-mail na cobrança continua com o dela. Não lança: a troca já aconteceu, e uma loja que falha
  * não impede a outra. Repetir é seguro. Nenhum endereço vai para o registro, e do erro sai só o código: a mensagem pode levar um.
  */
@@ -24,7 +25,13 @@ export async function levarEmailParaCobranca(
   { authUserId, novo, saiDe }: Pick<CodigoLido, "authUserId" | "novo" | "saiDe">,
   stripe: () => Stripe = getStripe,
 ): Promise<void> {
-  const { data, error } = await getSupabaseAdmin().from("memberships").select("tenant_id").eq("user_id", authUserId).not("accepted_at", "is", null);
+  // Os papéis de `assertBillingRole`: quem não cuida da cobrança não muda para onde ela vai.
+  const { data, error } = await getSupabaseAdmin()
+    .from("memberships")
+    .select("tenant_id")
+    .eq("user_id", authUserId)
+    .not("accepted_at", "is", null)
+    .in("role", ["owner", "admin"]);
   if (error) {
     console.error(`[billing] troca de e-mail: as lojas de ${authUserId} não foram lidas:`, error.code);
     return;
