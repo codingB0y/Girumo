@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+
+import { CANAIS_DA_META, classificarOrigem } from "@/lib/origem/classificar";
 
 import { FUNIS_PRONTOS } from "./funis";
 import {
@@ -13,6 +16,11 @@ const BRUTO = {
   tipos: [{ tipo: "pago", valor: 200, pedidos: 2 }, { tipo: "sem", valor: "100.5", pedidos: 2 }],
   dias: [{ dia: "2026-12-01", tipo: "pago", valor: 200 }],
   funis: [{ chave: "todos", nome: null, vendido: 200 }, { chave: "f_natal", nome: "Natal", vendido: 0 }],
+  anuncios: {
+    google: { conta: true, gasto: "99.5", vendido: 0, pedidos: 0, visitas: 3 },
+    meta: { conta: false, gasto: 0, vendido: "200.00", pedidos: 2, visitas: 7 },
+    outra: { conta: null, gasto: 0, vendido: 0, pedidos: 0, visitas: 0 },
+  },
   doFunil: { vendido: 200, pedidos: 2, gasto: 100 },
   faixas: [10, 6, 4, 3, 2],
   fora: { pedidos: 2, valor: 100.5 },
@@ -28,12 +36,18 @@ test("o relatório ganha os nomes das faixas e dos funis, e numeric em texto vir
   assert.equal(r.vendido, 300.5);
   assert.deepEqual(r.faixas[1], { nome: "mostraram interesse", pessoas: 6 });
   assert.deepEqual(r.funis, [{ chave: "todos", nome: "Loja toda", vendido: 200 }, { chave: "f_natal", nome: "Natal", vendido: 0 }]);
+  assert.deepEqual([r.anuncios?.google.gasto, r.anuncios?.meta.vendido, r.anuncios?.meta.conta], [99.5, 200, false]);
+});
+
+test("o banco ainda sem os números por rede não derruba o relatório", () => {
+  assert.equal(lerRelatorio({ ...BRUTO, anuncios: undefined }, todos).anuncios, null);
 });
 
 test("formato quebrado é erro com o nome do campo, nunca zero", () => {
   assert.throws(() => lerRelatorio({ ...BRUTO, pagos: null }, todos), /pagos/);
   assert.throws(() => lerRelatorio({ ...BRUTO, vendido: "abc" }, todos), /vendido/);
   assert.throws(() => lerRelatorio({ ...BRUTO, faixas: [10, 6] }, todos), /faixas/);
+  assert.throws(() => lerRelatorio({ ...BRUTO, anuncios: { ...BRUTO.anuncios, meta: {} } }, todos), /anuncios\.meta\.conta/);
   assert.throws(() => lerCortes({ linhas: [{ ...LINHA, tipo: "outro" }], total: 1 }, "origem"), /tipo/);
 });
 
@@ -41,6 +55,7 @@ test("sem ads:manage: gasto e retorno nulos, e some a linha que só existe pelo 
   const r = relatorioSemGasto(lerRelatorio(BRUTO, todos));
   assert.equal(r.gasto, null);
   assert.equal(r.doFunil.gasto, null);
+  assert.equal(r.anuncios, null);
   assert.equal(r.vendido, 300.5);
   const soGasto = { ...LINHA, chave: "c9", visitas: 0, contatos: 0, pedidos: 0, vendido: 0, retorno: 0 };
   const c = cortesSemGasto(lerCortes({ linhas: [LINHA, soGasto], total: 2 }, "campanha"));
@@ -74,4 +89,16 @@ test("parâmetros: padrões, valores errados e período", () => {
     assert.equal(ler(q).ok, false, q);
   }
   assert.deepEqual(ler("de=2024-01-01&ate=2026-01-01"), { ok: false, erro: "Escolha um período de até 400 dias." });
+});
+
+test("os canais que o banco soma em cada rede de anúncio são os que a classificação escreve", () => {
+  const pasta = new URL("../../../supabase/migrations/", import.meta.url);
+  const sql = readdirSync(pasta).sort().map((nome) => readFileSync(new URL(nome, pasta), "utf8"))
+    .findLast((texto) => texto.includes("create or replace function public.journey_report("))!;
+  const canais = (rede: string) =>
+    [...(sql.match(new RegExp(`x\\.canal in \\(([^)]*)\\) then '${rede}'`))?.[1] ?? "").matchAll(/'([^']+)'/g)].map((m) => m[1]).sort();
+  const pagoDe = (fonte: string) => classificarOrigem({ fonte, meio: "paid", referrer: null, pagina: null, gclid: false, fbclid: false }).canal;
+  // `wa` é o que a Meta escreve no link do anúncio que aparece no WhatsApp.
+  assert.deepEqual(canais("meta"), [...CANAIS_DA_META, pagoDe("wa")].sort());
+  assert.deepEqual(canais("google"), ["google", "youtube"].map(pagoDe));
 });

@@ -20,6 +20,7 @@ const relatorio: RelatorioDaJornada = {
     { chave: "todos", nome: "Loja toda", vendido: 12480 },
     { chave: "vip", nome: "Grupo VIP", vendido: 2100 },
   ],
+  anuncios: null,
   doFunil: { vendido: 12480, pedidos: 47, gasto: 1900 },
   faixas: [
     { nome: "visitaram", pessoas: 3200 }, { nome: "mostraram interesse", pessoas: 900 },

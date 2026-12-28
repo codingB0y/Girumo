@@ -99,6 +99,8 @@ test("relatório: vendido de mais de 1.000 vendas, cone, gasto e fora", { skip: 
   assert.deepEqual(r.certeza, { confirmada: 100.1, telefone: 0, declarada: 0, nenhuma: 15 });
   assert.deepEqual(r.faixas.map((f) => f.pessoas), [3, 2, 2, 1, 1]);
   assert.deepEqual(r.fora, { pedidos: LOTE, valor: 15 });
+  const nada = { conta: null, gasto: 0, vendido: 0, pedidos: 0, visitas: 0 };
+  assert.deepEqual(r.anuncios, { google: nada, meta: { ...nada, vendido: 100.1, pedidos: 1, visitas: 3 }, outra: nada });
   assert.deepEqual(r.dias.at(-1), { dia: "2026-12-20", tipo: "pago", valor: 100.1 });
 
   const vip = await relatorioDaJornada(id.lojaA, { ...pedido, funil: "vip" });

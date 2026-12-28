@@ -13,7 +13,7 @@ function relatorio(muda: Partial<RelatorioDaJornada> = {}): RelatorioDaJornada {
     anterior: { vendido: 1000, pagos: 10 },
     certeza: { confirmada: 1000, telefone: 0, declarada: 0, nenhuma: 0 },
     tipos: [{ tipo: "organico", valor: 1000, pedidos: 10 }],
-    dias: [], funis: [],
+    dias: [], funis: [], anuncios: null,
     doFunil: { vendido: 1000, pedidos: 10, gasto: null },
     faixas: faixas(100, 60, 40, 20, 18),
     fora: null,

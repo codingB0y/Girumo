@@ -717,10 +717,15 @@ export type RelatorioDaJornada = {
   tipos: { tipo: TipoDaEntrada | "sem"; valor: number; pedidos: number }[];                // somam o vendido
   dias: { dia: string; tipo: TipoDaEntrada | "sem"; valor: number }[];
   funis: { chave: ChaveDoFunil; nome: string; vendido: number }[];                         // a escolha do funil
+  anuncios: Record<"google" | "meta" | "outra", NumerosDaRede> | null;                     // T6; null sem `ads:manage`
   // do funil escolhido
   doFunil: { vendido: number; pedidos: number; gasto: number | null };
   faixas: { nome: string; pessoas: number }[];             // cumulativas: cada uma ≥ a seguinte
   fora: { pedidos: number; valor: number } | null;         // só em `todos`: pedido sem visita medida antes
+};
+export type NumerosDaRede = {
+  conta: boolean | null;                                   // null: nenhuma conectada; false: falta gasto dela no período
+  gasto: number; vendido: number; pedidos: number; visitas: number;
 };
 export type LinhaDoCorte = {
   chave: string; nome: string; detalhe: string | null; tipo: TipoDaEntrada | "sem" | null; estimado: boolean;
@@ -740,6 +745,8 @@ export type LinhaDoCorte = {
   pode estar em dois funis; a tela diz isso. **Gasto de um funil** = o gasto de cada campanha repartido na proporção das
   visitas dela que entraram por página do funil; em `todos`, o gasto inteiro.
 - O banco devolve as faixas como números, na ordem de `p_faixas`; o nome entra no servidor.
+- **O retorno é da rede que tem o gasto lido** (T6): venda de rede sem conta em dia não se divide pelo gasto da outra. O
+  gasto lançado à mão não diz de que rede é e só aparece no `gasto` da loja.
 - `tipos` e o corte `origem` são exclusivos e somam o vendido. `pagina` e `produto` não são: a mesma venda aparece em
   cada um por onde passou. `produto` usa o valor do item; venda sem itens lidos aparece como "itens não lidos".
   `naSacola` sai de `journey_events`, que dura 90 dias: em período maior, conta só o que ainda existe, e a tela avisa.

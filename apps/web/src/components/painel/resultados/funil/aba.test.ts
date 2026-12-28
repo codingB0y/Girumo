@@ -59,6 +59,7 @@ const relatorio: RelatorioDaJornada = {
   tipos: [{ tipo: "pago", valor: 660, pedidos: 25 }, { tipo: "sem", valor: 340, pedidos: 20 }],
   dias: [{ dia: "2026-12-02", tipo: "pago", valor: 660 }],
   funis: [{ chave: "todos", nome: "Loja toda", vendido: 1000 }, { chave: "vip", nome: "Grupo VIP", vendido: 90 }],
+  anuncios: null,
   doFunil: { vendido: 1000, pedidos: 45, gasto: 100 },
   faixas: [
     { nome: "visitaram", pessoas: 200 }, { nome: "mostraram interesse", pessoas: 50 }, { nome: "deixaram contato", pessoas: 10 },

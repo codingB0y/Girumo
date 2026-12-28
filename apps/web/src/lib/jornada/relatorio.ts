@@ -22,11 +22,22 @@ export type RelatorioDaJornada = {
   tipos: { tipo: TipoNoRelatorio; valor: number; pedidos: number }[]; // `valor` soma o vendido; `pedidos` = abertos e pagos
   dias: { dia: string; tipo: TipoNoRelatorio; valor: number }[]; // só dia e tipo com venda
   funis: { chave: ChaveDoFunil; nome: string; vendido: number }[]; // a escolha do funil
+  anuncios: Record<RedeDeAnuncio, NumerosDaRede> | null; // null sem `ads:manage`
   // do funil escolhido
   doFunil: { vendido: number; pedidos: number; gasto: number | null }; // `pedidos` = abertos e pagos
   faixas: { nome: string; pessoas: number }[]; // cumulativas: cada uma ≥ a seguinte
   fora: { pedidos: number; valor: number } | null; // só em `todos`: pedido sem visita medida antes
   conversas: ConversasNoPeriodo | null; // null em loja que nunca ligou o WhatsApp do atendimento
+};
+
+/** `outra` junta as que não têm conta para conectar: TikTok, fonte escrita pela loja. */
+export type RedeDeAnuncio = "google" | "meta" | "outra";
+export type NumerosDaRede = {
+  conta: boolean | null; // null = nenhuma conectada; false = falta gasto dela no período
+  gasto: number; // só o lido da conta: o lançado à mão não diz de que rede é
+  vendido: number; // só o pago
+  pedidos: number; // abertos e pagos
+  visitas: number; // as medidas que vieram de anúncio
 };
 
 /** O WhatsApp do atendimento no período (`journey_rel_talks`). */
@@ -68,6 +79,7 @@ export const numero = z.union([
 export const contagem = z.number().int().nonnegative();
 export const tipoNoRelatorio = z.enum(["pago", "organico", "grupo", "direto", "indefinido", "sem"]);
 const chaveDoFunil = z.custom<ChaveDoFunil>((v) => typeof v === "string" && ehChaveDoFunil(v));
+const daRede = z.object({ conta: z.boolean().nullable(), gasto: numero, vendido: numero, pedidos: contagem, visitas: contagem });
 
 const relatorioSchema = z.object({
   vendido: numero,
@@ -79,6 +91,8 @@ const relatorioSchema = z.object({
   tipos: z.array(z.object({ tipo: tipoNoRelatorio, valor: numero, pedidos: contagem })),
   dias: z.array(z.object({ dia: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), tipo: tipoNoRelatorio, valor: numero })),
   funis: z.array(z.object({ chave: chaveDoFunil, nome: z.string().nullable(), vendido: numero })),
+  // Ausente enquanto o banco não tem a função nova.
+  anuncios: z.object({ google: daRede, meta: daRede, outra: daRede }).nullish().transform((v) => v ?? null),
   doFunil: z.object({ vendido: numero, pedidos: contagem, gasto: numero }),
   faixas: z.array(contagem),
   fora: z.object({ pedidos: contagem, valor: numero }).nullable(),
@@ -140,7 +154,7 @@ export function lerCortes(bruto: unknown, por: Corte): CortesDaJornada {
 
 /** Para quem não tem `ads:manage`: gasto é dado de caixa. */
 export function relatorioSemGasto(r: RelatorioDaJornada): RelatorioDaJornada {
-  return { ...r, gasto: null, doFunil: { ...r.doFunil, gasto: null } };
+  return { ...r, gasto: null, anuncios: null, doFunil: { ...r.doFunil, gasto: null } };
 }
 
 /**
