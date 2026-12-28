@@ -14,7 +14,7 @@ const relatorio: RelatorioDaJornada = {
   vendido: 12480, pagos: 41, abertos: 6, gasto: 1900,
   anterior: { vendido: 10100, pagos: 33 },
   certeza: { confirmada: 6000, telefone: 4000, declarada: 300, nenhuma: 2180 },
-  tipos: [{ tipo: "pago", valor: 8300, pedidos: 30 }, { tipo: "sem", valor: 4180, pedidos: 17 }],
+  tipos: [{ tipo: "pago", valor: 8300, pedidos: 30 }, { tipo: "direto", valor: 980, pedidos: 4 }, { tipo: "sem", valor: 3200, pedidos: 13 }],
   dias: [],
   funis: [
     { chave: "todos", nome: "Loja toda", vendido: 12480 },
@@ -76,6 +76,7 @@ test("Jornada ligada: funil em cima, visão geral embaixo, e o voltar desfaz a e
   await expect(page.getByText("O caminho até a venda")).toBeVisible();
   const origens = page.getByRole("region", { name: "De onde vieram as vendas" });
   await expect(origens.getByRole("link", { name: "Marcar a origem" })).toHaveAttribute("href", "/painel/resultados/clientes?filtro=sem_origem");
+  await expect(origens.getByRole("link", { name: "Criar link para postar" })).toHaveAttribute("href", "/painel/resultados/rastreamento#link-para-postar");
 
   await page.getByRole("button", { name: /Grupo VIP/ }).click();
   await expect(page).toHaveURL(/funil=vip/);

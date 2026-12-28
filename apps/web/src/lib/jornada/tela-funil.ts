@@ -231,6 +231,7 @@ export const NOME_DO_TIPO: Record<TipoNoRelatorio, string> = {
   pago: "Pago", organico: "Orgânico", grupo: "Grupo e WhatsApp", direto: "Direto", indefinido: "Outras origens",
   sem: "Sem origem",
 };
+export const O_QUE_E_DIRETO = "Direto é quem digitou o endereço ou abriu um link que não diz de onde veio.";
 /** Cores de série do quadro do mockup. */
 export const COR_DO_TIPO: Record<TipoNoRelatorio, string> = {
   pago: "#2E66FF", organico: "#12A594", grupo: "#8B5CF6", direto: "#C96A00", indefinido: "#5B7A99", sem: "#8696A0",
@@ -376,6 +377,9 @@ export function notasDoCorte(
   notas.push("Pedidos conta abertos e pagos. Vendido soma só os pagos.");
   if (linhas.some((l) => l.estimado)) {
     notas.push("≈ é estimativa: na busca de graça o Google não conta qual pessoa usou qual palavra.");
+  }
+  if (por === "origem" && linhas.some((l) => l.tipo === "direto")) {
+    notas.push(`${O_QUE_E_DIRETO} O “Link para postar”, em Rastreamento, faz um que diz.`);
   }
   if (por === "produto" && diasEntre(periodo.de, periodo.ate) + 1 > DIAS_DOS_EVENTOS) {
     notas.push("Na sacola conta só os últimos 90 dias.");

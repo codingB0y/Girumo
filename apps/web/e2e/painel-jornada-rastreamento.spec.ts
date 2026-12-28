@@ -23,6 +23,7 @@ const fontes: LinhaDaFonte[] = [
 
 const ajustes = (podeMudar: boolean, salvos: string[] = [], ligado = false): AjustesDaJornada => ({
   dominios: ["loja-exemplo.com.br"],
+  medidos: ["loja-exemplo.com.br", "www.loja-exemplo.com.br", "www.girumo.com.br"],
   checkout: [],
   telefones: {
     salvos: salvos.map((chave) => ({ chave, texto: "(11) 0000-0000" })),
@@ -112,7 +113,7 @@ test("ligada: as partes da tela, e o primeiro passo salva os números marcados e
   await expect(page.getByText("81%", { exact: true })).toBeVisible();
   for (const titulo of [
     "O que mais aumenta esse número agora", "De onde vêm os dados", "Páginas achadas no site", "Etiqueta do site",
-    "Link do anúncio", "Endereços da loja",
+    "Link para postar", "Link do anúncio", "Endereços da loja",
   ]) {
     await expect(page.getByRole("heading", { name: titulo })).toBeVisible();
   }
@@ -126,6 +127,71 @@ test("ligada: as partes da tela, e o primeiro passo salva os números marcados e
   await passo.getByRole("button", { name: "Salvar números" }).click();
   expect((await pedido).postDataJSON()).toEqual({ telefones: ["1100000000", "(11) 90000-0001"] });
   await expect(passo.getByText("Salvo.")).toBeVisible();
+});
+
+const COPIADO = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
+
+test("link para postar: sai copiado com a origem do lugar tocado, e o que não é da loja não sai, em 390 px", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await simular(page);
+  await abrir(page);
+  const cartao = page.getByRole("region", { name: "Link para postar" });
+  const campo = cartao.getByRole("textbox", { name: "Link da loja" });
+  await cartao.getByRole("button", { name: "WhatsApp: conversa ou status" }).click();
+  await expect(cartao.getByRole("alert")).toHaveText("Cole primeiro o link de uma página da loja.");
+  await expect(campo).toBeFocused();
+
+  // Copiado depois de um clique em anúncio: a origem de quem clicou não vai junto.
+  await campo.fill("https://loja-exemplo.com.br/catalogo?utm_source=ig&utm_medium=paid&cor=azul&fbclid=abc#kits");
+  await expect(cartao.getByRole("alert")).toBeHidden();
+  await cartao.getByRole("button", { name: "WhatsApp: conversa ou status" }).click();
+  await expect(cartao.getByRole("status")).toHaveText("Copiado. Agora é só colar.");
+  expect(await COPIADO(page)).toBe("https://loja-exemplo.com.br/catalogo?cor=azul&src=wa#kits");
+  await cartao.getByRole("button", { name: "Instagram: bio, story ou direct" }).click();
+  const doInstagram = "https://loja-exemplo.com.br/catalogo?cor=azul&utm_source=instagram&utm_medium=social#kits";
+  await expect(cartao.getByText(doInstagram)).toBeVisible();
+  await expect(cartao.getByRole("button", { name: /Copiado$/ })).toHaveText("Instagram: bio, story ou directCopiado");
+  expect(await COPIADO(page)).toBe(doInstagram);
+
+  await campo.fill("https://wa.me/5511900000000");
+  await expect(cartao.getByText(doInstagram)).toBeHidden();
+  await cartao.getByRole("button", { name: "Facebook" }).click();
+  await expect(cartao.getByRole("alert")).toContainText("não está entre os sites da loja");
+  await expect(cartao.getByRole("button", { name: /Copiado$/ })).toHaveCount(0);
+  expect(await COPIADO(page)).toBe(doInstagram);
+  const sobra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(sobra).toBeLessThanOrEqual(0);
+});
+
+test("link para postar: navegador que não deixa copiar mostra o link para copiar à mão", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));
+  await simular(page);
+  await abrir(page);
+  const cartao = page.getByRole("region", { name: "Link para postar" });
+  await cartao.getByRole("textbox").fill("loja-exemplo.com.br/catalogo");
+  await cartao.getByRole("button", { name: "WhatsApp: grupo" }).click();
+  await expect(cartao.getByRole("alert")).toHaveText("O navegador não deixou copiar. Copie daqui:");
+  await expect(cartao.getByText("https://loja-exemplo.com.br/catalogo?src=grupo")).toBeVisible();
+  await expect(cartao.getByRole("button", { name: /Copiado$/ })).toHaveCount(0);
+});
+
+test("link para postar: quem vem do funil cai no campo, também com os cartões de cima chegando depois", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await simular(page);
+  let soltar = () => {};
+  const espera = new Promise<void>((pronto) => (soltar = pronto));
+  await page.route("**/api/jornada/fontes", async (r) => {
+    await espera;
+    return r.fulfill({ json: { fontes } });
+  });
+  await page.goto("/painel/resultados/rastreamento#link-para-postar", { waitUntil: "load" });
+  const campo = page.getByRole("textbox", { name: "Link da loja" });
+  await expect(campo).toBeFocused();
+  await expect(campo).toBeInViewport();
+  soltar();
+  await expect(page.getByText("desde há 2 dias")).toBeAttached();
+  await expect(campo).toBeInViewport();
 });
 
 test("corrigir o funil de uma página manda o PATCH dela", async ({ page }) => {

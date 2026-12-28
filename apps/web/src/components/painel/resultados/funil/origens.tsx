@@ -2,9 +2,10 @@ import React from "react";
 
 import Link from "next/link";
 
+import { HREF_DO_LINK } from "@/lib/jornada/link-para-postar";
 import type { ModeloDeCredito, RelatorioDaJornada } from "@/lib/jornada/relatorio";
 import {
-  COR_DO_TIPO, fatia, MINIMO_PARA_PORCENTAGEM, NOME_DO_TIPO, NOTA_DO_CREDITO, ROTULO_DO_CREDITO, TIPOS_NA_TELA,
+  COR_DO_TIPO, fatia, MINIMO_PARA_PORCENTAGEM, NOME_DO_TIPO, NOTA_DO_CREDITO, O_QUE_E_DIRETO, ROTULO_DO_CREDITO, TIPOS_NA_TELA,
 } from "@/lib/jornada/tela-funil";
 import { dinheiro, porcentagem } from "@/lib/resultados/anuncios-tela";
 import { cn } from "@/lib/utils";
@@ -62,6 +63,12 @@ export function Origens({
               <div aria-hidden="true" className="h-2 rounded bg-porta-ativa">
                 <div className="h-2 rounded-r" style={{ width: `${(t.valor / maior) * 100}%`, background: COR_DO_TIPO[t.tipo] }} />
               </div>
+              {t.tipo === "direto" && (
+                <>
+                  <p className="text-13 text-slate-600">{O_QUE_E_DIRETO}</p>
+                  <Link href={HREF_DO_LINK} className={cn(BOTAO, "mt-1.5")}>Criar link para postar</Link>
+                </>
+              )}
               {t.tipo === "sem" && <Link href={marcar} className={cn(BOTAO, "mt-1.5")}>Marcar a origem</Link>}
             </li>
           ))}

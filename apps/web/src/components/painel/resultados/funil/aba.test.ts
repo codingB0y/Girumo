@@ -148,6 +148,17 @@ test("a linha \"Sem origem\" leva à lista dessas vendas no período da tela, se
   assert.doesNotMatch(tudoComOrigem, /Marcar a origem/);
 });
 
+test("a linha \"Direto\" diz o que é e leva ao link para postar", () => {
+  const comDireto = aba({
+    dados: { ...base.dados!, relatorio: { ...relatorio, tipos: [...relatorio.tipos, { tipo: "direto", valor: 50, pedidos: 2 }] } },
+  });
+  assert.match(
+    comDireto,
+    />Direto é quem digitou o endereço ou abriu um link que não diz de onde veio\.<\/p><a [^>]*href="\/painel\/resultados\/rastreamento#link-para-postar"[^>]*>Criar link para postar</,
+  );
+  assert.doesNotMatch(aba(), /Criar link para postar|Direto é quem/);
+});
+
 test("sem `ads:manage` não há gasto em lugar nenhum", () => {
   const html = aba({
     dados: { ...base.dados!, relatorio: { ...relatorio, gasto: null, doFunil: { ...relatorio.doFunil, gasto: null } } },
