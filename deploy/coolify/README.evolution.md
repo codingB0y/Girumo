@@ -104,6 +104,18 @@ Rollback: voltar a linha para `evoapicloud/evolution-api:v2.3.7` e Redeploy.
 com #2883, trocar a base (`EVOLUTION_BASE` no workflow, ou voltar direto para a
 imagem oficial no compose) e apagar `deploy/coolify/evolution/` e o workflow.
 
+### `open` e mudo sem ter a ver com `<status>` (28/12/2026)
+
+A sincronização das configurações do celular também pode prender o número: ele não manda nem recebe nada até o WhatsApp derrubar a
+conexão, uns 50 min depois. O worker religa só esse número quando um envio fica 45 s sem resposta, e escreve no log
+`número travado na Evolution: conexão religada`. O porquê está em
+[2026-12-28-envio-sem-confirmacao-design.md](../../docs/superpowers/specs/2026-12-28-envio-sem-confirmacao-design.md).
+
+Na mão, sem derrubar os outros números nem pedir QR Code:
+`curl -X POST -H "apikey: $AUTHENTICATION_API_KEY" https://<domínio da Evolution>/instance/restart/<instância>`.
+Antes, confira que o banco dela responde: `GET /settings/find/<instância>` tem que trazer os ajustes, e não `null`. Religar com esse banco
+fora mata o número (`open`, sem conexão, todo envio volta "Connection Closed"), e aí só reiniciando a Evolution.
+
 ## Passo a passo (infra — feito por você na VPS/Coolify)
 
 1. **DNS:** aponte `wa.seudominio.com` para o IP da VPS.

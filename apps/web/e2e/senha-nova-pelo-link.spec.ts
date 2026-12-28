@@ -43,6 +43,8 @@ test.describe("senha nova pelo link", () => {
     const [a, b] = [await browser.newContext(limpo), await browser.newContext(limpo)];
     await entrar(await a.newPage(), { email, senha });
     expect(await quemSou(a)).toBe(200);
+    // O corte poupa quem entrou no último segundo (a folga de `session-revocation.ts`), e numa máquina rápida o teste cabia nele.
+    await new Promise((passou) => setTimeout(passou, 1_100));
 
     const link = await pedirLink(email);
     const tela = await b.newPage();
