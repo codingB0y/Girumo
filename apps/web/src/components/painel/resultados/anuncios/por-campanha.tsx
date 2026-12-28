@@ -4,6 +4,7 @@
 import React, { useCallback, useMemo, useState } from "react";
 
 import { arvoreDasLinhas, chaveDaLinha } from "@/lib/resultados/anuncios-linhas";
+import type { ContaDoGasto } from "@/lib/resultados/conta-do-gasto";
 import type { LinhaRelatorio, RelatorioParaTela } from "@/lib/resultados/relatorio-anuncios";
 import { CartoesDeCampanha } from "./cartoes-de-campanha";
 import { GavetaDoAnuncio } from "./gaveta-do-anuncio";
@@ -14,7 +15,7 @@ import { TabelaDeAnuncios } from "./tabela-de-anuncios";
  * §4): a tabela no computador, os cartões B abaixo de 768 px e uma gaveta só,
  * aberta por "Ver quem" de qualquer um dos dois.
  */
-export function PorCampanha({ relatorio }: { relatorio: RelatorioParaTela }) {
+export function PorCampanha({ relatorio, conta }: { relatorio: RelatorioParaTela; conta: ContaDoGasto }) {
   // A gaveta fica presa ao relatório em que foi aberta: relatório novo (outro
   // período, gasto relançado pelo PR 7) fecha a gaveta em vez de mostrar a linha
   // velha com números que a tabela já não tem. Estado derivado, sem efeito.
@@ -33,9 +34,12 @@ export function PorCampanha({ relatorio }: { relatorio: RelatorioParaTela }) {
           <h2 id="tabela-titulo" className="font-brand text-20 font-bold text-volt-950">
             Por campanha, conjunto e anúncio
           </h2>
-          <span className="text-13 text-slate-600">Gasto é por campanha. Conjunto e anúncio mostram o que trouxeram.</span>
+          <span className="text-13 text-slate-600">
+            Gasto é por campanha. Conjunto e anúncio mostram o que trouxeram.
+            {conta.parcial && conta.contas && " No total, o retorno é só das campanhas com gasto."}
+          </span>
         </div>
-        <TabelaDeAnuncios arvore={arvore} total={relatorio.total} onVerQuem={verQuem} />
+        <TabelaDeAnuncios arvore={arvore} total={relatorio.total} comGasto={conta.contas} onVerQuem={verQuem} />
       </section>
       <div className="md:hidden">
         <CartoesDeCampanha arvore={arvore} onVerQuem={verQuem} />

@@ -16,8 +16,9 @@ const semNinguem = (l: LinhaRelatorio) => l.nivel === "campanha" && l.cadastros 
 
 /**
  * `casadas`: o nome que a plataforma dá a cada texto de campanha do relatório (`journey_rel_match`). Dois textos da mesma
- * campanha não dividem o gasto no chute: ele fica na linha com mais cadastros. Gasto sem cadastro ganha a própria linha,
- * como o lançado à mão já ganhava. O total é a soma de tudo, a mesma do funil.
+ * campanha não dividem o gasto no chute: ele fica na linha com mais cadastros, e a outra leva zero. Nulo é só a campanha de que
+ * não se sabe o gasto: é o que `contaDoGasto` separa. Gasto sem cadastro ganha a própria linha, como o lançado à mão já ganhava.
+ * O total é a soma de tudo, a mesma do funil.
  *
  * As conversas seguem o gasto: mesma chave, mesma linha. Só aparecem quando alguma campanha tem, para a loja sem elas
  * receber o mesmo relatório de sempre. A sobra da campanha pode vir negativa: soma por chave, com piso em zero.
@@ -51,16 +52,18 @@ export function comGastoDaJornada(
 
   const linhas = r.linhas.filter((l) => !semNinguem(l));
   const dona = new Map<string, LinhaRelatorio>();
+  const conhecidas = new Set<LinhaRelatorio>();
   for (const l of linhas) {
     if (l.nivel !== "campanha" || l.campanha === null) continue;
     const chave = chaveDaCampanha(casadas.get(l.campanha) ?? l.campanha);
+    if (casadas.has(l.campanha) || gastoDe.has(chave)) conhecidas.add(l);
     const atual = dona.get(chave);
     if (!atual || l.cadastros > atual.cadastros || (l.cadastros === atual.cadastros && l.vendido > atual.vendido)) dona.set(chave, l);
   }
   const chaveDaDona = new Map([...dona].map(([chave, l]) => [l, chave]));
   const comValores = (l: LinhaRelatorio, chave: string | undefined): LinhaRelatorio => ({
     ...l,
-    gasto: chave === undefined ? null : (gastoDe.get(chave) ?? null),
+    gasto: (chave === undefined ? undefined : gastoDe.get(chave)) ?? (conhecidas.has(l) ? 0 : null),
     ...(temConversa && { conversas: chave === undefined ? 0 : (conversasDe.get(chave) ?? 0) }),
   });
   const sozinhas = [...new Set([...chaves.filter((c) => gastoDe.get(c)! > 0), ...conversasDe.keys()])]

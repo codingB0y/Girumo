@@ -14,6 +14,7 @@ import {
   notaDeJaMembros,
   type DegrauDoFunil,
 } from "@/lib/resultados/anuncios-tela";
+import { notaDaConta, type ContaDoGasto } from "@/lib/resultados/conta-do-gasto";
 import type { RelatorioParaTela } from "@/lib/resultados/relatorio-anuncios";
 import { cn } from "@/lib/utils";
 
@@ -47,20 +48,20 @@ function linhaDoCelular(d: DegrauDoFunil): string {
   return [d.taxa, d.custo ? `${d.custo} cada` : null].filter(Boolean).join(" · ");
 }
 
-type Props = { total: RelatorioParaTela["total"]; descricaoDoPeriodo: string };
+type Props = { total: RelatorioParaTela["total"]; conta: ContaDoGasto; descricaoDoPeriodo: string; jornada?: boolean };
 
 /**
  * O funil grande da aba Anúncios (spec §4, mockups Main e Celular): degraus que
  * afinam com o número de cada um, a passagem à esquerda, o custo à direita e o bico
  * verde com o vendido. O desenho é decorativo; tudo que ele diz está em texto.
  */
-export function FunilGrande({ total, descricaoDoPeriodo }: Props) {
-  const degraus = degrausDoTotal(total);
+export function FunilGrande({ total, conta, descricaoDoPeriodo, jornada }: Props) {
+  const degraus = degrausDoTotal(total, conta.contas);
   const valores = degraus.map((d) => d.valor);
   const computador = geometriaDoFunil(valores, FUNIL_COMPUTADOR);
   const celular = geometriaDoFunil(valores, FUNIL_CELULAR);
-  const bico = bicoDoTotal(total);
-  const nota = notaDeJaMembros(total.ja_membros);
+  const bico = bicoDoTotal(total, conta.contas);
+  const notas = [notaDaConta(conta, jornada), notaDeJaMembros(total.ja_membros)].filter((n) => n !== null);
 
   return (
     <section aria-labelledby="funil-titulo" className="rounded-xl border border-line-200 bg-paper-0 px-4 py-5 md:px-6">
@@ -130,7 +131,13 @@ export function FunilGrande({ total, descricaoDoPeriodo }: Props) {
               </span>
             </li>
           </ol>
-          {nota && <p className="mt-4 text-13 text-slate-600">{nota}</p>}
+          {notas.length > 0 && (
+            <div className="mt-4 space-y-1.5 text-13 text-slate-600">
+              {notas.map((n) => (
+                <p key={n}>{n}</p>
+              ))}
+            </div>
+          )}
         </>
       )}
     </section>

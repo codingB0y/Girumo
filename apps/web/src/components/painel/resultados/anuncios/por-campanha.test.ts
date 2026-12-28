@@ -5,6 +5,7 @@ import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { arvoreDasLinhas } from "@/lib/resultados/anuncios-linhas";
+import { contaDoGasto } from "@/lib/resultados/conta-do-gasto";
 import type { PessoasDaGaveta } from "@/lib/resultados/pessoas-do-anuncio";
 import type { LinhaRelatorio, RelatorioParaTela } from "@/lib/resultados/relatorio-anuncios";
 import { AbaAnuncios } from "./aba-anuncios";
@@ -65,7 +66,7 @@ const TOTAL = {
 
 test("tabela fechada: só campanhas, cada uma com o botão de abrir; total no pé com o próprio mini-funil", () => {
   const arvore = arvoreDasLinhas(LINHAS);
-  const h = html(createElement(TabelaDeAnuncios, { arvore, total: TOTAL, onVerQuem: noop }));
+  const h = html(createElement(TabelaDeAnuncios, { arvore, total: TOTAL, comGasto: TOTAL, onVerQuem: noop }));
   assert.match(h, /<table aria-label="Resultado por campanha, conjunto e anúncio"/);
   assert.match(h, /aria-expanded="false" aria-label="Abrir VIP Atacado — Goiânia"/);
   assert.match(h, /aria-expanded="false" aria-label="Abrir \(sem UTM\)"/);
@@ -78,12 +79,25 @@ test("tabela fechada: só campanhas, cada uma com o botão de abrir; total no p�
   assert.match(h, />8,0×</);
 });
 
+test("total da tabela: soma todo mundo, e o retorno é só das campanhas com gasto", () => {
+  const linhas = [...LINHAS, linha("campanha", "Sem gasto", null, null, [100, 90, 80, 20], 50000)];
+  const total = { ...TOTAL, cadastros: 681, vendido: 70720 };
+  const { contas } = contaDoGasto({ total, linhas });
+  const doTotal = (comGasto: typeof contas) => {
+    const h = html(createElement(TabelaDeAnuncios, { arvore: arvoreDasLinhas(linhas), total, comGasto, onVerQuem: noop }));
+    return h.slice(h.indexOf("Total dos anúncios"));
+  };
+  assert.match(doTotal(contas), />R\$ 2\.600<.*>681<.*>R\$ 70\.720<.*>8,0×</);
+  assert.match(doTotal(null), />R\$ 70\.720<\/td><td[^>]*>—</);
+});
+
 test("tabela aberta: conjunto e anúncio com o próprio mini-funil, 'Ver quem' só no anúncio, gasto e retorno só na campanha", () => {
   const arvore = arvoreDasLinhas(LINHAS);
   const h = html(
     createElement(TabelaDeAnuncios, {
       arvore,
       total: TOTAL,
+      comGasto: TOTAL,
       onVerQuem: noop,
       abertosDeInicio: [arvore[0].chave, arvore[0].filhos[0].chave],
     }),
@@ -103,7 +117,8 @@ test("tabela aberta: conjunto e anúncio com o próprio mini-funil, 'Ver quem' s
 
 test("operador (gasto escondido): nenhum gasto nem retorno na tabela e nos cartões", () => {
   const arvore = arvoreDasLinhas(LINHAS.map((l) => ({ ...l, gasto: null })));
-  const tabela = html(createElement(TabelaDeAnuncios, { arvore, total: { ...TOTAL, gasto: null }, onVerQuem: noop }));
+  const total = { ...TOTAL, gasto: null };
+  const tabela = html(createElement(TabelaDeAnuncios, { arvore, total, comGasto: total, onVerQuem: noop }));
   assert.doesNotMatch(tabela, /R\$ 1\.620|R\$ 980|R\$ 2\.600|×/);
   const cartoes = html(createElement(CartoesDeCampanha, { arvore, onVerQuem: noop }));
   assert.match(cartoes, /gasto —/);
@@ -298,7 +313,7 @@ const celulas = (tr: string) => tr.match(/<td[\s\S]*?<\/td>/g) ?? [];
 test("tabela com conversas: coluna depois de Gasto, custo e retorno sem número só na campanha de conversa", () => {
   const arvore = arvoreDasLinhas(DE_CONVERSA);
   const h = html(createElement(TabelaDeAnuncios, {
-    arvore, total: TOTAL_DE_CONVERSA, onVerQuem: noop, abertosDeInicio: arvore.map((n) => n.chave),
+    arvore, total: TOTAL_DE_CONVERSA, comGasto: TOTAL_DE_CONVERSA, onVerQuem: noop, abertosDeInicio: arvore.map((n) => n.chave),
   }));
   assert.match(h, />Gasto<\/th><th[^>]*>Conversas<\/th><th[^>]*>Cadastros</);
 
@@ -329,7 +344,7 @@ test("tabela com conversas: coluna depois de Gasto, custo e retorno sem número 
 
 test("sem conversas no total, a tabela não ganha a coluna e o zero continua 0,0×", () => {
   const linhas = [linha("campanha", "Só site", null, null, [12, 0, 0, 0], 0, 90)];
-  const h = html(createElement(TabelaDeAnuncios, { arvore: arvoreDasLinhas(linhas), total: TOTAL, onVerQuem: noop }));
+  const h = html(createElement(TabelaDeAnuncios, { arvore: arvoreDasLinhas(linhas), total: TOTAL, comGasto: TOTAL, onVerQuem: noop }));
   assert.doesNotMatch(h, /Conversas|por conversa/);
   assert.match(h, />0,0×</);
 });

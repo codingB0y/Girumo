@@ -1,6 +1,11 @@
 // React no escopo: o tsx do teste usa o runtime clássico de JSX (mesmo padrão de aba-plano.tsx).
 import React from "react";
 
+const GASTO = "Gasto e retorno";
+/** De onde vem o gasto. Na loja com a Jornada, primeiro das contas. */
+const LANCADO = "Gasto lançado à mão por campanha, proporcional aos dias que caem no período.";
+const LIDO = "Gasto lido das contas de anúncio conectadas e, onde não há leitura, o lançado à mão, proporcional aos dias que caem no período.";
+
 /**
  * "Como cada número é contado" (spec §1, mockup Regras): a regra única e o que
  * cada número da aba conta. `<details>` nativo: abre e fecha sem JavaScript e o
@@ -25,8 +30,8 @@ const REGRAS: ReadonlyArray<readonly [string, string]> = [
     "Pedidos cujo último cadastro da pessoa, até 90 dias antes, é deste anúncio. Um pedido nunca conta para dois anúncios.",
   ],
   [
-    "Gasto e retorno",
-    "Gasto lançado à mão por campanha, proporcional aos dias que caem no período. Retorno = vendido ÷ gasto.",
+    GASTO,
+    "Retorno = vendido ÷ gasto. No total, o custo de cada um e o retorno contam só as campanhas com gasto: quem chegou sem campanha no link, ou por campanha sem gasto, fica de fora.",
   ],
   [
     "Gráfico por dia",
@@ -44,8 +49,8 @@ const CONVERSAS = [
   "Contadas pela própria Meta: quem puxa conversa com a loja depois de pelo menos 7 dias sem falar, atribuída ao anúncio. Conta por conversa, não por pessoa: não some com os cadastros.",
 ] as const;
 
-export function ComoContamos({ conversas = false }: { conversas?: boolean }) {
-  const onde = REGRAS.findIndex(([nome]) => nome === "Gasto e retorno");
+export function ComoContamos({ conversas = false, jornada = false }: { conversas?: boolean; jornada?: boolean }) {
+  const onde = REGRAS.findIndex(([nome]) => nome === GASTO);
   const regras = conversas ? [...REGRAS.slice(0, onde), CONVERSAS, ...REGRAS.slice(onde)] : REGRAS;
   return (
     <details className="rounded-xl border border-line-200 bg-paper-0">
@@ -62,7 +67,7 @@ export function ComoContamos({ conversas = false }: { conversas?: boolean }) {
           {regras.map(([nome, regra]) => (
             <div key={nome} className="grid gap-1 py-2.5 sm:grid-cols-[180px_1fr] sm:gap-4">
               <dt className="text-15 font-semibold text-volt-950">{nome}</dt>
-              <dd className="text-15 text-slate-600">{regra}</dd>
+              <dd className="text-15 text-slate-600">{nome === GASTO ? `${jornada ? LIDO : LANCADO} ${regra}` : regra}</dd>
             </div>
           ))}
         </dl>

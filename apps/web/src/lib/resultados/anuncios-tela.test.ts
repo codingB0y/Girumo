@@ -55,7 +55,7 @@ test("faixa com gasto: gasto, vendido em verde e retorno com a frase por real", 
     { chave: "gasto", rotulo: "Gasto lançado", valor: "R$ 2.840", detalhe: "proporcional aos dias do período", sucesso: false },
     {
       chave: "vendido",
-      rotulo: "Vendido pra quem veio dos anúncios",
+      rotulo: "Vendido pra quem se cadastrou",
       valor: "R$ 21.760",
       detalhe: "58 pedidos de 46 pessoas",
       sucesso: true,
