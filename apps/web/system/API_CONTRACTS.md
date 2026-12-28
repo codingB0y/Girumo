@@ -266,7 +266,7 @@ O botão de `/accept-invite#codigo=…`, de quem ganhou a loja pelo admin. `Auth
 `200 { tenantId, accessToken, refreshToken }`: grava a senha, o nome (em `public.users`, em todas as lojas da pessoa) e o aceite dos termos
 (`source` `signup`), abre a sessão e grava o registro de acesso. `tenantId` é a loja mais antiga da pessoa, a que o login abre. O código é assinado por nós
 (`lib/auth/codigo-do-convite.ts`), vale 7 dias e só para quem nunca entrou: a primeira entrada, por qualquer caminho, mata todos. O admin no lugar da loja não
-conta como entrada. Recusas, sempre `{ error }`: `401` código que não vale, igual para todo motivo e antes de olhar o corpo · `400` sem nome, senha curta ou
+conta como entrada. Recusas, sempre `{ error }`: `401` código que não vale, igual para todo motivo, seja qual for o corpo · `400` sem nome, senha curta ou
 fácil, sem aceite (`code: legal_required`) · `409` termos antigos (`code: legal_outdated`) · `403` outro site · `429` · `503`. Fora o `401`, dá para tentar de novo com o mesmo link.
 
 ### POST /api/admin/tenants/create  ✅ (admin da Girumo)

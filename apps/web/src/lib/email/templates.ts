@@ -146,14 +146,14 @@ export function conviteDaLojaEmail(loja: string, link: string): { subject: strin
   };
 }
 
-/** Para quem já tem conta, e entra com a senha de sempre. */
+/** Para quem já tem conta, por senha ou pelo Google. */
 export function lojaNaContaEmail(loja: string, appUrl: string): { subject: string; html: string } {
   return {
     subject: `A loja ${nomeNoAssunto(loja)} está na sua conta`,
     html: layout(`
       <h1 style="margin:0 0 12px;font-size:22px;color:${BRAND_COLORS.volt}">A loja ${escapeHtml(loja)} está na sua conta</h1>
       <p style="margin:0;font-size:15px;color:${BRAND_COLORS.volt};line-height:1.6">
-        Entre com o e-mail e a senha de sempre.
+        Entre com este e-mail, do jeito de sempre.
       </p>
       ${button("Entrar", `${appUrl}/login`)}
     `),

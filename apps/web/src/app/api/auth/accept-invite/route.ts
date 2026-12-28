@@ -10,18 +10,20 @@ export const dynamic = "force-dynamic";
 /**
  * POST /api/auth/accept-invite — quem ganhou a loja pelo admin cria a senha, aceita os termos e entra.
  *
- * O código vem no `Authorization`, que o relatório de erros já filtra. Ele é conferido antes do corpo: sem um convite que vale, a
- * resposta é sempre a mesma.
+ * O código vem no `Authorization`, que o relatório de erros já filtra. Sem um convite que vale, a resposta é sempre a mesma,
+ * seja qual for o corpo.
  */
 export async function POST(req: Request): Promise<Response> {
   const recusa = recusarOutroSite(req, "convite da loja");
   if (recusa) return recusa;
   const falhou = (error: string, status: number, extra = {}) => Response.json({ error, ...extra }, { status });
 
+  // Lido antes, mas só olhado depois do convite: nada espera entre conferir e gravar.
+  const corpo = (await req.json().catch(() => null)) as { name?: unknown; password?: unknown; legalVersion?: unknown } | null;
+
   const convite = await abrirConvite(/^bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "")?.[1] ?? null);
   if ("error" in convite) return falhou(convite.error, convite.status);
 
-  const corpo = (await req.json().catch(() => null)) as { name?: unknown; password?: unknown; legalVersion?: unknown } | null;
   const name = typeof corpo?.name === "string" ? corpo.name.trim() : "";
   if (!name) return falhou("Escreva o seu nome.", 400);
   const password = corpo?.password;

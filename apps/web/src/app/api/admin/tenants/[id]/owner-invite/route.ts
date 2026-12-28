@@ -19,7 +19,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
   const supabase = getSupabaseAdmin();
   try {
     const dono = await donoQueNuncaEntrou(id);
-    if (!dono) return falhou("Quem é dono desta loja já entrou na Girumo, ou a loja está sem dono.", 409);
+    if (!dono) return falhou("Quem é dono desta loja já entrou ou já criou a senha, ou a loja está sem dono.", 409);
 
     // O painel abre a loja mais antiga da pessoa: é dela que o e-mail fala.
     const [abre] = await lojasDaPessoa(dono.id);

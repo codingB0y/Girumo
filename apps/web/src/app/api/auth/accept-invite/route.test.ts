@@ -172,6 +172,23 @@ test("sem aceite, com a versão antiga, sem nome ou com senha curta: a recusa di
   assert.equal((await aceitar(codigo)).status, 200);
 });
 
+test("a pessoa entrou enquanto o corpo ainda chegava: o convite já não vale, e nada muda", async () => {
+  const codigo = convite();
+  const cookies = novosCookies();
+  const body = new ReadableStream({
+    async start(fluxo) {
+      await new Promise((r) => setTimeout(r, 100));
+      login = { email: EMAIL, last_sign_in_at: new Date().toISOString() };
+      fluxo.enqueue(new TextEncoder().encode(JSON.stringify(BOM)));
+      fluxo.close();
+    },
+  });
+  const pedido = new Request("https://app.exemplo.test/api/auth/accept-invite", { method: "POST", headers: { authorization: `Bearer ${codigo}` }, body, duplex: "half" } as RequestInit);
+  const res = await naRequisicao(cookies, () => POST(pedido));
+  assert.equal(res.status, 401);
+  assert.deepEqual(escritas(), []);
+});
+
 test("senha que o Auth recusa: a frase dele em português, e nada mais é gravado", async () => {
   falhas["PUT /auth/v1/admin/users/ID"] = { status: 422, code: "weak_password" };
   const res = await aceitar(convite());

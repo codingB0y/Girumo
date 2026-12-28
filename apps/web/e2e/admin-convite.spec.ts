@@ -82,6 +82,9 @@ test.describe("convite da loja criada pelo admin", () => {
     await tela.goto(link);
     await expect(tela.getByRole("heading", { name: "Crie sua senha" })).toBeVisible();
     await expect.poll(() => new URL(tela.url()).hash).toBe("");
+    // Recarregar não perde o convite.
+    await tela.reload();
+    await expect(tela.getByRole("heading", { name: "Crie sua senha" })).toBeVisible();
     const botao = tela.getByRole("button", { name: "Entrar na minha loja" });
     await tela.getByLabel("Seu nome").fill("Pessoa Exemplo");
     await tela.getByLabel("Senha", { exact: true }).fill(senha);

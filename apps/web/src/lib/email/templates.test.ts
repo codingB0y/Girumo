@@ -138,7 +138,7 @@ test("convite da loja: o botão, o prazo, e o nome da loja escapado", () => {
 test("loja nova de quem já tem conta: leva ao login, com o nome escapado no corpo e em uma linha no assunto", () => {
   const { subject, html } = lojaNaContaEmail("Loja\r\nBcc: x  &  Cia", "https://app.x");
   assert.equal(subject, "A loja Loja Bcc: x & Cia está na sua conta");
-  assert.match(html, /Entre com o e-mail e a senha de sempre\./);
+  assert.match(html, /Entre com este e-mail, do jeito de sempre\./);
   assert.match(html, /<a href="https:\/\/app\.x\/login"[^>]*>Entrar<\/a>/);
   assert.doesNotMatch(lojaNaContaEmail(NOME_DE_GRUPO_MALICIOSO, "https://app.x").html, /<a href="https:\/\/golpe\.x"/);
 });

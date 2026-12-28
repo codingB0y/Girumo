@@ -11,8 +11,28 @@ import { CLASSES_DA_PORTA } from "@/lib/painel/auth-classes";
 import { MINIMO_DA_SENHA } from "@/lib/painel/conta";
 import { persistSupabaseSession } from "@/lib/supabase/client";
 
-/** O código do link: sai do endereço na hora, e fica só na memória desta aba. */
+/**
+ * O código do link sai do endereço na hora e fica nesta aba até ser usado ou recusado: recarregar a página, que é o que o celular faz
+ * com a aba esquecida e o que o aviso de termos novos pede, não pode perder um convite que vale.
+ */
+const CHAVE = "girumo.convite-da-loja";
 let codigo = "";
+function guardar(novo: string) {
+  codigo = novo;
+  try {
+    if (novo) window.sessionStorage.setItem(CHAVE, novo);
+    else window.sessionStorage.removeItem(CHAVE);
+  } catch {
+    // Navegador sem armazenamento: vale a memória.
+  }
+}
+function guardado(): string {
+  try {
+    return codigo || (window.sessionStorage.getItem(CHAVE) ?? "");
+  } catch {
+    return codigo;
+  }
+}
 
 /** O convite de quem ganhou a loja pelo admin: nome, senha e o aceite dos termos, e a pessoa entra. */
 export default function AcceptInvitePage() {
@@ -30,9 +50,10 @@ export default function AcceptInvitePage() {
       const { hash, pathname, search } = window.location;
       const doLink = new URLSearchParams(hash.slice(1)).get("codigo");
       if (doLink) {
-        codigo = doLink;
+        guardar(doLink);
         window.history.replaceState(window.history.state, "", `${pathname}${search}`);
       }
+      codigo = guardado();
       setErro("");
       setTela(codigo ? "criar" : "nao-vale");
     };
@@ -58,14 +79,14 @@ export default function AcceptInvitePage() {
       });
       const corpo = (await res.json().catch(() => ({}))) as { error?: string; tenantId?: string; accessToken?: string; refreshToken?: string };
       if (res.ok) {
-        codigo = "";
+        guardar("");
         await persistSupabaseSession(corpo);
         router.replace("/painel");
         router.refresh();
         return;
       }
       if (res.status === 401) {
-        codigo = "";
+        guardar("");
         setTela("nao-vale");
       } else {
         setErro(corpo.error || "Não foi possível salvar a senha. Tente de novo.");
