@@ -4,6 +4,7 @@ import {
   broadcastFailedEmail,
   nudgeConnectEmail,
   rastreioProblemaEmail,
+  senhaNovaEmail,
   weeklyReportEmail,
 } from "./templates";
 
@@ -70,4 +71,14 @@ test("o número do pedido no assunto não leva quebra de linha nem passa de 40 c
   const { subject } = rastreioProblemaEmail("Ana", "https://app.x", `15\r\nBcc: x@y.test${"9".repeat(60)}`);
   assert.doesNotMatch(subject, /[\r\n]/);
   assert.equal(subject, `Pedido nº ${`15 Bcc: x@y.test${"9".repeat(60)}`.slice(0, 40)}: a entrega não foi concluída`);
+});
+
+test("esqueci a senha: o link no botão, o prazo, e o que fazer se não foi a pessoa", () => {
+  const link = "https://app.x/reset-password#token_hash=abc123";
+  const { subject, html } = senhaNovaEmail(link);
+  assert.equal(subject, "Crie uma senha nova na Girumo");
+  assert.match(html, new RegExp(`<a href="${link}"[^>]*>Criar senha nova</a>`));
+  assert.match(html, /vale por 1 hora e funciona uma vez/);
+  assert.match(html, /Se não foi você, ignore este e-mail: nada muda\./);
+  assert.doesNotMatch(senhaNovaEmail('https://x/"><b>').html, /"><b>/);
 });

@@ -138,3 +138,17 @@ test("o corpo do aviso de mensagem não sai no relatório de erro: é a conversa
   }
   assert.match(JSON.stringify(scrubEvent(evento("https://app.girumo.test/api/whatsapp/avisos"))), /abacaxi/);
 });
+
+test("o que vem depois do # não sai no relatório: pode ser a sessão ou o código de um link do e-mail", () => {
+  const evento = {
+    request: { url: "https://app.girumo.test/reset-password?a=1#token_hash=abacaxi" },
+    breadcrumbs: [
+      { category: "navigation", data: { from: "/reset-password#token_hash=abacaxi", to: "/reset-password#access_token=abacaxi" } },
+      { category: "fetch", data: { url: "https://x.test/y#abacaxi", status_code: 200 } },
+      { category: "console" },
+    ],
+  } as unknown as Parameters<typeof scrubEvent>[0];
+  const limpo = JSON.stringify(scrubEvent(evento));
+  assert.doesNotMatch(limpo, /abacaxi/);
+  assert.match(limpo, /reset-password\?a=1"/);
+});

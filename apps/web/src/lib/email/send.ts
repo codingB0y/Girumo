@@ -7,8 +7,8 @@ type SendOptions = {
   to: string;
   subject: string;
   html: string;
-  /** Dono do e-mail. public.logs.tenant_id é NOT NULL, então é obrigatório. */
-  tenantId: string;
+  /** Dono do e-mail. `null` só para quem não tem loja: public.logs.tenant_id é NOT NULL, e o envio fica sem linha lá. */
+  tenantId: string | null;
   /** Qual e-mail transacional é este. Vira metadata.kind no log. */
   kind: EmailKind;
   /**
@@ -46,6 +46,7 @@ async function recordDelivery(
   ok: boolean,
   reason?: string | null,
 ): Promise<void> {
+  if (options.tenantId === null) return;
   try {
     const row = buildEmailLogRow({
       tenantId: options.tenantId,

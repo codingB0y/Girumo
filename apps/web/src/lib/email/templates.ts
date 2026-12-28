@@ -70,6 +70,23 @@ export function welcomeEmail(name: string, appUrl: string): { subject: string; h
   };
 }
 
+// --- Esqueci a senha ---
+export function senhaNovaEmail(link: string): { subject: string; html: string } {
+  return {
+    subject: `Crie uma senha nova na ${BRAND.name}`,
+    html: layout(`
+      <h1 style="margin:0 0 12px;font-size:22px;color:${BRAND_COLORS.volt}">Crie uma senha nova</h1>
+      <p style="margin:0;font-size:15px;color:${BRAND_COLORS.volt};line-height:1.6">
+        Recebemos um pedido para trocar a senha da sua conta. O botão vale por 1 hora e funciona uma vez.
+      </p>
+      ${button("Criar senha nova", escapeHtml(link))}
+      <p style="margin:20px 0 0;font-size:13px;color:${BRAND_COLORS.volt};line-height:1.6">
+        Se não foi você, ignore este e-mail: nada muda.
+      </p>
+    `),
+  };
+}
+
 // --- Convite para a equipe ---
 export function inviteEmail(
   inviterName: string,
