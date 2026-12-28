@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { LinhaDoCorte, RelatorioDaJornada } from "./relatorio";
 import {
-  comparacaoDoVendido, contaDeQuemChamou, duracao, consultaDoRelatorio, consultaDosCortes, custoPorPessoa, dicaDeQuemParou, diasDoPeriodo,
+  comparacaoDoVendido, contaDeQuemChamou, duracao, consultaDoRelatorio, consultaDosCortes, custoPorPessoa, dicaDeQuemParou, diasDoPeriodo, medidaNoMeio,
   ehRespostaDoRelatorio, ehRespostaDosCortes, enderecoDosFiltros, enderecoDaPlanilha, fatia,
   FILTROS_PADRAO, enderecoComMudanca, resumoDoDia, ROTULO_DO_CUSTO, larguraDaFaixa, lerFiltros, numerosDaLoja, passagem, semVenda, tabelaDoCorte, mensagemDoErro,
 } from "./tela-funil";
@@ -55,6 +55,16 @@ test("custo por pessoa: sem gasto não existe", () => {
   assert.equal(custoPorPessoa(0, 100), null);
   assert.equal(custoPorPessoa(100, 0), null);
   assert.equal(custoPorPessoa(100, 40), "R$\u00a02,50");
+});
+
+test("loja medida desde o meio do período: diz desde quando, e o custo por pessoa espera", () => {
+  const periodo = { de: "2026-11-29", ate: "2026-12-28" };
+  assert.equal(medidaNoMeio(periodo, "2026-12-04", false), "As visitas são contadas desde 4 de dezembro. Quem veio antes e não voltou fica fora do funil.");
+  assert.equal(medidaNoMeio(periodo, "2026-12-04", true),
+    "As visitas são contadas desde 4 de dezembro. Quem veio antes e não voltou fica fora do funil, e o custo por pessoa só sai em período que comece nesse dia ou depois.");
+  // O dia seguinte ao começo já deixa um dia de fora; o próprio dia, não.
+  assert.match(medidaNoMeio(periodo, "2026-11-30", true)!, /desde 30 de novembro/);
+  for (const desde of ["2026-11-29", "2026-08-01", null]) assert.equal(medidaNoMeio(periodo, desde, true), null);
 });
 
 test("dica de quem parou: depende da faixa seguinte", () => {

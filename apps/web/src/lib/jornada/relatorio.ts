@@ -65,8 +65,8 @@ export type ModeloDeCredito = (typeof CREDITOS)[number];
 export const COMPRAS = ["todas", "primeira", "recompra"] as const;
 export type Compras = (typeof COMPRAS)[number];
 
-/** Corpo de `GET /api/jornada/relatorio`. */
-export type RespostaDoRelatorio = { periodo: Periodo; relatorio: RelatorioDaJornada };
+/** Corpo de `GET /api/jornada/relatorio`. `medidaDesde` = dia da primeira visita medida da loja; `null` sem nenhuma. */
+export type RespostaDoRelatorio = { periodo: Periodo; relatorio: RelatorioDaJornada; medidaDesde: string | null };
 /** Corpo de `GET /api/jornada/cortes`. `total` = quantas linhas existem; vêm no máximo 500, as que mais venderam. */
 export type CortesDaJornada = { linhas: LinhaDoCorte[]; total: number };
 export type RespostaDosCortes = CortesDaJornada & { periodo: Periodo; por: Corte };

@@ -6,11 +6,11 @@ import { faixasDoFunil, type RelatorioDaJornada } from "@/lib/jornada/relatorio"
 import { gastoNoCone } from "@/lib/jornada/retorno";
 import { enderecoDeQuemParou } from "@/lib/jornada/tela-clientes";
 import {
-  contaDeQuemChamou, custoPorPessoa, dicaDeQuemParou, larguraDaFaixa, passagem, ROTULO_DO_CUSTO,
+  contaDeQuemChamou, custoPorPessoa, dicaDeQuemParou, larguraDaFaixa, medidaNoMeio, passagem, ROTULO_DO_CUSTO,
 } from "@/lib/jornada/tela-funil";
 import type { ChaveDoFunil } from "@/lib/jornada/tipos";
 import { contagem, dinheiro, inteiro } from "@/lib/resultados/anuncios-tela";
-import type { AtalhoDoPeriodo } from "@/lib/resultados/periodo-anuncios";
+import type { AtalhoDoPeriodo, Periodo } from "@/lib/resultados/periodo-anuncios";
 import { cn } from "@/lib/utils";
 
 import { BOTAO, CARTAO } from "./alternar";
@@ -84,11 +84,15 @@ export function EscolhaDoFunil({
  */
 export function Cone({
   relatorio,
+  periodo,
+  medidaDesde,
   funil,
   atalho,
   children,
 }: {
   relatorio: RelatorioDaJornada;
+  periodo: Periodo;
+  medidaDesde: string | null;
   funil: ChaveDoFunil;
   atalho: AtalhoDoPeriodo;
   children: ReactNode;
@@ -96,6 +100,7 @@ export function Cone({
   const [escolhida, setEscolhida] = useState(0);
   const { faixas, doFunil, fora } = relatorio;
   const gasto = gastoNoCone(relatorio);
+  const noMeio = medidaNoMeio(periodo, medidaDesde, gasto.porPessoa !== null && (relatorio.gasto ?? 0) > 0);
   const quandos = faixasDoFunil(funil).faixas.map((f) => f.quando);
   const nome = relatorio.funis.find((f) => f.chave === funil)?.nome ?? faixasDoFunil(funil).nome;
   const larguras = faixas.map((f) => larguraDaFaixa(f.pessoas, faixas[0].pessoas));
@@ -112,10 +117,11 @@ export function Cone({
           <h2 className="font-brand text-20 font-bold text-volt-950">{nome}</h2>
           <p className="text-13 text-slate-600">Pessoas, não cliques. Toque numa faixa para ver quem parou ali.</p>
         </div>
+        {noMeio && <p className="mt-2 text-13 text-volt-950">{noMeio}</p>}
         <ol className="mt-4 space-y-0.5">
           {faixas.map((f, n) => {
             const seguiram = passagem(f.pessoas, n === 0 ? null : faixas[n - 1].pessoas);
-            const custo = custoPorPessoa(gasto.porPessoa, f.pessoas);
+            const custo = noMeio ? null : custoPorPessoa(gasto.porPessoa, f.pessoas);
             const conteudo = (
               <>
                 <span

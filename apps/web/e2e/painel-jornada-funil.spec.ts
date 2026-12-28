@@ -150,6 +150,28 @@ test("WhatsApp 1 a 1: a tela diz qual conta vale e mostra o tempo da primeira re
   await expect(page.getByText("Chamaram no WhatsApp”")).toHaveCount(0);
 });
 
+test("loja medida há 10 dias: em 30 dias o cone diz desde quando e não dá custo por pessoa; em 7 dias, dá", async ({ page }, info) => {
+  await simular(page, true);
+  const medidaDesde = new Date(Date.now() - 10 * 86_400_000).toISOString().slice(0, 10);
+  await page.route("**/api/jornada/relatorio?*", (r) => {
+    const busca = new URL(r.request().url()).searchParams;
+    return r.fulfill({ json: { periodo: { de: busca.get("de"), ate: busca.get("ate") }, relatorio, medidaDesde } });
+  });
+  await page.goto("/painel/resultados", { waitUntil: "load" });
+  const cone = page.getByRole("region", { name: "Funil: Loja toda" });
+  await expect(cone).toContainText(`As visitas são contadas desde ${Number(medidaDesde.slice(8))} de `);
+  await expect(cone).toContainText("R$ 1.900 em anúncio");
+  await expect(cone).not.toContainText("por visitante");
+  for (const largura of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width: largura, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `sobra em ${largura}`).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: info.outputPath(`funil-medida-${largura}.png`), fullPage: true });
+  }
+  await page.getByRole("button", { name: "7 dias" }).click();
+  await expect(cone).toContainText("por visitante");
+  await expect(cone).not.toContainText("As visitas são contadas");
+});
+
 test("conta só do Google e venda também da Meta: o retorno é o do Google, e a tela diz o que falta", async ({ page }, info) => {
   await simular(page, true);
   const zero = { conta: null, gasto: 0, vendido: 0, pedidos: 0, visitas: 0 };

@@ -77,7 +77,7 @@ const cortes: RespostaDosCortes = {
 };
 const base: PropsDaAbaFunil = {
   temVisita: true, filtros: FILTROS_PADRAO, aoMudar: () => {}, carga: "ok",
-  dados: { periodo: cortes.periodo, relatorio, funil: "todos" }, aoTentarDeNovo: () => {},
+  dados: { periodo: cortes.periodo, relatorio, medidaDesde: "2026-11-01", funil: "todos" }, aoTentarDeNovo: () => {},
   cargaDosCortes: "ok", cortes, aoTentarCortes: () => {}, planilha: "/api/jornada/planilha?x=1", children: "VISAO GERAL",
 };
 const aba = (muda: Partial<PropsDaAbaFunil> = {}) =>
@@ -107,6 +107,25 @@ test("com rede sem conta: o cone não divide o gasto por pessoa, e diz de quem e
   assert.match(html, /No Google, voltou pelo menos 0,6 vez\. A conta da Meta não está conectada\./);
 });
 
+test("loja medida desde o meio do período: o cone diz desde quando e não divide o gasto por pessoa", () => {
+  const desde = (medidaDesde: string | null, muda: Partial<RelatorioDaJornada> = {}) =>
+    aba({ dados: { ...base.dados!, medidaDesde, relatorio: { ...relatorio, ...muda } } });
+  const html = desde("2026-12-02");
+  assert.match(html, /As visitas são contadas desde 2 de dezembro\. Quem veio antes e não voltou fica fora do funil, e o custo por pessoa só sai/);
+  assert.match(html, /25% seguiram/);
+  assert.doesNotMatch(html, /por visitante|por contato/);
+  // O gasto do período continua dito: só a divisão sai.
+  assert.match(html, / · R\$\s100 em anúncio</);
+  // Medida desde o primeiro dia, ou resposta de antes deste campo: como sempre.
+  for (const sem of [desde("2026-12-01"), desde(null)]) {
+    assert.doesNotMatch(sem, /As visitas são contadas/);
+    assert.match(sem, /R\$\s0,50 por visitante/);
+  }
+  // Sem gasto para dividir, a frase não fala de custo.
+  const semGasto = { gasto: null, doFunil: { ...relatorio.doFunil, gasto: null } };
+  assert.match(desde("2026-12-02", semGasto), /Quem veio antes e não voltou fica fora do funil\.</);
+});
+
 test("Funil, Clientes, Anúncios, Palavras, Públicos e Rastreamento; só as abas com tela pronta", () => {
   const html = aba();
   const abas = html.match(/<nav aria-label="Seções do Resultados".*?<\/nav>/)![0];
@@ -131,7 +150,7 @@ test("a linha \"Sem origem\" leva à lista dessas vendas no período da tela, se
 
 test("sem `ads:manage` não há gasto em lugar nenhum", () => {
   const html = aba({
-    dados: { periodo: cortes.periodo, funil: "todos", relatorio: { ...relatorio, gasto: null, doFunil: { ...relatorio.doFunil, gasto: null } } },
+    dados: { ...base.dados!, relatorio: { ...relatorio, gasto: null, doFunil: { ...relatorio.doFunil, gasto: null } } },
     cortes: { ...cortes, linhas: cortes.linhas.map((l) => ({ ...l, gasto: null, retorno: null })) },
   });
   assert.doesNotMatch(html, /Gasto|Retorno|por visitante|em anúncio/);
@@ -149,7 +168,7 @@ test("vazio: o aviso de instalar, sem funil nem período, com a visão geral", (
 const semVisita = (muda: Partial<RelatorioDaJornada>, props: Partial<PropsDaAbaFunil> = {}) =>
   aba({
     temVisita: false,
-    dados: { periodo: cortes.periodo, funil: "todos", relatorio: { ...relatorio, gasto: 0, tipos: [{ tipo: "sem", valor: 1000, pedidos: 45 }], ...muda } },
+    dados: { ...base.dados!, relatorio: { ...relatorio, gasto: 0, tipos: [{ tipo: "sem", valor: 1000, pedidos: 45 }], ...muda } },
     ...props,
   });
 
@@ -194,7 +213,7 @@ test("carregando, erro e período sem venda", () => {
   assert.match(erro, /Não deu para carregar o funil/);
   assert.doesNotMatch(erro, /<ol/);
   const semVenda = aba({
-    dados: { periodo: cortes.periodo, funil: "todos", relatorio: { ...relatorio, vendido: 0, pagos: 0, tipos: [], dias: [] } },
+    dados: { ...base.dados!, relatorio: { ...relatorio, vendido: 0, pagos: 0, tipos: [], dias: [] } },
   });
   assert.match(semVenda, /Nenhuma venda paga neste período/);
   assert.match(semVenda, /<ol/);
@@ -204,7 +223,7 @@ test("carregando, erro e período sem venda", () => {
 });
 
 const comRelatorio = (muda: Partial<RelatorioDaJornada>, funil: "todos" | "vip" = "todos") =>
-  aba({ dados: { periodo: cortes.periodo, funil, relatorio: { ...relatorio, ...muda } } });
+  aba({ dados: { ...base.dados!, funil, relatorio: { ...relatorio, ...muda } } });
 
 test("\"sem gasto em anúncio\" só quando a loja toda não gastou", () => {
   const doFunil = { ...relatorio.doFunil, gasto: 0 };

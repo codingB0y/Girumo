@@ -1,6 +1,7 @@
 // apps/web/src/lib/stores/jornada-relatorio.ts
 import "server-only";
 
+import { dayBR } from "@/lib/date-br";
 import {
   lerFicha, lerPaginaDePessoas, type FichaDaPessoa, type PaginaDePessoas, type PedidoDePessoas,
 } from "@/lib/jornada/pessoas";
@@ -38,6 +39,19 @@ export async function relatorioDaJornada(tenantId: string, p: PedidoDoRelatorio)
     p_credito: p.credito, p_compras: p.compras,
   });
   return lerRelatorio(bruto, faixasDoFunil(p.funil));
+}
+
+/** O dia da primeira visita medida; `null` sem nenhuma. A montada depois (`retroativo`) não conta: ninguém mediu aquela página. */
+export async function medidaDesde(tenantId: string): Promise<string | null> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("journey_visits")
+    .select("started_at")
+    .eq("tenant_id", tenantId)
+    .neq("origin", "retroativo")
+    .order("started_at")
+    .limit(1);
+  if (error) throw new Error(`journey_visits: ${error.code || "sem código"}`);
+  return data.length > 0 ? dayBR(new Date(data[0].started_at)) : null;
 }
 
 export async function cortesDaJornada(tenantId: string, por: Corte, p: PedidoDoRelatorio): Promise<CortesDaJornada> {
