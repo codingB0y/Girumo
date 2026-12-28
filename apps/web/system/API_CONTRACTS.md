@@ -126,8 +126,12 @@ conectado, sem grupo admin, oferta sem conteúdo, todos os grupos de destino já
 
 `total` = comandos criados; `sent` = comandos `done`. Quem escreve esses dois é
 `reconcile_broadcast_progress`, **agregando** `engine_commands` no housekeeping do worker — nunca
-incrementando. O envio é at-least-once, então `sent = sent + 1` contaria duas vezes num reenvio;
-`count(*) filter (where status='done')` é idempotente por construção.
+incrementando: `count(*) filter (where status='done')` é idempotente por construção.
+
+**Sem confirmação.** Envio que o WhatsApp não respondeu fecha como `failed` com `payload.semConfirmacao = true` e
+não é repetido, porque pode ter chegado (`docs/superpowers/specs/2026-12-28-envio-sem-confirmacao-design.md`).
+Sem nenhum entregue e com algum nessa situação, `broadcasts.error` pede para olhar no grupo antes de postar de novo.
+Cancelar um post com envio `processing` ou `done` na corrida atual não o devolve a `draft`: quem fecha é o reconciliador.
 
 **Sem watchdog de 15 min.** A regra antiga ("preso em `running` sem ack há >15min → `failed`") foi
 **removida**: ela é incompatível com o anti-ban. Com cap de 8/min um disparo de 300 grupos leva ~40

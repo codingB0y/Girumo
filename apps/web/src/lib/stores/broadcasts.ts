@@ -174,7 +174,23 @@ export async function cancelBroadcast(
     .select("id");
   if (commandError) throw new Error(commandError.message);
 
-  if (broadcast.sent === 0) {
+  // O que já foi pro WhatsApp nesta corrida, contando o envio no ar: `broadcast.sent` só é reescrito pelo
+  // reconcile, a cada 30 s. Com algum, quem fecha o post é ele, com o que de fato aconteceu.
+  let alreadySent = broadcast.sent;
+  if (broadcast.run_id) {
+    const { data: gone, error: goneError } = await supabase
+      .from("engine_commands")
+      .select("id")
+      .eq("tenant_id", tenantId)
+      .eq("origin_kind", "broadcast")
+      .eq("origin_id", id)
+      .eq("origin_run_id", broadcast.run_id)
+      .in("status", ["processing", "done"]);
+    if (goneError) throw new Error(goneError.message);
+    alreadySent = Math.max(alreadySent, gone?.length ?? 0);
+  }
+
+  if (alreadySent === 0) {
     const { error: statusError } = await supabase
       .from(TABLE)
       .update({ status: "draft" as BroadcastStatus })
@@ -183,7 +199,7 @@ export async function cancelBroadcast(
     if (statusError) throw new Error(statusError.message);
   }
 
-  return { canceledCommands: canceled?.length ?? 0, alreadySent: broadcast.sent };
+  return { canceledCommands: canceled?.length ?? 0, alreadySent };
 }
 
 /**

@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 
-import { cancelCampaignBroadcasts, claimPendingBroadcasts } from "./broadcasts";
+import { cancelBroadcast, cancelCampaignBroadcasts, claimPendingBroadcasts } from "./broadcasts";
 
 /**
  * O cliente real do Supabase contra um PostgREST de mentira (o desenho de
@@ -103,4 +103,37 @@ test("campanha sem post: só a leitura, nada para cancelar", async () => {
   await cancelCampaignBroadcasts("loja-a", "camp-vazia");
 
   assert.deepEqual(pedidos.map(({ metodo, url }) => `${metodo} ${url.pathname}`), ["GET /rest/v1/broadcasts"]);
+});
+
+/** Cancelar um post cuja corrida atual tem `foram` comandos no ar ou já entregues. */
+async function cancelarPost(foram: number) {
+  pedidos.length = 0;
+  responder = ({ metodo, url }) => {
+    if (metodo === "GET" && url.pathname === "/rest/v1/broadcasts") return { id: "post-1", run_id: "run-1", sent: 0 };
+    if (metodo === "GET") return Array.from({ length: foram }, (_, i) => ({ id: `cmd-${i}` }));
+    return [];
+  };
+  const resultado = await cancelBroadcast("loja-a", "post-1");
+  const voltouARascunho = pedidos.some(({ metodo, url }) => metodo === "PATCH" && url.pathname === "/rest/v1/broadcasts");
+  return { resultado, voltouARascunho };
+}
+
+test("cancelar com um envio no ar: o post não volta a rascunho, senão o que chegou no grupo some da tela", async () => {
+  const { resultado, voltouARascunho } = await cancelarPost(1);
+  assert.equal(voltouARascunho, false);
+  assert.deepEqual(resultado, { canceledCommands: 0, alreadySent: 1 });
+
+  // Só a corrida atual, da loja: o recorrente guarda os envios das corridas passadas.
+  const leitura = pedidos.find(({ metodo, url }) => metodo === "GET" && url.pathname === "/rest/v1/engine_commands");
+  assert.ok(leitura, "não perguntou o que já tinha saído");
+  assert.equal(leitura.url.searchParams.get("tenant_id"), "eq.loja-a");
+  assert.equal(leitura.url.searchParams.get("origin_id"), "eq.post-1");
+  assert.equal(leitura.url.searchParams.get("origin_run_id"), "eq.run-1");
+  assert.equal(leitura.url.searchParams.get("status"), "in.(processing,done)");
+});
+
+test("cancelar antes de qualquer envio: o post volta a rascunho", async () => {
+  const { resultado, voltouARascunho } = await cancelarPost(0);
+  assert.equal(voltouARascunho, true);
+  assert.deepEqual(resultado, { canceledCommands: 0, alreadySent: 0 });
 });
