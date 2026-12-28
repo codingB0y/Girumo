@@ -35,8 +35,8 @@ after(() => {
 test("lê os comandos da loja, do post e da rodada atual, com o grupo tirado do payload", async () => {
   pedidos.length = 0;
   linhas = [
-    { jid: "g40@g.us", fora: null, todos: null, status: "done", completed_at: "2026-09-23T17:08:30Z", failed_at: null },
-    { jid: "g41@g.us", fora: null, todos: "true", status: "done", completed_at: "2026-09-23T17:08:40Z", failed_at: null },
+    { jid: "g40@g.us", fora: null, sem: null, todos: null, status: "done", completed_at: "2026-09-23T17:08:30Z", failed_at: null },
+    { jid: "g41@g.us", fora: null, sem: null, todos: "true", status: "done", completed_at: "2026-09-23T17:08:40Z", failed_at: null },
   ];
 
   const lidas = await listBroadcastDeliveries("loja-a", "post-1", "rodada-2");
@@ -48,10 +48,10 @@ test("lê os comandos da loja, do post e da rodada atual, com o grupo tirado do 
   const [url] = pedidos;
   assert.equal(url.pathname, "/rest/v1/engine_commands");
   // Mutante: `select *` traria o texto do post e a credencial de mídia de cada comando.
-  // E a marca do corte do @todos tem que vir com o nome que o claim grava (`mentionAllCortado`).
+  // E cada marca tem que vir com o nome que o banco grava (`semConfirmacao`, `mentionAllCortado`).
   assert.equal(
     url.searchParams.get("select"),
-    "jid:payload->>jid,fora:payload->>foraDoTeto,todos:payload->>mentionAllCortado,status,completed_at,failed_at",
+    "jid:payload->>jid,fora:payload->>foraDoTeto,sem:payload->>semConfirmacao,todos:payload->>mentionAllCortado,status,completed_at,failed_at",
   );
   // Mutantes: sem o tenant, o post de outra loja com o mesmo id apareceria; sem a
   // rodada, o post que repete todo dia misturaria as entregas de ontem com as de hoje.

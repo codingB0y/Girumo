@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { CampaignGroupOverview } from "@/lib/campaign-groups-overview";
-import type { DispatchView } from "@/lib/campaigns/dispatch-view";
+import { SEM_CONFIRMACAO, type DispatchView } from "@/lib/campaigns/dispatch-view";
 import type { EstadoGrupo } from "@/lib/groups/estado";
 import type { Group } from "@/lib/mock-data";
 import {
@@ -167,6 +167,17 @@ test("o dia da campanha: saindo agora, o que saiu hoje e os próximos agendados"
     ],
   );
   assert.equal(itens[1].texto, "NOVIDADES DO DIA", "a primeira linha do post vira o título");
+});
+
+test("o post que o WhatsApp não confirmou não aparece como falhou", () => {
+  const itens = hojeNaCampanha(
+    [
+      post({ id: "falhou", status: "failed", error: "Nenhuma mensagem foi entregue.", dispatchedAt: br("2026-09-23", "09:00") }),
+      post({ id: "duvida", status: "failed", error: SEM_CONFIRMACAO, dispatchedAt: br("2026-09-23", "08:00") }),
+    ],
+    agora,
+  );
+  assert.deepEqual(itens.map((i) => [i.id, i.estado]), [["falhou", "falhou"], ["duvida", "sem_confirmacao"]]);
 });
 
 test("o grupo aberto sozinho hoje entra no dia da campanha, na ordem da hora", () => {

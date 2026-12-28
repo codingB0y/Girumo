@@ -1,4 +1,5 @@
 import { segundosPorMensagem } from "@/lib/campaigns/dispatch-eta";
+import { SEM_CONFIRMACAO } from "@/lib/campaigns/dispatch-view";
 import { dayBR, dayBRAgo, dayBROf, diaMesBR, horaBR } from "@/lib/date-br";
 import { aindaSaindo, type EstadoDaEntrega, type ResumoDaEntrega } from "@/lib/painel/entrega";
 import { numero } from "@/lib/painel/grupos";
@@ -62,6 +63,7 @@ export function segmentosDaEntrega(r: ResumoDaEntrega): SegmentoDaEntrega[] {
     { estado: "postando", n: r.postando, texto: "enviando" },
     { estado: "na_fila", n: r.naFila, texto: "na fila" },
     { estado: "falhou", n: r.falharam, texto: r.falharam === 1 ? "falhou" : "falharam" },
+    { estado: "sem_confirmacao", n: r.semConfirmacao, texto: "sem confirmação" },
     { estado: "cancelado", n: r.cancelados, texto: r.cancelados === 1 ? "cancelado" : "cancelados" },
     { estado: "fora_do_teto", n: r.foraDoTeto, texto: "no limite do dia" },
   ];
@@ -94,9 +96,10 @@ export function versaoDoPost(post: { status: string; sent: number } | null): num
 const falharam = (n: number) => `${numero(n)} ${n === 1 ? "falhou" : "falharam"}`;
 
 /**
- * A frase de andamento do post: saindo, saiu, saiu com falhas ou não saiu.
- * Post `failed`, ou todos os grupos falharam, nunca diz "Saiu às" — com ou sem
- * a entrega lida (`resumo` nulo = ainda lendo, não carregou ou veio vazia).
+ * A frase de andamento do post: saindo, saiu, saiu com falhas, não saiu ou sem confirmação.
+ * Post `failed`, ou nenhum grupo entregue, nunca diz "Saiu às" — com ou sem a entrega
+ * lida (`resumo` nulo = ainda lendo, não carregou ou veio vazia). O que o WhatsApp não
+ * confirmou pode ter chegado, então também não diz "Não saiu".
  */
 export function fraseDoAndamento(a: {
   post: { status: string; error?: string; sent: number; total: number };
@@ -106,13 +109,17 @@ export function fraseDoAndamento(a: {
 }): string {
   const { post, resumo, hora, termino } = a;
   if (estaSaindo(post, resumo)) return termino ? `termina por volta de ${termino}` : "saindo agora";
+  const semConfirmacao = resumo?.semConfirmacao ?? 0;
   const todosFalharam = resumo !== null && resumo.entregues === 0 && resumo.falharam > 0;
-  if (post.status === "failed" || todosFalharam) {
+  if (post.status === "failed" || todosFalharam || (semConfirmacao > 0 && resumo?.entregues === 0)) {
+    if (post.error === SEM_CONFIRMACAO || semConfirmacao > 0) return SEM_CONFIRMACAO;
     if (post.error) return `Não saiu · ${post.error}`;
     return todosFalharam && resumo ? `Não saiu · ${falharam(resumo.falharam)}` : "Não saiu";
   }
   const feitos = resumo ? resumo.entregues : post.sent;
   const total = resumo ? resumo.total : post.total;
-  const base = `Saiu às ${hora} · ${numero(feitos)} de ${numero(total)}`;
-  return resumo && resumo.falharam > 0 ? `${base} · ${falharam(resumo.falharam)}` : base;
+  const partes = [`Saiu às ${hora}`, `${numero(feitos)} de ${numero(total)}`];
+  if (resumo && resumo.falharam > 0) partes.push(falharam(resumo.falharam));
+  if (semConfirmacao > 0) partes.push(`${numero(semConfirmacao)} sem confirmação`);
+  return partes.join(" · ");
 }

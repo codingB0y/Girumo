@@ -30,6 +30,7 @@ const SEGMENTO: Record<EstadoDaEntrega, string> = {
   postando: "bg-cobalt-500",
   na_fila: "bg-line-200",
   falhou: "bg-saida",
+  sem_confirmacao: "bg-atencao",
   cancelado: "bg-slate-600/40",
   fora_do_teto: "bg-slate-600/20",
 };

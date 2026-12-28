@@ -16,9 +16,11 @@ import {
   FileUp,
   BarChart3,
   AtSign,
+  CircleHelp,
   Workflow,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SEM_CONFIRMACAO } from "@/lib/campaigns/dispatch-view";
 import type { CampaignMessage } from "@/lib/messages-store";
 import { indexFunnelRuns, type FunnelChip } from "@/lib/funnels/agenda";
 import { dayBR, diaMesBR, horaBR, monthBR } from "@/lib/date-br";
@@ -38,6 +40,7 @@ const STATUS_BADGE: Record<string, { label: string; color: string; icon: React.C
   running: { label: "Enviando", color: "bg-canvas-100 text-atencao", icon: Loader2 },
   sent: { label: "Enviado", color: "bg-canvas-100 text-sucesso", icon: CheckCircle2 },
   failed: { label: "Falhou", color: "bg-canvas-100 text-alerta", icon: XCircle },
+  sem_confirmacao: { label: "Sem confirmação", color: "bg-canvas-100 text-atencao", icon: CircleHelp },
   draft: { label: "Rascunho", color: "bg-canvas-100 text-slate-600", icon: Send },
 };
 
@@ -222,7 +225,7 @@ function MessageRow({
   onCancelFunnel: (ids: readonly string[], label: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
 }) {
-  const badge = STATUS_BADGE[msg.status] ?? STATUS_BADGE.draft;
+  const badge = STATUS_BADGE[msg.error === SEM_CONFIRMACAO ? "sem_confirmacao" : msg.status] ?? STATUS_BADGE.draft;
   const BadgeIcon = badge.icon;
   const TypeIcon = TYPE_ICON[msg.type] ?? Send;
   const isScheduled = msg.status === "scheduled";

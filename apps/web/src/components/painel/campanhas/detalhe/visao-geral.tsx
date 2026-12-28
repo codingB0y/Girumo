@@ -189,7 +189,7 @@ export function VisaoGeralCampanha({ slug, overview: o, taxaEntrada, receita, pe
 
       <AnaliseDaCampanha atividade={atividade} erro={erro} aoTentarDeNovo={tentarDeNovo} posts={posts} />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <section aria-labelledby="grupos-titulo" className="min-w-0 rounded-[10px] border border-line-200 bg-paper-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-200 px-5 py-3">
             <h2 id="grupos-titulo" className="text-16 font-semibold text-volt-950">
@@ -224,7 +224,7 @@ export function VisaoGeralCampanha({ slug, overview: o, taxaEntrada, receita, pe
             <p className="px-5 py-8 text-center text-13 text-slate-600">Nenhum grupo neste filtro.</p>
           ) : (
             <>
-              <table className="hidden w-full text-13 sm:table">
+              <table className="hidden w-full text-13 lg:table">
                 <thead>
                   <tr className="border-b border-line-200 text-left text-12 text-slate-600">
                     <th scope="col" className="px-5 py-2.5 font-medium">Grupo</th>
@@ -232,7 +232,7 @@ export function VisaoGeralCampanha({ slug, overview: o, taxaEntrada, receita, pe
                     <th scope="col" className="px-3 py-2.5 font-medium">Lotação</th>
                     <th scope="col" className="px-3 py-2.5 text-right font-medium">Entraram hoje</th>
                     <th scope="col" className={cn("py-2.5 font-medium", postTabela ? "px-3" : "px-5")}>Status</th>
-                    {postTabela && <th scope="col" className="px-5 py-2.5 font-medium">Post das {horaDoPost}</th>}
+                    {postTabela && <th scope="col" className="py-2.5 pl-3 pr-5 font-medium">Post das {horaDoPost}</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -242,7 +242,7 @@ export function VisaoGeralCampanha({ slug, overview: o, taxaEntrada, receita, pe
                     const selo = seloDaLinha(g, porId.get(g.id));
                     return (
                       <tr key={g.id} data-group-id={g.id} className="border-b border-line-200 last:border-0 hover:bg-hover-ficha">
-                        <td className="max-w-[280px] px-5 py-2.5">
+                        <td className="max-w-[180px] px-5 py-2.5">
                           <span className="block truncate font-medium text-volt-950">{nomeDaLinha(g, porId)}</span>
                           {abertoHojePorGrupo.has(g.id) && (
                             <span className="block text-12 text-slate-600">aberto hoje às {horaBR(abertoHojePorGrupo.get(g.id))}</span>
@@ -251,7 +251,7 @@ export function VisaoGeralCampanha({ slug, overview: o, taxaEntrada, receita, pe
                         <td className="px-3 py-2.5 text-right tabular-nums text-volt-950">{numero(g.members)}</td>
                         <td className="px-3 py-2.5">
                           <span className="flex items-center gap-2">
-                            <Lotacao fracao={fracao} lotado={selo === "lotado"} className="w-24" />
+                            <Lotacao fracao={fracao} lotado={selo === "lotado"} className="w-16" />
                             <span className="w-9 text-right tabular-nums text-slate-600">{Math.round(fracao * 100)}%</span>
                           </span>
                         </td>
@@ -262,7 +262,7 @@ export function VisaoGeralCampanha({ slug, overview: o, taxaEntrada, receita, pe
                           <SeloDoGrupo selo={selo} />
                         </td>
                         {postTabela && (
-                          <td className="px-5 py-2.5">
+                          <td className="py-2.5 pl-3 pr-5">
                             <CelulaDaEntrega entrega={entregaPorGrupo.get(g.id)} leitura={leitura} />
                           </td>
                         )}
@@ -271,7 +271,7 @@ export function VisaoGeralCampanha({ slug, overview: o, taxaEntrada, receita, pe
                   })}
                 </tbody>
               </table>
-              <ul className="sm:hidden">
+              <ul className="lg:hidden">
                 {grupos.slice(0, LINHAS).map((g) => {
                   const fracao = lotacao(g.members, g.capacity);
                   const movimento = atividade?.hojePorGrupo[g.id];
@@ -314,7 +314,7 @@ export function VisaoGeralCampanha({ slug, overview: o, taxaEntrada, receita, pe
               {postTabela && resumo && resumo.total > 0 && (
                 <span className="hidden md:inline">
                   {" "}
-                  · o post das {horaDoPost} {aindaSaindo(resumo) ? "já saiu" : "saiu"} em {numero(resumo.entregues)} de {numero(resumo.total)} grupos
+                  · o post das {horaDoPost} {aindaSaindo(resumo) ? "já saiu" : resumo.semConfirmacao > 0 ? "foi confirmado" : "saiu"} em {numero(resumo.entregues)} de {numero(resumo.total)} grupos
                 </span>
               )}
             </span>
@@ -468,6 +468,7 @@ const ROTULO_DO_ESTADO: Record<EstadoDoPost, string> = {
   na_fila: "Na fila",
   postado: "Postado",
   falhou: "Falhou",
+  sem_confirmacao: "Sem confirmação",
   agendado: "Agendado",
   grupo_aberto: "Criado pelo \"Grupo lotou → abre outro\"",
 };
@@ -488,7 +489,7 @@ function ItemDoDiaLinha({ item }: { item: ItemAoVivo }) {
         <p
           className={cn(
             "mt-0.5 text-13",
-            item.estado === "falhou" ? "text-danger-700" : item.estado === "postando" ? "text-success-700" : "text-slate-600",
+            item.estado === "falhou" ? "text-danger-700" : item.estado === "sem_confirmacao" ? "text-atencao" : item.estado === "postando" ? "text-success-700" : "text-slate-600",
           )}
         >
           {ROTULO_DO_ESTADO[item.estado]}

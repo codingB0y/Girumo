@@ -1,5 +1,5 @@
 import type { CampaignGroupOverview } from "@/lib/campaign-groups-overview";
-import type { DispatchRecurrence, DispatchView } from "@/lib/campaigns/dispatch-view";
+import { SEM_CONFIRMACAO, type DispatchRecurrence, type DispatchView } from "@/lib/campaigns/dispatch-view";
 import { dayBR, dayBRAgo, dayBROf, diaMesBR, horaBR } from "@/lib/date-br";
 import type { EstadoDoGrupo as EstadoDoBanco, EstadoGrupo } from "@/lib/groups/estado";
 import { isUsableInvite } from "@/lib/links/resolve-click-target";
@@ -119,7 +119,7 @@ export function ultimasEntradas(leads: LeadResumo[], groupIds: string[], quantas
 }
 
 /** O que um item do dia é: um post em cada momento, ou um grupo novo que o "abre outro" criou. */
-export type EstadoDoPost = "postando" | "na_fila" | "postado" | "falhou" | "agendado" | "grupo_aberto";
+export type EstadoDoPost = "postando" | "na_fila" | "postado" | "falhou" | "sem_confirmacao" | "agendado" | "grupo_aberto";
 
 export type ItemDoDia = {
   id: string;
@@ -175,7 +175,10 @@ export function hojeNaCampanha(posts: DispatchView[], agora = new Date(), proxim
     .map((p) => item(p, p.status === "running" ? "postando" : "na_fila", quandoDoPost(p)));
   const postsFeitos = posts
     .filter((p) => (p.status === "sent" || p.status === "failed") && dayBROf(quandoDoPost(p)) === hoje)
-    .map((p) => ({ quando: Date.parse(quandoDoPost(p)), item: item(p, p.status === "sent" ? "postado" : "falhou", quandoDoPost(p)) }));
+    .map((p) => {
+      const estado = p.status === "sent" ? "postado" : p.error === SEM_CONFIRMACAO ? "sem_confirmacao" : "falhou";
+      return { quando: Date.parse(quandoDoPost(p)), item: item(p, estado, quandoDoPost(p)) };
+    });
   const abertos = gruposAbertos
     .filter((g) => dayBROf(g.quando) === hoje)
     .map((g) => ({
