@@ -1,3 +1,5 @@
+import { after } from "next/server";
+
 import { confirmarTrocaDeEmail } from "@/lib/auth/troca-de-email";
 import { recusarOutroSite } from "@/lib/security/outro-site";
 
@@ -15,7 +17,7 @@ export async function POST(req: Request): Promise<Response> {
   if (recusa) return recusa;
 
   const codigo = /^bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "")?.[1] ?? null;
-  const feito = await confirmarTrocaDeEmail(codigo);
+  const feito = await confirmarTrocaDeEmail(codigo, (tarefa) => after(tarefa));
   if ("error" in feito) return Response.json({ error: feito.error }, { status: feito.status });
   return Response.json({ ok: true, ...feito });
 }

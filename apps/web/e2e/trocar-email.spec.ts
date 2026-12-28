@@ -91,6 +91,11 @@ test.describe("trocar o e-mail da conta", () => {
     await tela.reload();
     await expect(tela.getByLabel("E-mail", { exact: true })).toHaveValue(novo);
 
+    // A lista da equipe também.
+    await tela.goto("/painel/configuracoes?secao=equipe");
+    await expect(tela.getByText(novo, { exact: true })).toBeVisible();
+    await expect(tela.getByText(email, { exact: true })).toHaveCount(0);
+
     // O primeiro link morreu. O segundo, aberto na mesma aba, só repete que está pronto.
     const velho = await semLogin.newPage();
     await velho.goto(link("atual"));
