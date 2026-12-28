@@ -35,7 +35,7 @@ export async function POST(req: Request) {
     const supabase = getSupabaseAdmin();
     // Sem o registro não há prova de que o lojista foi avisado: não cobra. Fica antes de
     // qualquer chamada ao Stripe, inclusive a que devolve a fatura pendente.
-    const aviso = await registrarAviso(supabase, { tenantId: ctx.tenantId, userId: ctx.authUserId, origem: "checkout" });
+    const aviso = await registrarAviso(supabase, { tenantId: ctx.tenantId, userId: ctx.actorUserId, origem: "checkout" });
     if (aviso.error) {
       console.error("[billing/recuperar/checkout] aviso", aviso.error);
       return Response.json({ error: "Não deu pra registrar a confirmação. Tente de novo." }, { status: 500 });

@@ -24,7 +24,8 @@ const UNRESTRICTED_ROLES: readonly string[] = ["owner", "admin", "operator"];
 export const hasSellerLimits = (role: string): boolean => !UNRESTRICTED_ROLES.includes(role);
 
 /** Quem chama a rota: a loja, a pessoa e o papel dela na loja. */
-export type SalesCaller = { tenantId: string; authUserId: string; role: TenantRole };
+/** `authUserId` decide o que a pessoa vê e edita, e é de quem é a venda. `actorUserId` é quem marcou a origem: o admin, na troca. */
+export type SalesCaller = { tenantId: string; authUserId: string; actorUserId: string; role: TenantRole };
 /** Item no formato de `p_items` das RPCs; a ordem do array vira `position`. */
 export type RpcItem = { name: string; quantity: number; unit_price: number };
 /** O lead que a venda usa: nome pra tela, telefone pro pedido, origem pra campanha. */

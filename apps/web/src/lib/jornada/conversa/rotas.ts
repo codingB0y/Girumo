@@ -60,11 +60,11 @@ const SEM_LIBERACAO = "O WhatsApp do atendimento não está liberado para esta l
 const INDISPONIVEL = "A conexão com o WhatsApp não está disponível agora.";
 const FALHOU_FORA = "Não deu para falar com o serviço do WhatsApp. Tente de novo.";
 
-/** Sessão, loja, Jornada ligada e `settings:connection`, com quem está pedindo. */
+/** Sessão, loja, Jornada ligada e `settings:connection`, com quem está pedindo: o autor do que se grava e a mesma pessoa que a volta confere. */
 export async function contextoDeQuemConecta(req: Request): Promise<ContextoDaRota | Response> {
   const loja = await lojaDaJornada(req, "mudar");
   if (loja instanceof Response) return loja;
-  return { tenantId: loja.tenantId, autor: (await getRouteTenantContext(req, { allowEngine: false })).authUserId };
+  return { tenantId: loja.tenantId, autor: (await getRouteTenantContext(req, { allowEngine: false })).actorUserId };
 }
 
 function falhou(rota: string, tenantId: string, e: unknown): Response {

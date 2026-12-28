@@ -176,7 +176,7 @@ async function estrearArtigo(
 
 export async function publicarAPagina(o: {
   tenantId: string;
-  userId: string | null;
+  autor: string | null;
   id: string;
   rev: number;
   confirmar: readonly string[];
@@ -235,7 +235,7 @@ export async function publicarAPagina(o: {
         return conflito();
       }
     } else {
-      const feita = await publicarPagina(tenantId, id, rev, o.userId);
+      const feita = await publicarPagina(tenantId, id, rev, o.autor);
       if (!feita.ok) return feita.motivo === "rev" ? conflito() : naoAchou();
       ({ versao, rev } = feita);
     }

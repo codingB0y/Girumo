@@ -161,7 +161,7 @@ export async function POST(req: Request, { params }: Params) {
 
     await getSupabaseAdmin().from("logs").insert({
       tenant_id: ctx.tenantId,
-      actor_user_id: ctx.authUserId,
+      actor_user_id: ctx.actorUserId,
       level: "info",
       event: `instance.${action}`,
       message: `Acao ${action} na instancia ${instance.name}.`,

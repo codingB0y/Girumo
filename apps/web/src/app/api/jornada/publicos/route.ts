@@ -106,8 +106,8 @@ export async function PATCH(req: Request): Promise<Response> {
       if (conexao?.status !== "ativa") return recusa("O Google Ads não está conectado. Conecte em Chat do site e tente de novo.");
       if (!conexao.customerId) return recusa("Escolha a conta do Google Ads em Chat do site e tente de novo.");
     }
-    const { authUserId } = await getRouteTenantContext(req, { allowEngine: false });
-    if (!(await ligarPublico(loja.tenantId, id, plataforma, ligado, authUserId))) return recusa("Público não encontrado.", 404);
+    const { actorUserId } = await getRouteTenantContext(req, { allowEngine: false });
+    if (!(await ligarPublico(loja.tenantId, id, plataforma, ligado, actorUserId))) return recusa("Público não encontrado.", 404);
     return resposta(await ler(loja.tenantId, true, { planoOpcional: !ligado }), 200);
   } catch (e) {
     return erroDaJornada("publicos", loja.tenantId, e, "Não deu para mudar o público.");

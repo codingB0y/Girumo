@@ -107,8 +107,8 @@ export async function PATCH(req: Request): Promise<Response> {
       if (feito === "sem_permissao") return recusa("Sem permissão para esta ação.", 403);
       return resposta({ ok: true }, 200);
     }
-    const { authUserId } = await getRouteTenantContext(req, { allowEngine: false });
-    const muda = await mudancaDe(loja.tenantId, authUserId, lido.data);
+    const { actorUserId } = await getRouteTenantContext(req, { allowEngine: false });
+    const muda = await mudancaDe(loja.tenantId, actorUserId, lido.data);
     if (muda instanceof Response) return muda;
     const { conversoes } = lido.data;
     const naoServe = conversoes ? await conferirConversoes(loja.tenantId, conversoes) : null;

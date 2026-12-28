@@ -36,12 +36,13 @@ export function recusa(error: string, status: number, extra: Omit<ErroDoChat, "e
  * padrão. Ler é de quem o guard deixa passar (dono, administração, operação); escrever pede
  * `campaign:edit`, como o Link da bio. Loja sem `chat_enabled`: 403 `chat_disabled` antes de qualquer
  * leitura de chat; só a rota `status` passa `exigirLigado: false`.
+ * `actorUserId` é o autor do que se grava; `userId`, a pessoa da conexão do Google Ads.
  */
 export async function lojaDoChatNoPainel(
   req: Request,
   acao: "ler" | "editar",
   opcoes: { exigirLigado?: boolean } = {},
-): Promise<{ tenantId: string; userId: string | null } | Response> {
+): Promise<{ tenantId: string; userId: string | null; actorUserId: string | null } | Response> {
   try {
     const ctx = await getRouteTenantContext(req, { allowEngine: false });
     if (acao === "editar") {
@@ -50,7 +51,7 @@ export async function lojaDoChatNoPainel(
       assertPermission(ctx.role, "campaign:edit");
     }
     if ((opcoes.exigirLigado ?? true) && !(await getChatEnabled(ctx.tenantId))) return resposta(CHAT_DISABLED, 403);
-    return { tenantId: ctx.tenantId, userId: ctx.authUserId };
+    return { tenantId: ctx.tenantId, userId: ctx.authUserId, actorUserId: ctx.actorUserId };
   } catch (e) {
     if (e instanceof Response) return e;
     console.error(`[api/chat-do-site] sessão: ${(e as Error).message}`);

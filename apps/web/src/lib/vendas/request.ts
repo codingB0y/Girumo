@@ -112,8 +112,8 @@ export function itemsForRpc(items: BodyItems): { items: RpcItem[] } | { error: s
 export async function getSalesCaller(req: Request): Promise<SalesCaller> {
   const ctx = await getRouteTenantContext(req, { allowEngine: false });
   // Com allowEngine false só sobra actor "user", que sempre traz authUserId e role; o tipo não sabe disso.
-  if (!ctx.authUserId || !ctx.role) throw new Response("Tenant nao encontrado ou sem permissao.", { status: 403 });
-  return { tenantId: ctx.tenantId, authUserId: ctx.authUserId, role: ctx.role };
+  if (!ctx.authUserId || !ctx.actorUserId || !ctx.role) throw new Response("Tenant nao encontrado ou sem permissao.", { status: 403 });
+  return { tenantId: ctx.tenantId, authUserId: ctx.authUserId, actorUserId: ctx.actorUserId, role: ctx.role };
 }
 
 /** As exceções das RPCs (contrato do PR 2) → status e frase de tela. */

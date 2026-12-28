@@ -22,7 +22,7 @@ export async function contextoDoGasto(
     const ctx = await getRouteTenantContext(req, { allowEngine: false });
     if (!ctx.role) throw new Response(SEM_PERMISSAO, { status: 403 });
     assertPermission(ctx.role, "ads:manage");
-    return { tenantId: ctx.tenantId, autor: ctx.authUserId };
+    return { tenantId: ctx.tenantId, autor: ctx.actorUserId };
   } catch (e) {
     if (e instanceof Response) return e;
     console.error(`[${rota}] contexto: ${(e as Error).message}`);

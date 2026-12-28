@@ -36,9 +36,9 @@ export async function POST(req: Request, { params }: Contexto): Promise<Response
   const { id } = await params;
   const pedido = await pedidoDeEscrita(req, id, corpoDoPost, CORPO_MAX);
   if (pedido instanceof Response) return pedido;
-  const { tenantId, userId, corpo } = pedido;
+  const { tenantId, autor, corpo } = pedido;
   try {
-    return await comecar({ tenantId, userId, id, campo: corpo.campo, variacoes: corpo.variacoes });
+    return await comecar({ tenantId, autor, id, campo: corpo.campo, variacoes: corpo.variacoes });
   } catch (e) {
     return falhou("api/site/paginas/[id]/teste POST", tenantId, e, "Não deu pra começar o teste.");
   }

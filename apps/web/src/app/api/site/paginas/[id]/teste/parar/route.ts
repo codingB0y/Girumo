@@ -16,9 +16,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params;
   const pedido = await pedidoDeEscrita(req, id, corpoDoPost, CORPO_MAX);
   if (pedido instanceof Response) return pedido;
-  const { tenantId, userId, corpo } = pedido;
+  const { tenantId, autor, corpo } = pedido;
   try {
-    return await parar({ tenantId, userId, id, teste: corpo.teste, opcao: corpo.opcao });
+    return await parar({ tenantId, autor, id, teste: corpo.teste, opcao: corpo.opcao });
   } catch (e) {
     return falhou("api/site/paginas/[id]/teste/parar POST", tenantId, e, "Não deu pra parar o teste.");
   }

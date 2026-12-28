@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   const auth = await resolveMediaAuth(req);
   if (auth instanceof Response) return auth;
-  const { authUserId, tenantId } = auth;
+  const { actorUserId, tenantId } = auth;
 
   let form: FormData;
   try {
@@ -47,7 +47,7 @@ export async function POST(req: Request) {
   try {
     await assertUploadLimit(tenantId, file.size);
     const buffer = Buffer.from(await file.arrayBuffer());
-    const saved = await saveMedia(buffer, file.type, tenantId, authUserId, kind);
+    const saved = await saveMedia(buffer, file.type, tenantId, actorUserId, kind);
     return Response.json(saved, { status: 201 });
   } catch (error) {
     if (error instanceof Response) return error;

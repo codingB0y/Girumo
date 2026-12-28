@@ -95,3 +95,53 @@ test("a troca de mais de 2 horas não mostra o aviso nem volta", async (t: TestC
   t.mock.timers.reset();
   assert.deepEqual([aviso, volta.status, gravados], [false, 400, []]);
 });
+
+const semRegistro = { code: "57014", message: "canceling statement due to statement timeout" };
+const recusarLogs = () => {
+  mundo.recusar = ({ metodo, tabela }) => metodo === "POST" && tabela === "logs" && semRegistro;
+};
+
+test("sem registro, a troca não abre: 503 com a frase, e nenhum cookie", async (t: TestContext) => {
+  t.mock.method(console, "error", () => {});
+  recusarLogs();
+  const res = await iniciar({ tenantId: LOJA });
+  assert.equal(res.status, 503);
+  assert.deepEqual(await res.json(), { error: "Não deu para registrar a entrada, então ela não aconteceu. Tente de novo." });
+  assert.deepEqual(res.headers.getSetCookie(), []);
+});
+
+test("o começo, o fim e a recusa ficam na loja da troca", async () => {
+  await noNavegador(...doisCookies(await iniciar({ tenantId: OUTRA_LOJA })));
+  const cookies = doisCookies(await iniciar({ tenantId: OUTRA_LOJA }));
+  mundo.conta = "comum";
+  await noNavegador(...cookies);
+  assert.deepEqual(
+    mundo.logs.map((l) => [l.event, l.tenant_id, l.actor_user_id]),
+    ["start", "end", "start", "revoked"].map((e) => [`admin.impersonate.${e}`, OUTRA_LOJA, ADMIN.id]),
+  );
+});
+
+test("o fim que não grava aparece no log do servidor e devolve o admin do mesmo jeito", async (t: TestContext) => {
+  const avisos = t.mock.method(console, "error", () => {});
+  const cookies = doisCookies(await iniciar({ tenantId: LOJA }));
+  recusarLogs();
+  const { volta } = await noNavegador(...cookies);
+  assert.equal(volta.status, 200);
+  assert.deepEqual(await sessao(volta), [ADMIN.id, null, null]);
+  assert.equal(avisos.mock.callCount(), 1);
+});
+
+test("a loja apagada no meio da troca não some com o registro do fim: ele vai para a loja da plataforma", async () => {
+  const cookies = doisCookies(await iniciar({ tenantId: LOJA }));
+  let primeira = true;
+  mundo.recusar = ({ metodo, tabela }) => {
+    if (metodo !== "POST" || tabela !== "logs" || !primeira) return false;
+    primeira = false;
+    return { code: "23503", message: 'insert or update on table "logs" violates foreign key constraint "logs_tenant_id_fkey"' };
+  };
+  const { volta } = await noNavegador(...cookies);
+  assert.equal(volta.status, 200);
+  const fim = mundo.logs.at(-1);
+  assert.deepEqual([fim?.event, fim?.tenant_id, fim?.actor_user_id], ["admin.impersonate.end", "00000000-0000-0000-0000-000000000001", ADMIN.id]);
+  assert.deepEqual(fim?.metadata, { admin_user_id: ADMIN.id, tenant_id: LOJA });
+});

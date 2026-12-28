@@ -33,7 +33,8 @@ export async function POST(req: Request) {
   const resultado = await sincronizarGrupos(ctx.tenantId, {
     somenteContagem: false,
     instanceId: body.instance_id ? String(body.instance_id) : undefined,
-    actorUserId: ctx.authUserId,
+    actorUserId: ctx.actorUserId,
+    userId: ctx.authUserId,
   });
   if (!resultado.ok) return Response.json({ error: resultado.error }, { status: resultado.status });
 
