@@ -1,6 +1,6 @@
 # Envio sem confirmação: não repetir o post no grupo — design
 
-**Data:** 28/12/2026 · **Status:** três PRs (este, do envio; depois o e-mail e o aviso; depois o painel).
+**Data:** 28/12/2026 · **Status:** quatro PRs (o envio; o e-mail e o aviso; religar o número travado; o painel).
 
 ## Problema
 
@@ -20,7 +20,7 @@ Até aqui isso era aceito ("at-least-once", no comentário de `send-command.ts`)
 | A conexão com a Evolution nem abriu, ou 502/504 na hora | não | tenta de novo, com espera crescente (como já era) |
 | A Evolution respondeu com erro | não | tenta de novo (como já era) |
 | A Evolution mandou e falhou ao gravar no banco dela (400 com `PrismaClient…Error`) | quase certo que sim | fecha com aviso, sem repetir |
-| Sem resposta em 90 s, conexão caída no meio, 502/504 depois de 5 s | não se sabe | fecha com aviso, sem tentar de novo |
+| Sem resposta em 110 s, conexão caída no meio, 502/504 depois de 5 s | não se sabe | fecha com aviso, sem tentar de novo |
 | Lease vencido (worker caiu, banco fora na hora de gravar) | não se sabe | fecha com aviso, sem tentar de novo |
 
 "Fecha com aviso" é `status = 'failed'` com a marca `semConfirmacao` no `payload` (irmã de `foraDoTeto` e `mentionAllCortado`). Não
@@ -36,16 +36,59 @@ A loja lê: "O WhatsApp não confirmou se o post chegou. Olhe no grupo antes de 
 - `app.complete_engine_command` só aceita "não saiu" de comando ainda em `processing`: a resposta que chega depois de o post fechar não
   o devolve à fila, e repetir a gravação não conta duas vezes. "Saiu" vale mesmo atrasado.
 
-## Por que 90 s
+## Número travado: religar com o envio ainda esperando
 
-- O Baileys desiste sozinho de uma consulta ao WhatsApp em 60 s. Esperando mais que isso, o envio travado volta como **erro da
-  Evolution**, que é certeza de que não saiu, e a fila tenta de novo.
-- Cabe nos 2 min do lease de `claim_send_commands`, com folga para gravar o desfecho.
-- 15 s cortava envio bom: vídeo leva 6 s na mediana e 1 em cada 100 passa de 14,9 s (outubro a dezembro de 2026).
+Às vezes a conexão de um número trava dentro da Evolution. O estado segue `open`, mas nada sai nem entra até o WhatsApp derrubar a
+conexão, uns 50 min depois, e até lá todo post fecha como dúvida.
+
+**Decisão.** Envio calado por 45 s: o worker pergunta o estado do número e, se for `open`, religa só ele (`POST /instance/restart`; a
+sessão continua, não pede QR Code), no máximo uma vez a cada 10 min por número. O envio **continua esperando**, até 110 s.
+
+**Só religa se o banco da Evolution responder.** Ao reconectar, ela lê os ajustes do número no banco dela. Se essa leitura falha, ela
+perde a reconexão e o número fica morto, dizendo `open`, até alguém reiniciar a Evolution inteira. Banco travado também deixa o envio
+calado, então o worker faz essa mesma leitura antes (`GET /settings/find`). Sem resposta, não mexe, e o número sobrevive. Com o Redis dela
+travado, religar é seguro.
+
+**Causa mais provável** (reproduzida em laboratório; não há prova de que foi ela em 28/12). Uma mudança de configuração feita no celular,
+como arquivar ou silenciar uma conversa, faz o Baileys 7.0.0-rc.9 sincronizar (`resyncAppState`). A sincronização segura a mesma trava de
+todos os envios e a única fila de recebimento, então a Evolution também para de confirmar os avisos ao WhatsApp, que derruba a conexão uns
+50 min depois. Há três jeitos de ela não terminar nunca. Banco da Evolution travado não explica essa queda: com ele parado, ela segue
+confirmando tudo.
+
+| Como trava | O envio preso, depois de religar | Os próximos posts |
+|---|---|---|
+| O WhatsApp não responde à sincronização | volta como erro em até 60 s, a fila manda de novo, chega uma vez | saem na hora |
+| A lista de mudanças diz que tem mais e não avança | igual | saem na hora |
+| O download das mudanças é cortado no meio | não volta: fecha como dúvida | saem na hora |
+
+**O laboratório** foi a imagem de produção inteira (com Postgres e Redis), sem rede, com o WhatsApp trocado por um de mentira. Em 84 pedidos
+de religar na pior hora (conexão caindo, já reconectando, dois pedidos juntos) o número ficou sempre com uma conexão só. Com o banco dela
+caindo no meio de uma religada, o número morreu, e daí vem a conferência de cima.
+
+**O que o laboratório não prova:** nele, a sincronização voltava a funcionar a cada conexão nova. O WhatsApp entrega de novo o aviso que
+ficou sem resposta, e se a sincronização travar outra vez, os posts fecham como dúvida até a próxima religada, 10 min depois.
+
+**Por que não desistir do envio ao religar.** Um envio pedido no instante em que o número reconectava ficou 60 s preso e depois **saiu**
+pela conexão nova. Quem desiste e manda de novo repete o post no grupo.
+
+**O que não foi escolhido:**
+
+- **Corrigir a biblioteca na nossa imagem.** Tira só a causa conhecida, e cada imagem nova pede um Redeploy à mão no Coolify. Vale se o log
+  mostrar números travando com frequência. O Baileys 7.3.1 já corrige os três casos; a Evolution 2.3.8 ainda traz a rc.9.
+- **Reiniciar o container.** Derruba os números de todas as lojas.
+
+## Os prazos
+
+- **45 s para religar.** Envio normal leva 6 s, e passar de 15 s é raro. Religar no meio de um envio lento mas são não o perde: no
+  laboratório, o vídeo que ainda subia para o WhatsApp saiu pela conexão nova, uma vez só.
+- **110 s para desistir.** Depois de religar, o envio preso leva até 60 s para voltar: é o prazo em que o Baileys desiste sozinho de uma
+  consulta ao WhatsApp. Volta como **erro da Evolution**, que é certeza de que não saiu. Cabe nos 2 min do lease de `claim_send_commands`,
+  com folga para gravar o desfecho.
+- **Eram 15 s**, e isso cortava envio bom: vídeo leva 6 s na mediana e 1 em cada 100 passa de 14,9 s (outubro a dezembro de 2026).
 
 ## O que fica como está
 
-- **Um número travado segura os outros.** O loop de envio espera o lote inteiro, agora por até 90 s. Com muitas lojas postando ao
+- **Um número travado segura os outros.** O loop de envio espera o lote inteiro, agora por até 110 s. Com muitas lojas postando ao
   mesmo tempo, dar um loop por número.
 - **Limite de posts por grupo no dia e intervalo de 2 h** continuam sem contar `failed`, para a loja poder postar de novo na hora quando
   olhar no grupo e não achar. O preço: se o post tinha chegado, o próximo pode sair sem o intervalo.
@@ -58,4 +101,7 @@ A loja lê: "O WhatsApp não confirmou se o post chegou. Olhe no grupo antes de 
 ## Como conferir
 
 `infra/tests/envio-sem-confirmacao-check.sql` no banco. No worker, `evolution-sender.test.ts` (um servidor de verdade que não responde,
-cai no meio ou está desligado), `send-command.test.ts` e `send-loop.test.ts`.
+cai no meio, trava ou está desligado), `send-command.test.ts` e `send-loop.test.ts`.
+
+Em produção, o worker avisa no log: `número travado na Evolution: conexão religada`. Sem o log, dá para ver no banco: o comando fica com
+`attempts = 1` e `status = 'done'`, e a instância tem um `connection.update` `open` no mesmo minuto.
