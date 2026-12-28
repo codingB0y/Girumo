@@ -117,8 +117,14 @@ test("admin com loja: a tela lê e grava a loja da troca, os cookies vencidos n�
 
   await context.addCookies(cookies);
   await page.reload();
+  const outraAba = await context.newPage();
+  await abrirAvisos(outraAba);
   await page.getByRole("button", { name: "Voltar ao Admin" }).click();
   await expect(page.locator(".admin-root")).toBeVisible({ timeout: 30_000 });
+  // A aba que mostrava a loja do cliente recarrega já na do admin, em vez de gravar os dados de uma na outra.
+  await expect(outraAba.getByText(/Impersonando/)).toHaveCount(0);
+  await expect.poll(() => outraAba.evaluate(() => fetch("/api/auth/me").then((r) => r.json()).then((d) => d.tenantId)).catch(() => null)).toBe(DO_ADMIN.id);
+  await outraAba.close();
   await abrirAvisos(page);
   await expect(resumo(page)).toHaveAttribute("aria-checked", "true");
   [res] = await Promise.all([salvou(page), resumo(page).click()]);

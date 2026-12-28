@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { Shield, ArrowLeft } from "lucide-react";
 import { PREVIEW_PATH } from "@/components/pages/editor/preview-protocol";
 import { isVisitorPage } from "@/lib/public-pages";
-import { setImpersonating } from "@/lib/supabase/troca-no-navegador";
+import { onImpersonationChange, setImpersonating } from "@/lib/supabase/troca-no-navegador";
 
 type ImpersonateData = {
   adminEmail: string;
@@ -37,6 +37,12 @@ export function ImpersonateBanner() {
         if (d?.impersonating) setData(d);
       })
       .catch(() => {});
+  }, [pathname]);
+
+  // Salvar nesta aba, sem recarregar, gravaria os dados de uma loja na outra.
+  useEffect(() => {
+    if (isVisitorPage(pathname)) return;
+    return onImpersonationChange(() => window.location.reload());
   }, [pathname]);
 
   if (!data || pathname === PREVIEW_PATH) return null;

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
 import { authenticatedFetch, persistSupabaseSession, setActiveTenantId } from "./client";
+import { encerrarSessaoDoAparelho } from "./encerrar-sessao";
 import { isImpersonating, setImpersonating } from "./troca-no-navegador";
 
 /** O cliente do navegador de verdade, com a sessão do admin guardada: o que sai em cada pedido, com e sem a troca. */
@@ -15,6 +16,10 @@ beforeEach(() => {
   pedidos.length = 0;
   dados.clear();
   const localStorage = {
+    get length() {
+      return dados.size;
+    },
+    key: (i: number) => [...dados.keys()][i] ?? null,
     getItem: (k: string) => dados.get(k) ?? null,
     setItem: (k: string, v: string) => void dados.set(k, String(v)),
     removeItem: (k: string) => void dados.delete(k),
@@ -51,7 +56,15 @@ test("na troca não saem o token nem a loja do admin; na volta, saem de novo", a
 });
 
 test("entrar por senha ou cadastro tira a marca, venha ou não a sessão do Supabase", async () => {
+  for (const sessao of [{}, { accessToken: "nao-e-um-jwt", refreshToken: "r" }]) {
+    setImpersonating(true);
+    await persistSupabaseSession({ tenantId: "outra-loja", ...sessao });
+    assert.equal(isImpersonating(), false);
+  }
+});
+
+test("sair tira a marca", async () => {
   setImpersonating(true);
-  await persistSupabaseSession({ tenantId: "outra-loja" });
+  await encerrarSessaoDoAparelho();
   assert.equal(isImpersonating(), false);
 });

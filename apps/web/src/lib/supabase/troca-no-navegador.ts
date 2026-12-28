@@ -9,6 +9,15 @@ export function isImpersonating(): boolean {
   return typeof window !== "undefined" && window.localStorage.getItem(IMPERSONATING_KEY) !== null;
 }
 
+/** Avisa quando OUTRA aba começa ou termina a troca: o cookie é do navegador inteiro, e esta ainda mostra a loja de antes. */
+export function onImpersonationChange(callback: () => void): () => void {
+  const listen = (event: StorageEvent) => {
+    if (event.key === IMPERSONATING_KEY) callback();
+  };
+  window.addEventListener("storage", listen);
+  return () => window.removeEventListener("storage", listen);
+}
+
 export function setImpersonating(on: boolean) {
   if (typeof window === "undefined") return;
   if (on) window.localStorage.setItem(IMPERSONATING_KEY, "1");
