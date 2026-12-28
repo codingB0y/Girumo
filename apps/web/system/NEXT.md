@@ -98,7 +98,7 @@ era o engine legado, invisível para o worker. Entregue:
   (enquete > mídia > texto): `send_message {jid,text,mentionAll}` ·
   `send_media {jid,mediaId,mediaType,caption,mentionAll}` · `send_poll {jid,question,options[]}`.
 - **`app.reconcile_broadcast_progress`** — roll-up de `sent`/`status` por agregado sobre
-  `engine_commands` (nunca incremento: o envio é at-least-once). Sem trigger, de propósito.
+  `engine_commands` (nunca incremento: um comando pode ser tentado mais de uma vez). Sem trigger, de propósito.
 - **`app.promote_due_schedules`** — agendamento vencido dispara o fan-out de verdade.
 - **Convivência sem disparo duplo:** `claimPendingBroadcasts` filtra `run_id is null`, então o
   engine legado ignora o que o motor novo enfileirou. Rollback trivial.
