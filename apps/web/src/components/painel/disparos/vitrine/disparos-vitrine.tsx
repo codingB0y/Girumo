@@ -16,7 +16,7 @@ import { useCarimboEvento } from "@/lib/painel/use-carimbo-evento";
 import type { Group } from "@/lib/mock-data";
 import type { Destino } from "@/lib/campaigns/destino";
 import { destinoDaCampanha, selecionados } from "@/lib/campaigns/destino-ui";
-import { regraPendente, type TenantDispatchView } from "@/lib/campaigns/dispatch-view";
+import { regraPendente, SEM_CONFIRMACAO, type TenantDispatchView } from "@/lib/campaigns/dispatch-view";
 
 type Campanha = { id: string; name: string; slug?: string; groupIds: string[] };
 
@@ -44,6 +44,7 @@ const ESTADO: Record<string, { texto: string; classe: string }> = {
   running: { texto: "Postando", classe: "pn-chip" },
   sent: { texto: "Postado", classe: "pn-chip" },
   failed: { texto: "Falhou", classe: "pn-chip pn-chip--line" },
+  sem_confirmacao: { texto: "Sem confirmação", classe: "pn-chip pn-chip--line" },
 };
 
 const hora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -237,7 +238,7 @@ export function DisparosVitrine({
 
 /** Vira pn-carimbo-evento (ENVIADO) só na transição real pra "sent", não a cada render. */
 function LinhaDoDisparo({ disparo: d, agora }: { disparo: TenantDispatchView; agora: Date }) {
-  const estado = ESTADO[d.status] ?? ESTADO.draft;
+  const estado = ESTADO[d.error === SEM_CONFIRMACAO ? "sem_confirmacao" : d.status] ?? ESTADO.draft;
   const acabouDeEnviar = useCarimboEvento(d.status === "sent") && d.status === "sent";
   const q = quadradinhos(d);
   const quando = d.scheduledAt ?? d.dispatchedAt ?? d.createdAt;

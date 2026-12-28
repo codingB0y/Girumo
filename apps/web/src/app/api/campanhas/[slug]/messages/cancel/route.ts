@@ -34,7 +34,7 @@ export async function PATCH(req: Request) {
     alreadySent: result.alreadySent,
     message:
       result.alreadySent > 0
-        ? `Cancelado o que ainda estava na fila. ${result.alreadySent} grupo(s) já haviam recebido.`
+        ? `Cancelado o que ainda estava na fila. ${result.alreadySent === 1 ? "1 envio já tinha saído e não volta" : `${result.alreadySent} envios já tinham saído e não voltam`}.`
         : "Disparo cancelado.",
   });
 }

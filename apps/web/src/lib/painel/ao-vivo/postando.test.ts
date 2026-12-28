@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { SEM_CONFIRMACAO } from "@/lib/campaigns/dispatch-view";
 import type { ResumoDaEntrega } from "@/lib/painel/entrega";
 import {
   fraseDoAndamento,
@@ -13,7 +14,7 @@ import {
 } from "./postando";
 
 function resumo(p: Partial<ResumoDaEntrega>): ResumoDaEntrega {
-  return { entregues: 0, postando: 0, naFila: 0, falharam: 0, cancelados: 0, foraDoTeto: 0, total: 0, ...p };
+  return { entregues: 0, postando: 0, naFila: 0, falharam: 0, semConfirmacao: 0, cancelados: 0, foraDoTeto: 0, total: 0, ...p };
 }
 
 // 14:10:00 em Brasília (UTC-3).
@@ -48,7 +49,7 @@ test("segmentos da entrega: entregues sempre; enviando, na fila, falhou e cancel
 });
 
 test("os de fora do teto viram um segmento próprio e só aparecem quando existem", () => {
-  const base: ResumoDaEntrega = { entregues: 30, postando: 0, naFila: 0, falharam: 0, cancelados: 1, foraDoTeto: 6, total: 37 };
+  const base: ResumoDaEntrega = { entregues: 30, postando: 0, naFila: 0, falharam: 0, semConfirmacao: 0, cancelados: 1, foraDoTeto: 6, total: 37 };
   assert.deepEqual(segmentosDaEntrega(base).map((s) => s.estado), ["entregue", "cancelado", "fora_do_teto"]);
   assert.deepEqual(segmentosDaEntrega(base).at(-1), { estado: "fora_do_teto", n: 6, texto: "no limite do dia" });
   assert.equal(segmentosDaEntrega({ ...base, foraDoTeto: 0 }).some((s) => s.estado === "fora_do_teto"), false);
@@ -118,6 +119,21 @@ test("frase: post que falhou nunca diz Saiu, com ou sem entrega lida", () => {
   // Todos os grupos falharam, mesmo com o post marcado como enviado.
   assert.equal(fraseDoAndamento({ post: post(), resumo: resumo({ falharam: 3, total: 3 }), hora: "14:08", termino: null }), "Não saiu · 3 falharam");
   assert.equal(fraseDoAndamento({ post: post(), resumo: resumo({ falharam: 1, total: 1 }), hora: "14:08", termino: null }), "Não saiu · 1 falhou");
+});
+
+test("sem confirmação: segmento próprio, e a frase manda olhar no grupo em vez de dizer que não saiu", () => {
+  assert.deepEqual(segmentosDaEntrega(resumo({ entregues: 1, falharam: 1, semConfirmacao: 2, total: 4 })), [
+    { estado: "entregue", n: 1, texto: "entregue" },
+    { estado: "falhou", n: 1, texto: "falhou" },
+    { estado: "sem_confirmacao", n: 2, texto: "sem confirmação" },
+  ]);
+  const frase = (p: Parameters<typeof post>[0], r: ResumoDaEntrega | null) => fraseDoAndamento({ post: post(p), resumo: r, hora: "14:08", termino: null });
+  assert.equal(frase({ status: "failed", error: SEM_CONFIRMACAO }, null), SEM_CONFIRMACAO);
+  assert.equal(frase({ status: "failed", error: SEM_CONFIRMACAO }, resumo({ falharam: 1, semConfirmacao: 1, total: 2 })), SEM_CONFIRMACAO);
+  // A lista de posts ainda não foi relida: a entrega já sabe.
+  assert.equal(frase({ status: "running" }, resumo({ semConfirmacao: 1, total: 1 })), SEM_CONFIRMACAO);
+  assert.equal(frase({}, resumo({ entregues: 38, falharam: 1, semConfirmacao: 1, total: 40 })), "Saiu às 14:08 · 38 de 40 · 1 falhou · 1 sem confirmação");
+  assert.equal(frase({}, resumo({ entregues: 38, semConfirmacao: 2, total: 40 })), "Saiu às 14:08 · 38 de 40 · 2 sem confirmação");
 });
 
 test("failed vence: post que falhou nao fica saindo mesmo com linha na fila", () => {

@@ -10,7 +10,7 @@ import type { EntregaBruta } from "@/lib/stores/broadcast-deliveries";
  * mesmo `created_at` e o worker pega por `priority, created_at, id`, então a
  * ordem entre grupos é aleatória. "12º na fila" seria um número inventado.
  */
-export type EstadoDaEntrega = "entregue" | "postando" | "na_fila" | "falhou" | "cancelado" | "fora_do_teto";
+export type EstadoDaEntrega = "entregue" | "postando" | "na_fila" | "falhou" | "sem_confirmacao" | "cancelado" | "fora_do_teto";
 
 export type EntregaNoGrupo = {
   /** `whatsapp_group_id` do grupo, o mesmo id de `campaign_groups.group_ids`. */
@@ -34,6 +34,8 @@ export type ResumoDaEntrega = {
   postando: number;
   naFila: number;
   falharam: number;
+  /** Grupos em que o WhatsApp não disse se o post chegou: pode ter chegado, então não é falha. */
+  semConfirmacao: number;
   cancelados: number;
   /** Grupos que o banco deixou de fora por já terem chegado ao limite de posts do dia. */
   foraDoTeto: number;
@@ -50,11 +52,13 @@ const DO_COMANDO: Record<string, EstadoDaEntrega> = {
 
 /**
  * O status de `engine_commands` como a tela fala; status desconhecido fica de fora.
- * Comando cancelado com a marca `foraDoTeto` (o banco cortou o grupo que já tinha
- * chegado ao limite do dia) é um estado à parte: a marca não muda os outros status.
+ * Duas marcas do payload viram estado à parte, cada uma só no status em que o banco a
+ * grava: `foraDoTeto` no cancelado (o grupo já tinha chegado ao limite do dia) e
+ * `semConfirmacao` no que falhou (ninguém sabe se chegou).
  */
-export function estadoDaEntrega(status: string, foraDoTeto = false): EstadoDaEntrega | null {
-  if (status === "canceled" && foraDoTeto) return "fora_do_teto";
+export function estadoDaEntrega(status: string, marcas: { foraDoTeto?: boolean; semConfirmacao?: boolean } = {}): EstadoDaEntrega | null {
+  if (status === "canceled" && marcas.foraDoTeto) return "fora_do_teto";
+  if (status === "failed" && marcas.semConfirmacao) return "sem_confirmacao";
   return DO_COMANDO[status] ?? null;
 }
 
@@ -64,7 +68,7 @@ export function estadoDaEntrega(status: string, foraDoTeto = false): EstadoDaEnt
  * texto ("true"), do jeito que o PostgREST devolve `payload->>`.
  */
 export function entregaDoComando(linha: EntregaBruta): EntregaNoGrupo | null {
-  const estado = estadoDaEntrega(linha.status, linha.fora === "true");
+  const estado = estadoDaEntrega(linha.status, { foraDoTeto: linha.fora === "true", semConfirmacao: linha.sem === "true" });
   if (!estado || !linha.jid) return null;
   const entrega: EntregaNoGrupo = { grupo: linha.jid, estado, quando: linha.completed_at ?? linha.failed_at };
   return linha.todos === "true" ? { ...entrega, semTodos: true } : entrega;
@@ -94,12 +98,13 @@ const CONTADOR: Record<EstadoDaEntrega, Exclude<keyof ResumoDaEntrega, "total">>
   postando: "postando",
   na_fila: "naFila",
   falhou: "falharam",
+  sem_confirmacao: "semConfirmacao",
   cancelado: "cancelados",
   fora_do_teto: "foraDoTeto",
 };
 
 export function resumoDaEntrega(grupos: EntregaNoGrupo[]): ResumoDaEntrega {
-  const resumo: ResumoDaEntrega = { entregues: 0, postando: 0, naFila: 0, falharam: 0, cancelados: 0, foraDoTeto: 0, total: grupos.length };
+  const resumo: ResumoDaEntrega = { entregues: 0, postando: 0, naFila: 0, falharam: 0, semConfirmacao: 0, cancelados: 0, foraDoTeto: 0, total: grupos.length };
   for (const g of grupos) resumo[CONTADOR[g.estado]] += 1;
   return resumo;
 }
@@ -123,10 +128,10 @@ export type ItemAoVivo = ItemDoDia & { restantes?: number };
 export function itemAoVivo(item: ItemDoDia, resumo: ResumoDaEntrega): ItemAoVivo {
   if (resumo.total === 0) return item;
   const saindo = aindaSaindo(resumo);
-  if (!saindo && resumo.entregues === 0 && resumo.falharam === 0) return item;
+  if (!saindo && resumo.entregues + resumo.falharam + resumo.semConfirmacao === 0) return item;
   const estado = saindo
     ? resumo.entregues + resumo.postando > 0 ? "postando" : "na_fila"
-    : resumo.entregues > 0 ? "postado" : "falhou";
+    : resumo.entregues > 0 ? "postado" : resumo.semConfirmacao > 0 ? "sem_confirmacao" : "falhou";
   return { ...item, estado, enviados: resumo.entregues, total: resumo.total, restantes: resumo.postando + resumo.naFila };
 }
 

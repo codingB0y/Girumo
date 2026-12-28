@@ -2,7 +2,8 @@
 
 // `React` explícito: o teste renderiza a legenda pelo tsx, que compila JSX no runtime clássico.
 import React, { useEffect, useState } from "react";
-import { AtSign, Ban, CalendarX2, Check, Clock, Loader2, X } from "lucide-react";
+import { AtSign, Ban, CalendarX2, Check, CircleHelp, Clock, Loader2, X } from "lucide-react";
+import { SEM_CONFIRMACAO } from "@/lib/campaigns/dispatch-view";
 import { horaBR } from "@/lib/date-br";
 import {
   aindaSaindo,
@@ -109,6 +110,7 @@ const ESTADO: Record<EstadoDaEntrega, { texto: string; classe: string; Icone: ty
   postando: { texto: "postando", classe: "text-volt-950", Icone: Loader2 },
   na_fila: { texto: "na fila", classe: "text-slate-600", Icone: Clock },
   falhou: { texto: "falhou", classe: "text-danger-700", Icone: X },
+  sem_confirmacao: { texto: "sem confirmação", classe: "text-atencao", Icone: CircleHelp },
   cancelado: { texto: "cancelado", classe: "text-slate-600", Icone: Ban },
   fora_do_teto: { texto: "limite do dia", classe: "text-slate-600", Icone: CalendarX2 },
 };
@@ -157,8 +159,9 @@ type PropsDaLegenda = {
 
 /**
  * "Post das 14:08: 27 entregues · 1 postando · 12 na fila": o que falta aparece;
- * zero não. Sem conseguir reler, diz que o número é o da última leitura. Post que
- * saiu sem o @todos pedido ganha uma linha com o porquê.
+ * zero não. Sem conseguir reler, diz que o número é o da última leitura. Grupo sem
+ * confirmação ganha uma linha que manda olhar antes de postar de novo; post que saiu
+ * sem o @todos pedido, uma com o porquê.
  */
 export function LegendaDaEntrega({ hora, resumo, desatualizada = false, semTodos = false }: PropsDaLegenda) {
   const partes: [EstadoDaEntrega, number, string][] = [
@@ -166,6 +169,7 @@ export function LegendaDaEntrega({ hora, resumo, desatualizada = false, semTodos
     ["postando", resumo.postando, "postando"],
     ["na_fila", resumo.naFila, "na fila"],
     ["falhou", resumo.falharam, resumo.falharam === 1 ? "falhou" : "falharam"],
+    ["sem_confirmacao", resumo.semConfirmacao, "sem confirmação"],
     ["cancelado", resumo.cancelados, resumo.cancelados === 1 ? "cancelado" : "cancelados"],
     ["fora_do_teto", resumo.foraDoTeto, "no limite do dia"],
   ];
@@ -185,6 +189,12 @@ export function LegendaDaEntrega({ hora, resumo, desatualizada = false, semTodos
           ))}
         {desatualizada && <span>· não deu para atualizar agora; tentando de novo</span>}
       </p>
+      {resumo.semConfirmacao > 0 && (
+        <p className="mt-1.5 flex items-start gap-1.5 text-13 text-atencao">
+          <CircleHelp className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{SEM_CONFIRMACAO}</span>
+        </p>
+      )}
       {semTodos && (
         <p className="mt-1.5 flex items-start gap-1.5 text-13 text-atencao">
           <AtSign className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
