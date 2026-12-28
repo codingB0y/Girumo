@@ -6,6 +6,7 @@ import { before, beforeEach, mock, test, type TestContext } from "node:test";
 import type { NextResponse } from "next/server";
 
 import { ADMIN, servirAdmin, type Conta } from "@/test/admin-falso";
+import { servirResend } from "@/test/resend-falso";
 
 /**
  * A policy `logs_select_admin` deixa dono e admin da loja lerem as linhas da loja em `logs`: o e-mail de quem administra a
@@ -27,8 +28,10 @@ const mundo = servirAdmin({
   setup_orders: [],
   tenant_settings: [{ tenant_id: LOJA, journey_enabled: true }],
   instagram_invites: [{ id: "44444444-4444-4444-8444-444444444444", tenant_id: LOJA, stripe_coupon_id: null }],
+  legal_acceptances: [],
   logs: [],
 });
+servirResend();
 
 type Rota = Record<"POST" | "DELETE", (req?: Request, props?: { params: Promise<{ id: string }> }) => Promise<Response>>;
 const naLoja = { params: Promise.resolve({ id: LOJA }) };
@@ -65,7 +68,8 @@ function caso(arquivo: string, evento: string, chamar: (rota: Rota, t: TestConte
     assert.equal(res.status, status, await res.clone().text());
     assert.ok(mundo.logs.some((l) => l.event === evento), `a rota não gravou ${evento}`);
     for (const linha of mundo.logs) {
-      assert.doesNotMatch(JSON.stringify(linha), /admin_email|@/);
+      // O registro de um e-mail que saiu leva o endereço de quem recebeu, mascarado; o de quem administra, nunca.
+      assert.doesNotMatch(JSON.stringify(linha), linha.event === "email.sent" ? new RegExp(`admin_email|${ADMIN.email}|\\w@`) : /admin_email|@/);
       if (String(linha.event).startsWith("admin.")) assert.equal(linha.actor_user_id, ADMIN.id, `${linha.event} sem o autor`);
     }
   });
@@ -90,6 +94,10 @@ caso("tenants/[id]/courtesy/route.ts", "admin.billing.courtesy", (rota) =>
   rota.POST(pedir({ planId: PLANO, months: 2, reason: "pedido de fulana@exemplo.test" }), naLoja));
 caso("tenants/[id]/instagram-invite/route.ts", "admin.instagram.invite", (rota) => rota.POST(pedir({ discountPercent: 0 }), naLoja));
 caso("tenants/[id]/instagram-invite/route.ts", "admin.instagram.invite", (rota) => rota.DELETE(pedir(), naLoja));
+caso("tenants/[id]/owner-invite/route.ts", "admin.owner.invite", (rota) => {
+  mundo.logins.push({ id: DONA, email: "pessoa@exemplo.test" });
+  return rota.POST(pedir(), naLoja);
+});
 
 const iniciar = (rota: Rota) => rota.POST(pedir({ tenantId: LOJA }));
 /** Encerra com o cookie que a rota acabou de assinar: ele leva o e-mail do admin. */

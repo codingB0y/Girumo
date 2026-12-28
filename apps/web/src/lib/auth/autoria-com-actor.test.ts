@@ -23,6 +23,7 @@ const REPASSE = "repassa o contexto com os dois campos";
 const NAO_E_DA_LOJA = "não vem do contexto da loja";
 
 const EXCECOES: Record<string, [trecho: string, motivo: string][]> = {
+  "app/api/auth/accept-invite/route.ts": [["abrirSessao(req, convite.authUserId", NAO_E_DA_LOJA]],
   "app/api/auth/account/route.ts": [["ctx.authUserId", IDENTIDADE]],
   "app/api/auth/logout/route.ts": [["claims.impersonatedBy ?? claims.authUserId", "quem sai já é o admin na troca"]],
   "app/api/auth/me/route.ts": [["userId: ctx.authUserId,", "a tela mostra a pessoa"]],

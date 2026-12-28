@@ -44,7 +44,7 @@ export function podeSerDoSite(hostname: string): boolean {
  * o `missing` de host de outro jeito que o Next — aí eles passam direto, como
  * antes. Mesmo prefixo, mesma ordem: host.test.ts compara com o matcher.
  */
-export const FIRST_MATCHER_SKIPPED = "login|signup|forgot-password|reset-password|confirm-email|auth/callback|api/p/|lp";
+export const FIRST_MATCHER_SKIPPED = "login|signup|forgot-password|reset-password|confirm-email|accept-invite|auth/callback|api/p/|lp";
 
 const FIRST_MATCHER_SKIPPED_RE = new RegExp(`^/(?:${FIRST_MATCHER_SKIPPED})`);
 

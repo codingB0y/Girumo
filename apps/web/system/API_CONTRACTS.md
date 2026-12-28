@@ -263,6 +263,24 @@ mudou ou se outro endereço foi pedido depois, e também se a senha mudou ou a p
 por pessoa e por endereço. Recusas,
 sempre `{ error }`: `401` código que não vale · `403` outro site · `409` o endereço virou de outra conta · `429` · `503`.
 
+### POST /api/auth/accept-invite  ✅ (público, com o código do convite)
+O botão de `/accept-invite#codigo=…`, de quem ganhou a loja pelo admin. `Authorization: Bearer <código>`, body `{ name, password(≥6), legalVersion }` →
+`200 { tenantId, accessToken, refreshToken }`: grava a senha, o nome (em `public.users`, em todas as lojas da pessoa) e o aceite dos termos
+(`source` `signup`), abre a sessão e grava o registro de acesso. `tenantId` é a loja mais antiga da pessoa, a que o login abre. O código é assinado por nós
+(`lib/auth/codigo-do-convite.ts`), vale 7 dias e só para quem nunca entrou: a primeira entrada, por qualquer caminho, mata todos. O admin no lugar da loja não
+conta como entrada. Recusas, sempre `{ error }`: `401` código que não vale, igual para todo motivo, seja qual for o corpo · `400` sem nome, senha curta ou
+fácil, sem aceite (`code: legal_required`) · `409` termos antigos (`code: legal_outdated`) · `403` outro site · `429` · `503`. Fora o `401`, dá para tentar de novo com o mesmo link.
+
+### POST /api/admin/tenants/create  ✅ (admin da Girumo)
+Body `{ name, slug, ownerEmail, planId?, sendInvite? }` → `200 { success, tenantId, billing, aviso, attention, message }`. O e-mail só sai com `sendInvite: true`.
+`aviso`: `convite` · `convite_falhou` · `convite_nao_pedido` (nunca entrou) · `tem_conta` · `tem_conta_falhou` · `tem_conta_nao_pedido` (já entrou: o e-mail leva
+ao login, sem código) · `outra_loja` (já tem outra: não sai e-mail) · `null` (a adesão não gravou, e a pessoa ficou sem acesso). `attention: true`: `message` diz algo
+que precisa ser lido. Recusas `{ error }`: `400` · `401` · `409` endereço em uso · `500`. E-mails: `kind` `convite_da_loja` e `loja_na_conta`.
+
+### POST /api/admin/tenants/[id]/owner-invite  ✅ (admin da Girumo)
+Sem corpo → `200 { message }`: o convite saiu para quem é dono da loja e nunca entrou (log `admin.owner.invite`). A resposta não leva o link. O e-mail fala da loja
+mais antiga da pessoa. Recusas `{ error }`: `401` · `404` · `409` quem é dono já entrou, ou não há dono · `503` o e-mail não saiu.
+
 ### GET /api/plans  ✅ (navegador, sessão)
 → `{ id, code, name, limits, price_cents, stripe_price_id, sort_order }[]`, os ativos, por `sort_order`. `stripe_price_id` nulo = não
 se assina sozinho: é sempre o caso do G (`PERFORMANCE_MAX`). Número negativo em `limits` = sem teto (grupo, pessoa e campanha, nos três).

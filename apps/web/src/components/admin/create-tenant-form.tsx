@@ -12,12 +12,13 @@ export function CreateTenantForm({ plans }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<{ type: "success" | "error"; message: string } | null>(null);
+  const [result, setResult] = useState<{ type: "success" | "warning" | "error"; message: string } | null>(null);
 
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [ownerEmail, setOwnerEmail] = useState("");
   const [planId, setPlanId] = useState("");
+  const [sendInvite, setSendInvite] = useState(true);
 
   function handleNameChange(value: string) {
     setName(value);
@@ -46,6 +47,7 @@ export function CreateTenantForm({ plans }: Props) {
           slug,
           ownerEmail,
           planId: planId || undefined,
+          sendInvite,
         }),
       });
 
@@ -54,16 +56,19 @@ export function CreateTenantForm({ plans }: Props) {
       if (!res.ok) {
         setResult({ type: "error", message: data.error ?? "Erro ao criar tenant" });
       } else {
-        setResult({ type: "success", message: data.message });
+        setResult({ type: data.attention ? "warning" : "success", message: data.message });
         setName("");
         setSlug("");
         setOwnerEmail("");
         setPlanId("");
+        setSendInvite(true);
+        router.refresh();
+        // Com aviso, a janela fica aberta: a frase diz o que ainda falta fazer.
+        if (data.attention) return;
         setTimeout(() => {
           setOpen(false);
           setResult(null);
-          router.refresh();
-        }, 1500);
+        }, 3000);
       }
     } catch {
       setResult({ type: "error", message: "Falha na requisição" });
@@ -140,7 +145,16 @@ export function CreateTenantForm({ plans }: Props) {
               placeholder="owner@exemplo.com"
               className="mt-1 w-full rounded-xl border border-volt-950/[0.08] px-4 py-2.5 text-sm text-volt-950 placeholder:text-aco/40 focus:border-cobalt-500/30 focus:outline-none focus:ring-2 focus:ring-cobalt-500/10"
             />
-            <p className="mt-1 font-data text-[11px] text-aco/50">Se não existir, será criado com convite</p>
+            <p className="mt-1 font-data text-[11px] text-aco/50">A pessoa recebe um e-mail para criar a senha.</p>
+            <label className="mt-2 flex items-center gap-2 text-sm text-volt-950">
+              <input
+                type="checkbox"
+                checked={sendInvite}
+                onChange={(e) => setSendInvite(e.target.checked)}
+                className="h-4 w-4 accent-cobalt-500"
+              />
+              Mandar o convite agora
+            </label>
           </div>
 
           <div>
@@ -161,10 +175,13 @@ export function CreateTenantForm({ plans }: Props) {
 
           {result && (
             <div
+              role={result.type === "error" ? "alert" : "status"}
               className={`rounded-xl px-4 py-3 text-sm font-medium ${
-                result.type === "success"
-                  ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
-                  : "border border-red-200 bg-red-50 text-red-700"
+                {
+                  success: "border border-emerald-200 bg-emerald-50 text-emerald-700",
+                  warning: "border border-amber-200 bg-amber-50 text-amber-800",
+                  error: "border border-red-200 bg-red-50 text-red-700",
+                }[result.type]
               }`}
             >
               {result.type === "success" && <CheckCircle2 className="mr-2 inline h-4 w-4" />}

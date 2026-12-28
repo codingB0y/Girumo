@@ -17,10 +17,13 @@ const CASOS: Record<string, [string, object]> = {
   presente: ["sub_cancelada", { manual_grant: MANUAL, stripe_status: "canceled", price_cents: 4900 }],
   "presente-paga": ["sub_viva", { manual_grant: MANUAL, stripe_status: "active", price_cents: 14900 }],
 };
+const DONO = "33333333-3333-4333-8333-333333333333";
 const ids = Object.keys(CASOS);
 const mundo = servirAdmin({
   organizations: ids.map((id) => ({ id, name: `Loja ${id}`, slug: id, created_at: "2026-10-01T00:00:00Z", status: "active" })),
-  memberships: [],
+  memberships: [{ tenant_id: "paga", user_id: DONO, role: "owner", accepted_at: "2026-10-01T00:00:00Z", created_at: "2026-10-01T00:00:00Z" }],
+  users: [],
+  legal_acceptances: [],
   instances: [],
   plans: [{ id: "plano-1", code: "GROWTH", name: "Growth", price_cents: 19700, active: true }],
   subscriptions: ids.map((id) => ({
@@ -68,4 +71,17 @@ test("a concessão mostra, no plano da loja, o preço que ela paga", async () =>
   assert.match(await opcaoDe("antiga"), /R\$ 99,00\/mês/);
   // Sem assinatura viva (a presenteada cancelou), vale o preço de venda.
   assert.match(await opcaoDe("presente"), /R\$ 197,00\/mês/);
+});
+
+test("o cartão do convite só aparece enquanto quem é dono nunca entrou", async () => {
+  mock.method(console, "error", () => {});
+  mundo.logins.push({ id: DONO, email: "pessoa@loja.test" });
+  assert.match(await fichaDe("paga"), /Mandar convite/);
+  assert.doesNotMatch(await fichaDe("antiga"), /Mandar convite/);
+  mundo.logins[0].last_sign_in_at = "2026-12-01T00:00:00Z";
+  assert.doesNotMatch(await fichaDe("paga"), /Mandar convite/);
+
+  // Não deu para saber: a página diz, em vez de parecer que a pessoa já entrou.
+  mundo.logins.length = 0;
+  assert.match(await fichaDe("paga"), /Falha ao carregar:[^.]*convite/);
 });

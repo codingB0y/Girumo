@@ -39,7 +39,7 @@ const usaServidorExterno = Boolean(process.env.E2E_BASE_URL);
 const comandoDoServidor = process.env.E2E_WEB_COMMAND ?? "npm run dev";
 
 /** Os specs das telas de /admin, que precisam da sessao do admin de plataforma. */
-const COM_O_ADMIN = /admin-(rotas|encerramentos)\.spec\.ts/;
+const COM_O_ADMIN = /admin-(rotas|encerramentos|convite)\.spec\.ts/;
 
 export default defineConfig({
   testDir: "./e2e",

@@ -24,11 +24,11 @@ export type CodigoLido = {
   saiDe(emailDoLogin: string | undefined): boolean;
 };
 
-function hmac(dominio: string, texto: string, segredo: string): Buffer {
+export function hmac(dominio: string, texto: string, segredo: string): Buffer {
   return createHmac("sha256", segredo).update(dominio).update(".").update(texto).digest();
 }
 
-function iguais(a: string, b: Buffer): boolean {
+export function iguais(a: string, b: Buffer): boolean {
   const recebida = Buffer.from(a, "base64url");
   return recebida.length === b.length && timingSafeEqual(recebida, b);
 }
