@@ -100,10 +100,18 @@ export type CartaoDaFaixa = {
 /** Quem não tem `ads:manage` recebe o gasto `null` (spec §3): o cartão diz por quê, sem link de lançar. */
 const GASTO_ESCONDIDO = "só o dono e a administração veem o gasto";
 
-/** Os três números do topo (spec §4): gasto lançado, vendido, retorno. `jornada`: o gasto é o do funil, também o automático. */
-export function faixaDoTotal(total: RelatorioParaTela["total"], jornada = false): CartaoDaFaixa[] {
+/**
+ * Os três números do topo (spec §4): gasto lançado, vendido, retorno. `jornada`: o gasto é o do funil, também o automático.
+ * `conta`: as campanhas com gasto (`contaDoGasto`), as únicas que entram no retorno.
+ */
+export function faixaDoTotal(
+  total: RelatorioParaTela["total"],
+  jornada = false,
+  conta: { contas: RelatorioParaTela["total"] | null; parcial: boolean } = { contas: total, parcial: false },
+): CartaoDaFaixa[] {
   const gasto = total.gasto;
   const temGasto = gasto !== null && gasto > 0;
+  const { contas, parcial } = conta;
   return [
     {
       chave: "gasto",
@@ -119,7 +127,7 @@ export function faixaDoTotal(total: RelatorioParaTela["total"], jornada = false)
     },
     {
       chave: "vendido",
-      rotulo: "Vendido pra quem veio dos anúncios",
+      rotulo: "Vendido pra quem se cadastrou",
       valor: dinheiro(total.vendido),
       detalhe: `${contagem(total.pedidos, "pedido", "pedidos")} de ${contagem(total.compradores, "pessoa", "pessoas")}`,
       sucesso: true,
@@ -127,12 +135,16 @@ export function faixaDoTotal(total: RelatorioParaTela["total"], jornada = false)
     {
       chave: "retorno",
       rotulo: "Retorno",
-      valor: retorno(total.vendido, total.gasto) ?? "—",
-      detalhe: temGasto
-        ? `${custo(total.vendido / gasto)} vendidos a cada R$ 1 de anúncio`
-        : gasto === null
+      valor: (contas && retorno(contas.vendido, contas.gasto)) ?? "—",
+      detalhe: !temGasto
+        ? gasto === null
           ? GASTO_ESCONDIDO
-          : "aparece quando houver gasto lançado",
+          : "aparece quando houver gasto lançado"
+        : !contas
+          ? "nenhum cadastro veio de campanha com gasto"
+          : parcial
+            ? `${dinheiro(contas.vendido)} vendidos nas campanhas com gasto`
+            : `${custo(total.vendido / gasto)} vendidos a cada R$ 1 de anúncio`,
       sucesso: false,
     },
   ];
@@ -190,8 +202,11 @@ const DEGRAUS = [
   },
 ] as const;
 
-/** Os quatro degraus do funil grande, do total do relatório. */
-export function degrausDoTotal(total: RelatorioParaTela["total"]): DegrauDoFunil[] {
+/** Os quatro degraus do funil grande, do total do relatório. `contas`: de quem é o custo (`contaDoGasto`). */
+export function degrausDoTotal(
+  total: RelatorioParaTela["total"],
+  contas: RelatorioParaTela["total"] | null = total,
+): DegrauDoFunil[] {
   const valores = [total.cadastros, total.foram, total.entraram, total.compradores];
   return DEGRAUS.map((d, i) => {
     const valor = valores[i];
@@ -206,7 +221,7 @@ export function degrausDoTotal(total: RelatorioParaTela["total"]): DegrauDoFunil
       valor,
       passagem,
       taxa,
-      custo: custoPor(total.gasto, valor),
+      custo: contas && custoPor(contas.gasto, contas[d.chave]),
       unidadeDoCusto: d.unidade,
     };
   });
@@ -214,12 +229,15 @@ export function degrausDoTotal(total: RelatorioParaTela["total"]): DegrauDoFunil
 
 export type BicoDoFunil = { valor: string; pedidos: string; esquerda: string; direita: string | null };
 
-/** O bico verde: o vendido, o ritmo de pedidos e o retorno. */
-export function bicoDoTotal(total: RelatorioParaTela["total"]): BicoDoFunil {
+/** O bico verde: o vendido, o ritmo de pedidos e o retorno. `contas`: de quem é o retorno (`contaDoGasto`). */
+export function bicoDoTotal(
+  total: RelatorioParaTela["total"],
+  contas: RelatorioParaTela["total"] | null = total,
+): BicoDoFunil {
   const porComprador =
     total.compradores > 0 ? (total.pedidos / total.compradores).toLocaleString("pt-BR", UMA_CASA) : null;
   const pedidos = contagem(total.pedidos, "pedido", "pedidos");
-  const r = retorno(total.vendido, total.gasto);
+  const r = contas && retorno(contas.vendido, contas.gasto);
   return {
     valor: dinheiro(total.vendido),
     pedidos,

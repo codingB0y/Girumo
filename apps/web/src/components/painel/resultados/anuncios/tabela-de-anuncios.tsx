@@ -19,12 +19,16 @@ import { MiniFunilA } from "./mini-funil";
 type Props = {
   arvore: readonly NoDaTabela[];
   total: Contas;
+  /** As campanhas com gasto: só elas entram no retorno do total. */
+  comGasto: Contas | null;
   onVerQuem: (linha: LinhaRelatorio) => void;
   /** Chaves abertas na primeira pintura (o teste desenha sem clicar). */
   abertosDeInicio?: readonly string[];
 };
 
 const COLUNAS_DE_NUMERO = ["Cadastros", "Compraram", "Vendido", "Retorno"] as const;
+/** Cada nível entra 28 px para a direita. */
+const RECUO = 28;
 const NUMERO = "font-data px-3 py-3 text-right tabular-nums";
 const BOTAO_PEQUENO =
   "inline-flex flex-none items-center rounded-md text-13 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500";
@@ -45,7 +49,7 @@ export function RetornoSemVenda() {
  * Main): abre e fecha por nível, mini-funil A em cada linha, gasto e retorno só na
  * campanha (conjunto e anúncio mostram "—"). "Ver quem" só no anúncio: abre a gaveta.
  */
-export function TabelaDeAnuncios({ arvore, total, onVerQuem, abertosDeInicio = [] }: Props) {
+export function TabelaDeAnuncios({ arvore, total, comGasto, onVerQuem, abertosDeInicio = [] }: Props) {
   const [abertos, setAbertos] = useState<ReadonlySet<string>>(() => new Set(abertosDeInicio));
   const alternar = (chave: string) => setAbertos((atual) => alternado(atual, chave));
   const doTotal = colunasDaLinha(total);
@@ -53,6 +57,8 @@ export function TabelaDeAnuncios({ arvore, total, onVerQuem, abertosDeInicio = [
   const comConversas = (total.conversas ?? 0) > 0;
   // Com uma coluna a mais, o respiro das outras encolhe para a tabela caber no computador.
   const numero = cn(NUMERO, comConversas && "px-2");
+  // Até onde vai o nome da campanha sem empurrar o Retorno para fora da tela do computador. Mais comprido, quebra em duas linhas.
+  const larguraDoNome = comConversas ? 200 : 214;
 
   return (
     <div className="overflow-x-auto">
@@ -79,12 +85,14 @@ export function TabelaDeAnuncios({ arvore, total, onVerQuem, abertosDeInicio = [
           {linhasVisiveis(arvore, abertos).map(({ no, profundidade, aberto }) => {
             const col = colunasDaLinha(no.linha);
             const conversas = conversasDaLinha(no.linha);
+            // O anúncio tem o "Ver quem" ao lado: aberta até ele, a tabela pode rolar.
+            const ehAnuncio = no.linha.nivel === "anuncio";
             return (
               <tr key={no.chave} className={cn("border-b border-line-200", profundidade > 0 && "bg-canvas-100/40")}>
                 <th
                   scope="row"
                   className="py-1.5 pr-3 text-left font-normal"
-                  style={{ paddingLeft: `${14 + profundidade * 28}px` }}
+                  style={{ paddingLeft: `${14 + profundidade * RECUO}px` }}
                 >
                   <div className="flex min-w-0 items-center gap-1.5">
                     {no.filhos.length > 0 ? (
@@ -111,13 +119,19 @@ export function TabelaDeAnuncios({ arvore, total, onVerQuem, abertosDeInicio = [
                     ) : (
                       <span aria-hidden="true" className="w-8 flex-none" />
                     )}
-                    <span className="flex min-w-0 max-w-[340px] flex-col">
+                    <span
+                      className="flex min-w-0 max-w-[340px] flex-col"
+                      style={ehAnuncio ? undefined : { maxWidth: larguraDoNome - profundidade * RECUO }}
+                    >
                       <span className="text-12 text-slate-600">{no.tipo}</span>
-                      <span title={no.rotulo} className={cn("truncate", profundidade === 0 && "font-semibold")}>
+                      <span
+                        title={no.rotulo}
+                        className={cn(ehAnuncio ? "truncate" : "line-clamp-2 [overflow-wrap:anywhere]", profundidade === 0 && "font-semibold")}
+                      >
                         {no.rotulo}
                       </span>
                     </span>
-                    {no.linha.nivel === "anuncio" && (
+                    {ehAnuncio && (
                       <button
                         type="button"
                         aria-label={`Ver quem veio por ${no.rotulo}`}
@@ -166,7 +180,7 @@ export function TabelaDeAnuncios({ arvore, total, onVerQuem, abertosDeInicio = [
             <td className={numero}>{doTotal.cadastros}</td>
             <td className={numero}>{doTotal.compraram}</td>
             <td className={cn(numero, "text-success-700")}>{doTotal.vendido}</td>
-            <td className={cn(numero, "pr-5")}>{doTotal.retorno}</td>
+            <td className={cn(numero, "pr-5")}>{comGasto ? colunasDaLinha(comGasto).retorno : "—"}</td>
           </tr>
         </tbody>
       </table>

@@ -22,7 +22,27 @@ test("o gasto do funil troca o lançado: um dono por campanha, sobra em linha pr
     new Map([["id-1", "Natal"]]),
   );
   assert.equal(r.total.gasto, 10);
-  assert.deepEqual(r.linhas.map((l) => [l.campanha, l.gasto]), [["id-1", null], ["Natal", 6.67], ["Outra", 3.33]]);
+  // Zero é da mesma campanha: o gasto dela está na linha de cima.
+  assert.deepEqual(r.linhas.map((l) => [l.campanha, l.gasto]), [["id-1", 0], ["Natal", 6.67], ["Outra", 3.33]]);
+});
+
+test("zero é campanha da conta sem gasto no período; nulo é campanha de que não se sabe o gasto", () => {
+  const conjunto: LinhaRelatorio = { ...linha("da-conta", 2), nivel: "conjunto", conjunto: "c" };
+  const semCampanha: LinhaRelatorio = { ...linha("", 3), campanha: null };
+  const r = comGastoDaJornada(
+    { ...RELATORIO, linhas: [linha("da-conta", 2), conjunto, linha("de fora", 4), semCampanha] },
+    [{ campaign: "Outra", cost: 5 }],
+    new Map([["da-conta", "Campanha da conta"]]),
+  );
+  assert.deepEqual(r.linhas.map((l) => [l.nivel, l.campanha, l.gasto]), [
+    ["campanha", "da-conta", 0], ["conjunto", "da-conta", null], ["campanha", "de fora", null], ["campanha", null, null],
+    ["campanha", "Outra", 5],
+  ]);
+});
+
+test("dois textos da mesma campanha lançada à mão: o gasto fica no de mais cadastros, e o outro leva zero", () => {
+  const r = comGastoDaJornada({ ...RELATORIO, linhas: [linha("natal", 2), linha("Natal", 7)] }, [{ campaign: "NATAL", cost: 5 }], new Map());
+  assert.deepEqual(r.linhas.map((l) => [l.campanha, l.gasto]), [["natal", 0], ["Natal", 5]]);
 });
 
 test("sem gasto nenhum, nada de linha só com o lançamento antigo", () => {
@@ -44,7 +64,7 @@ test("conversas entram pela mesma chave e pela mesma linha do gasto, sem dividir
     ],
   );
   assert.deepEqual(r.linhas.map((l) => [l.nivel, l.campanha, l.gasto, l.conversas]), [
-    ["campanha", "id-1", null, 0],
+    ["campanha", "id-1", 0, 0],
     ["campanha", "Natal", 10, 10],
     ["conjunto", "Natal", null, undefined],
     ["campanha", "Outra", 5, 0],

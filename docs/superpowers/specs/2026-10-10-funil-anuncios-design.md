@@ -119,6 +119,9 @@ Soma das linhas pode passar do total em "Compraram" quando a mesma pessoa compro
 desses dias entra como 1.620 × 7/30. Custo por cadastro/entrada/comprador e retorno (vendido ÷ gasto) só
 na linha de campanha e no total; conjunto e anúncio mostram "—".
 
+**No total, só as campanhas com gasto** (trocado em 28/12/2026, Jornada T8): quem chegou sem campanha no link, ou por
+campanha sem gasto, fica de fora do custo e do retorno. Ver `apps/web/system/jornada/T8-aba-anuncios.md`.
+
 ## 2. Dados
 
 Uma migração, nos **dois** bancos (dev `wfjuwogxaupyadwhvoxy`, prod `nidoatbxaylrkcgbszns`), entrada em

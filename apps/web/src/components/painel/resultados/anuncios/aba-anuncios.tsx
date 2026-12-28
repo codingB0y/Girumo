@@ -20,6 +20,7 @@ import {
   type CartaoDeOrigem,
   type InicioDeGasto,
 } from "@/lib/resultados/anuncios-tela";
+import { contaDoGasto, type ContaDoGasto } from "@/lib/resultados/conta-do-gasto";
 import { ATALHOS, type AtalhoDoPeriodo } from "@/lib/resultados/periodo-anuncios";
 import type { RelatorioParaTela, RespostaAnuncios } from "@/lib/resultados/relatorio-anuncios";
 import { cn } from "@/lib/utils";
@@ -159,6 +160,7 @@ function Relatorio({
 }) {
   const aviso = avisoDePeriodoRecente(relatorio.periodo.ate, hoje);
   const origens = porOnde(relatorio.por_origem);
+  const conta = contaDoGasto(relatorio);
 
   return (
     <>
@@ -167,8 +169,8 @@ function Relatorio({
           {aviso}
         </p>
       )}
-      <Faixa total={relatorio.total} rodapeDoGasto={rodapeDoGasto} jornada={jornada} />
-      <FunilGrande total={relatorio.total} descricaoDoPeriodo={descricaoDoPeriodo(atalho)} />
+      <Faixa total={relatorio.total} conta={conta} rodapeDoGasto={rodapeDoGasto} jornada={jornada} />
+      <FunilGrande total={relatorio.total} conta={conta} descricaoDoPeriodo={descricaoDoPeriodo(atalho)} jornada={jornada} />
       <section aria-labelledby="dia-titulo" className={cn(CARTAO, "px-4 py-5 md:px-6")}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="dia-titulo" className="font-brand text-20 font-bold text-volt-950">
@@ -188,15 +190,20 @@ function Relatorio({
         <GraficoPorDia porDia={relatorio.por_dia} inicios={iniciosDeGasto} />
         {origens.length > 0 && <PorOnde origens={origens} />}
       </section>
-      <PorCampanha relatorio={relatorio} />
+      <PorCampanha relatorio={relatorio} conta={conta} />
       <Fora fora={relatorio.fora} />
-      <ComoContamos conversas={(relatorio.total.conversas ?? 0) > 0} />
+      <ComoContamos conversas={(relatorio.total.conversas ?? 0) > 0} jornada={jornada} />
     </>
   );
 }
 
 /** Os três números do topo. No celular a faixa rola de lado (spec §4, mockup Celular). */
-function Faixa({ total, rodapeDoGasto, jornada }: { total: RelatorioParaTela["total"]; rodapeDoGasto?: ReactNode; jornada?: boolean }) {
+function Faixa({ total, conta, rodapeDoGasto, jornada }: {
+  total: RelatorioParaTela["total"];
+  conta: ContaDoGasto;
+  rodapeDoGasto?: ReactNode;
+  jornada?: boolean;
+}) {
   return (
     <section
       aria-label="Números do período"
@@ -204,7 +211,7 @@ function Faixa({ total, rodapeDoGasto, jornada }: { total: RelatorioParaTela["to
       tabIndex={0}
       className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 focus-visible:outline-2 focus-visible:outline-cobalt-500 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 md:pb-0"
     >
-      {faixaDoTotal(total, jornada).map((c) => (
+      {faixaDoTotal(total, jornada, conta).map((c) => (
         <div key={c.chave} className={cn(CARTAO, "min-w-[220px] shrink-0 snap-start px-[18px] py-4 md:min-w-0")}>
           <p className="text-13 text-slate-600">{c.rotulo}</p>
           <p
