@@ -18,7 +18,7 @@ import {
 import { activationMarkerForAge, activationNotificationType, type ActivationMarker } from "@/lib/email/activation-cadence";
 import { canSendAlert } from "@/lib/email/alert-optout";
 import { podeEnviar, temPlano } from "@/lib/email/cron-recipients";
-import { broadcastFailedNotice, falhasPorLoja } from "@/lib/email/broadcast-failed-copy";
+import { broadcastFailedNotice, falhasParaAvisar, falhasPorLoja } from "@/lib/email/broadcast-failed-copy";
 import { isCronAuthorized } from "@/lib/cron-auth";
 import { getInstanceHealth } from "@/lib/stores/instance-health";
 import { summarizeProtection } from "@/lib/groups/admin-protection";
@@ -618,6 +618,7 @@ export async function GET(req: Request) {
   // só descobre se abrir a tela. Uma query pra base toda, agrupada em memória —
   // varrer tenant por tenant custaria uma query por organização todo dia.
   const failedSince = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+  const lidoEm = new Date().toISOString();
 
   const { data: failedBroadcasts, error: failedError } = await supabase
     .from("broadcasts")
@@ -631,7 +632,7 @@ export async function GET(req: Request) {
     results.errors++;
   }
 
-  for (const [tenantId, { falharam, semConfirmacao }] of falhasPorLoja(failedBroadcasts ?? [])) {
+  for (const [tenantId, posts] of falhasPorLoja(failedBroadcasts ?? [])) {
     const { data: prefs, error: prefsError } = await supabase
       .from("tenant_settings")
       .select("broadcast_alert_enabled")
@@ -644,16 +645,21 @@ export async function GET(req: Request) {
     }
     if (!canSendAlert({ value: prefs?.broadcast_alert_enabled, error: prefsError })) continue;
 
-    // Dedup: no máximo 1 aviso por tenant por dia. A janela de leitura é de 24h,
-    // então sem isto o mesmo disparo falho renderia e-mail em duas rodadas.
-    const sentToday = await supabase
+    // Dedup: no máximo 1 aviso por tenant por dia, e cada disparo num aviso só. A janela de
+    // leitura é de 24h, então sem isto o que falhou ontem voltaria no e-mail desta manhã.
+    const avisos = await supabase
       .from("notifications")
-      .select("id")
+      .select("created_at")
       .eq("tenant_id", tenantId)
       .eq("type", "broadcast_failed")
-      .gte("created_at", todayStartISO)
+      .gte("created_at", failedSince)
+      .order("created_at", { ascending: false })
       .limit(1);
-    if (!liberado("broadcast_failed", tenantId, sentToday)) continue;
+    const deHoje = avisos.data?.filter((a) => Date.parse(a.created_at) >= Date.parse(todayStartISO)) ?? null;
+    if (!liberado("broadcast_failed", tenantId, { data: deHoje, error: avisos.error })) continue;
+
+    const { falharam, semConfirmacao } = falhasParaAvisar(posts, avisos.data?.[0]?.created_at);
+    if (falharam.length + semConfirmacao.length === 0) continue;
 
     const { data: owner } = await supabase
       .from("memberships")
@@ -687,6 +693,8 @@ export async function GET(req: Request) {
         type: "broadcast_failed",
         ...broadcastFailedNotice(falharam.length, semConfirmacao.length),
         href: "/painel/disparos",
+        // A hora da leitura, não a do envio: o que falhar entre as duas entra no próximo aviso.
+        created_at: lidoEm,
       });
       if (notifError) {
         console.error(
