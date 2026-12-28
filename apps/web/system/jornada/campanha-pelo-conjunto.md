@@ -10,8 +10,8 @@ raramente é o nome da campanha na Meta. O número do conjunto chega sozinho no 
   `utm_campaign`. Decide o **primeiro número que a plataforma conhece**; sem nenhum, o texto. Devolve `numero` (o que decidiu, ou vazio) e
   `campanha` (nula se nada casou ou se a conta não soma).
 - **`journey_ad_match(p_tenant, p_ad_id, p_campaign)`**: um par só; `p_ad_id` passa a aceitar também o número de um conjunto.
-- **Quem usa:** relatório, cortes e o aviso de gasto sem venda. `ad_id` que não está em `ad_entities` não é anúncio: é código de produto
-  ou anúncio criado depois da última leitura.
+- **Quem usa:** relatório, cortes, o aviso de gasto sem venda e a aba Anúncios ([T10](T10-campanha-pelo-numero.md)). `ad_id` que não
+  está em `ad_entities` não é anúncio: é código de produto ou anúncio criado depois da última leitura.
 - **Entrada:** em visita paga sem `ad_id` na URL, `utm_content` só com número é o id do anúncio (`{{ad.id}}` da Meta, `{creative}` do Google).
 - Migração `20261225140000`: a função nova e cinco corpos. Prova: `infra/tests/jornada-conjunto-check.sql`.
 
