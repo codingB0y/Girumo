@@ -38,12 +38,15 @@ export type VendaRegistrada = VendaDoMes & { codigo?: "ligado" | "nao_achei" | "
 export type VisitaDoCodigo = {
   quando: string; pagina: string | null; tipo: TipoDaEntrada; canal: string;
   anuncio: string | null; produtos: string[]; acoes: string[];
+  /** A marca do link diz grupo. Sem ela, `tipo: "grupo"` pode ser link aberto numa conversa. */
+  deGrupo: boolean;
 };
+export type VisitaAnterior = Pick<VisitaDoCodigo, "quando" | "canal" | "tipo" | "deGrupo">;
 /** O anúncio de um código fixo (o que abre o WhatsApp direto): não há visita para mostrar. */
 export type AnuncioDoCodigo = { canal: string; campanha: string; nome: string | null };
 /** GET /api/jornada/codigo/[codigo]. `antes` é a visita anterior à última. */
 export type CodigoAchado =
-  | { ultima: VisitaDoCodigo; antes: Pick<VisitaDoCodigo, "quando" | "canal" | "tipo"> | null }
+  | { ultima: VisitaDoCodigo; antes: VisitaAnterior | null }
   | { anuncio: AnuncioDoCodigo }
   /** Aparelho de mais de uma pessoa em que nada é de ninguém: não há o que mostrar. */
   | { aparelhoDividido: true };

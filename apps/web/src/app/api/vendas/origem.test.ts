@@ -4,6 +4,8 @@ import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, mock, test } from "node:test";
 
+import { soAsPedidas } from "@/test/postgrest-filtrante";
+
 import type { GET as CodeGet } from "../jornada/codigo/[codigo]/route";
 import type { POST as OriginPost } from "./[id]/origem/route";
 import type { GET as SalesGet, POST as SalesPost } from "./route";
@@ -138,7 +140,7 @@ function answer(req: IncomingMessage, request: Seen): Reply {
   const rows = filtrar(table(name), request.url);
   if (request.method === "PATCH") for (const row of rows) Object.assign(row, request.body as Row);
   if (request.method === "POST") return { status: 201, body: [] };
-  return { status: 200, body: rows, contentRange: `*/${rows.length}` };
+  return { status: 200, body: soAsPedidas(rows, request.url), contentRange: `*/${rows.length}` };
 }
 
 const server = createServer((req, res) => {
@@ -280,15 +282,32 @@ test("ver o código: vendedora, dono e operador; só a origem, sem telefone, nom
     assert.deepEqual(Object.keys(body).sort(), ["antes", "ultima"]);
     assert.deepEqual(body.ultima, {
       quando: body.ultima.quando, pagina: "lojaexemplo.test/saia", tipo: "organico", canal: "Instagram",
-      anuncio: null, produtos: Array.from({ length: 10 }, (_, n) => `Peça ${n}`), acoes: ["produto", "whatsapp"],
+      anuncio: null, produtos: Array.from({ length: 10 }, (_, n) => `Peça ${n}`), acoes: ["produto", "whatsapp"], deGrupo: false,
     });
-    assert.deepEqual(body.antes, { quando: body.antes.quando, canal: "Direto", tipo: "direto" });
-    for (const proibido of ["5511911111111", "Cidade Secreta", "clique-secreto", "59.9", "visitor", "person"]) {
+    assert.deepEqual(body.antes, { quando: body.antes.quando, canal: "Direto", tipo: "direto", deGrupo: false });
+    for (const proibido of ["5511911111111", "Cidade Secreta", "clique-secreto", "59.9", "visitor", "person", "utm_"]) {
       assert.ok(!text.includes(proibido), proibido);
     }
   }
   sempreNaLoja(l);
   assert.equal(writes().length, 0);
+});
+
+test("ver o código de quem abriu o link no WhatsApp: é de grupo só quando a marca do link diz", async () => {
+  const l = loja();
+  const gid = visitante(l, "7k3f2", ["WhatsApp", "WhatsApp"]);
+  const [conversa, grupo] = table("journey_visits").filter((v) => v.visitor_id === gid);
+  Object.assign(conversa, { kind: "grupo", utm_source: "wa", utm_medium: null });
+  Object.assign(grupo, { kind: "grupo", utm_source: "grupo-ofertas", utm_medium: null });
+
+  const primeiro = await (await ver("7K3F2", l.vendedora)).json();
+  assert.deepEqual([primeiro.ultima.tipo, primeiro.ultima.deGrupo, primeiro.antes.deGrupo], ["grupo", false, true]);
+
+  Object.assign(conversa, { utm_source: "whatsapp", utm_medium: "grupo" });
+  Object.assign(grupo, { kind: "pago", utm_source: "grupo-ofertas", utm_medium: "paid" });
+  const segundo = await (await ver("7K3F2", l.vendedora)).json();
+  assert.deepEqual([segundo.ultima.deGrupo, segundo.antes.deGrupo], [true, false]);
+  sempreNaLoja(l);
 });
 
 test("código digitado com O no lugar de zero acha; visita de outra pessoa fica de fora", async () => {
@@ -633,6 +652,46 @@ test("a lista traz o rastro de cada venda, com quem pode marcar", async () => {
   // Perto da virada do mês a venda de 30h atrás cai no mês anterior.
   if (porId[semLinha]) assert.deepEqual(porId[semLinha], { ...nada, podeMarcar: false });
   assert.deepEqual(dono.vendas.find((v: { id: string }) => v.id === doBling)?.rastro, nada);
+  sempreNaLoja(l);
+});
+
+test("a lista só fala em grupo pela lista de membros ou pela marca do link", async () => {
+  const l = loja();
+  const esperado = new Map<string, string>();
+  const venda = (texto: string, credito: Row, marca: Row | null = null, dona = l.id) => {
+    const id = pedido(l, { created_at: hoursAgo(1) });
+    const [saleId, visitId] = [randomUUID(), marca && randomUUID()];
+    if (marca) table("journey_visits").push({ id: visitId, tenant_id: dona, utm_source: null, utm_medium: null, ...marca });
+    table("journey_sales").push({ id: saleId, tenant_id: l.id, order_id: id, declared: null, forgotten_at: null });
+    table("journey_sale_credits").push({
+      tenant_id: l.id, sale_id: saleId, model: "ultimo", via: "visita", channel: "WhatsApp", kind: "grupo", campaign: null, ad: null,
+      visit_id: visitId, landing: "lojaexemplo.test/saia", ...credito,
+    });
+    esperado.set(id, texto);
+    return visitId;
+  };
+  const membro = { landing: null };
+  venda("Veio de um grupo do WhatsApp", { via: "grupo", ...membro });
+  venda("Veio de um grupo do WhatsApp", {}, { utm_source: "grupo-ofertas" });
+  venda("Veio de um grupo do Facebook", { channel: "Facebook" }, { utm_source: "facebook", utm_medium: "grupo" });
+  venda("Veio do WhatsApp", {}, { utm_source: "wa" });
+  venda("Veio do WhatsApp", { ad: "post de sexta" }, { utm_source: "whatsapp", utm_medium: "privado" });
+  // A visita já saiu do banco: sobra o que o crédito guardou.
+  venda("Veio do WhatsApp", {});
+  venda("Veio do WhatsApp", {}, { utm_source: "grupo-ofertas" }, loja().id);
+  venda("Recompra: veio de um grupo do WhatsApp", { via: "recompra", ...membro });
+  venda("Recompra: veio do WhatsApp", { via: "recompra" });
+  const deOutroCanal = venda("Veio de Instagram", { channel: "Instagram", kind: "organico" }, { utm_source: "bio" });
+
+  const { vendas } = await (await salesGet(call("GET", "/api/vendas", l.vendedora))).json();
+
+  const lido = new Map(vendas.map((v: { id: string; rastro: { texto: string } }) => [v.id, v.rastro.texto]));
+  for (const [id, texto] of esperado) assert.equal(lido.get(id), texto);
+  assert.equal(lido.size, esperado.size);
+  // Uma leitura das marcas para a lista inteira, e só das visitas em que ela muda a frase.
+  const leituras = seen.filter((r) => r.url.pathname === "/rest/v1/journey_visits").map((r) => r.url.searchParams.get("id") ?? "");
+  assert.equal(leituras.length, 1);
+  assert.ok(!leituras[0].includes(String(deOutroCanal)));
   sempreNaLoja(l);
 });
 

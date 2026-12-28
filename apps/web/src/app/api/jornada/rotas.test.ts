@@ -110,6 +110,11 @@ test("operador: gasto e retorno saem nulos do servidor, na tela e na planilha", 
   }
 });
 
+test("planilha: quem veio pelo WhatsApp sai com o nome que a tela usa, sem dizer que foi num grupo", async () => {
+  tabelas["POST /rest/v1/rpc/journey_breakdown"] = { linhas: [{ ...LINHA, nome: "WhatsApp", detalhe: null, tipo: "grupo" }], total: 1 };
+  assert.match(await (await planilha(pedir("planilha?por=origem"))).text(), /\r\n"WhatsApp";"";"grupo e WhatsApp";"9";/);
+});
+
 test("vendedora: 403 em todas, sem nenhuma função chamada", async () => {
   papel = "seller";
   for (const [nome, chamar] of TODAS) assert.equal((await chamar()).status, 403, nome);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { classificarEntrada, numerosDoLink, type EntradaClassificada } from "./entrada";
+import { classificarEntrada, numerosDoLink, postadoEmGrupo, type EntradaClassificada } from "./entrada";
 import type { EntradaDaVisita } from "./pacote";
 
 const entrada = (o: Partial<EntradaDaVisita> = {}): EntradaDaVisita => ({ w: "site", h: "www.lojaexemplo.com.br", p: "/", ...o });
@@ -239,4 +239,18 @@ test("bio e grupo escritos de outro jeito também ficam de graça", () => {
     ["meio grupos", { u: { s: "facebook", m: "grupos", t: "5511900000000" }, x: FB }],
   ];
   for (const [nome, e] of casos) assert.notEqual(ler(e).tipo, "pago", nome);
+});
+
+test("link posto em grupo: a palavra na fonte ou no meio", () => {
+  const sim: [string | null, string | null][] = [
+    ["grupo", null], ["GRUPO", null], [" grupo ", null], ["grupo-ofertas-2712", null], ["grupo_vip", null], ["wa-grupo-vip", null],
+    ["whatsapp", "grupo"], ["whatsapp", "Grupos"], ["facebook", "grupo"], [null, "grupo"],
+  ];
+  // Aberto no WhatsApp, e a marca não diz que foi num grupo.
+  const nao: [string | null | undefined, string | null | undefined][] = [
+    ["wa", null], ["whatsapp", "privado"], ["whatsapp", "social"], ["wa-status", null], ["agrupo", null], ["grupocerto", null],
+    [null, null], [undefined, undefined], ["", ""],
+  ];
+  for (const [fonte, meio] of sim) assert.equal(postadoEmGrupo(fonte, meio), true, `${fonte} / ${meio}`);
+  for (const [fonte, meio] of nao) assert.equal(postadoEmGrupo(fonte, meio), false, `${fonte} / ${meio}`);
 });

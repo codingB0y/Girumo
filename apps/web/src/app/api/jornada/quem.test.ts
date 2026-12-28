@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, beforeEach, mock, test } from "node:test";
 
-import { filtrar, type Linha } from "@/test/postgrest-filtrante";
+import { filtrar, soAsPedidas, type Linha } from "@/test/postgrest-filtrante";
 import { servirRastreio, type Chamada, type Resposta } from "@/test/rastreio-painel-falso";
 
 import { GET as hoje } from "./hoje/route";
@@ -154,7 +154,7 @@ const tabelas = (): Record<string, Resposta> => {
     },
   };
   for (const [nome, linhas] of Object.entries(banco)) {
-    mundo[`GET /rest/v1/${nome}`] = (c: Chamada) => ({ status: 200, corpo: filtrar(linhas, c.url) });
+    mundo[`GET /rest/v1/${nome}`] = (c: Chamada) => ({ status: 200, corpo: soAsPedidas(filtrar(linhas, c.url), c.url) });
   }
   return mundo;
 };
@@ -193,7 +193,7 @@ test("por telefone: a ficha enxuta, sem dinheiro, cidade, clique nem outro id", 
   assert.equal(c.aviso, null);
   assert.equal(c.ultima.quando, "2026-12-23T12:00:00+00:00");
   assert.equal(c.ultima.canal, "Direto");
-  assert.deepEqual(Object.keys(c.antes).sort(), ["canal", "quando", "tipo"]);
+  assert.deepEqual(Object.keys(c.antes).sort(), ["canal", "deGrupo", "quando", "tipo"]);
   assert.deepEqual(c.olhou, ["Vestido midi"]);
   assert.deepEqual(c.fez, ["whatsapp", "produto", "frete"]);
   assert.deepEqual(c.respostas, ["vestidos", "Pra quê: Tenho loja"]);
@@ -202,6 +202,37 @@ test("por telefone: a ficha enxuta, sem dinheiro, cidade, clique nem outro id", 
   assert.deepEqual(c.nota.motivos, [
     "calculou o frete", "viu produto", "voltou 2 vezes", "respondeu o quiz até o fim", "já comprou em outubro", "veio ontem",
   ]);
+});
+
+const doWhatsApp = (utm_source: string) => ({ kind: "grupo", channel: "WhatsApp", utm_source, utm_medium: null });
+
+test("quem abriu o link no WhatsApp: é de grupo só quando a marca do link diz, no telefone e no código", async () => {
+  const leuMarca = () => mundo.doBanco().filter((c) => c.url.pathname.endsWith("/journey_visits") && c.url.searchParams.has("id"));
+  await buscar("(11) 90000-0001");
+  assert.equal(leuMarca().length, 0); // As duas últimas não vieram do WhatsApp: nada a perguntar.
+
+  const [antiga, nova] = ["2026-12-23T13:00:00+00:00", "2026-12-23T14:00:00+00:00"].map((em) => visita("loja-a", V1, P1, em, doWhatsApp("wa")));
+  // Montada depois, de um cadastro: não aparece no cartão.
+  const montada = visita("loja-a", V1, P1, "2026-12-23T15:00:00+00:00", { ...doWhatsApp("grupo-ofertas"), origin: "retroativo" });
+  banco.journey_visits.push(antiga, nova, montada);
+  for (const q of ["(11) 90000-0001", "7K3F2"]) {
+    for (const [daNova, daAntiga] of [["grupo-ofertas", "wa"], ["wa", "grupo-ofertas"]]) {
+      nova.utm_source = daNova;
+      antiga.utm_source = daAntiga;
+      chamadas.length = 0;
+      const texto = await (await buscar(q)).text();
+      assert.doesNotMatch(texto, /utm_|ofertas/);
+      const { ultima, antes } = JSON.parse(texto);
+      assert.deepEqual([ultima.quando, ultima.tipo, ultima.deGrupo], [nova.started_at, "grupo", daNova !== "wa"], q);
+      assert.deepEqual([antes.quando, antes.tipo, antes.deGrupo], [antiga.started_at, "grupo", daAntiga !== "wa"], q);
+      assert.equal(leuMarca().length, 1, q);
+      assert.equal(leuMarca()[0].url.searchParams.get("tenant_id"), "eq.loja-a");
+    }
+  }
+
+  // Aparelho dividido: a parte anônima também diz a marca.
+  banco.journey_visits.push(visita("loja-a", V2, null, "2026-12-23T14:00:00+00:00", doWhatsApp("grupo-ofertas")));
+  assert.equal((await (await buscar("8M4G3")).json()).ultima.deGrupo, true);
 });
 
 test("por código: a mesma pessoa, e o código de cada loja abre só o dela", async () => {
@@ -342,6 +373,19 @@ test("a lista: quem tocou, a mais quente primeiro, sem nome nem telefone", async
   assert.match(um.motivo, /^Quente: calculou o frete/);
   assert.equal(um.ficha, P1);
   assert.equal(linhas[1].ficha, null);
+});
+
+test("a lista fala em grupo só quando a marca do link diz", async () => {
+  const doisToques = [
+    visita("loja-a", V1, P1, "2026-12-23T14:00:00+00:00", { ...doWhatsApp("grupo-ofertas"), whatsapp_at: "2026-12-23T14:01:00+00:00" }),
+    visita("loja-a", V3, null, "2026-12-24T11:30:00+00:00", { ...doWhatsApp("wa"), whatsapp_at: "2026-12-24T11:31:00+00:00" }),
+  ];
+  banco.journey_visits.push(...doisToques);
+  const { linhas } = await (await chamar()).json();
+  assert.deepEqual(
+    Object.fromEntries(linhas.map((l: { codigo: string; origem: string }) => [l.codigo, l.origem])),
+    { "7K3F2": "Veio de um grupo do WhatsApp", "9N5H4": "Veio do WhatsApp" },
+  );
 });
 
 test("quem comprou desde o primeiro toque sai; venda cancelada, em aberto, esquecida ou anterior não tira", async () => {

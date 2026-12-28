@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { classificarEntrada } from "./entrada";
+import { classificarEntrada, postadoEmGrupo } from "./entrada";
 import { linkParaPostar, LUGARES } from "./link-para-postar";
 import { entradaDaUrl } from "./medidor/visita";
 
@@ -43,6 +43,14 @@ test("cada lugar chega no funil com o canal do nome dele, também com o que o ap
     assert.ok(nome.startsWith(ONDE_APARECE[nome].split(" ")[0]), nome);
   }
   assert.equal(chega("https://loja-exemplo.com.br/catalogo"), "Direto direto");
+});
+
+test("na venda, só o link de grupo diz que a pessoa veio de um grupo", () => {
+  const dizGrupo = LUGARES.filter(({ marca }) => {
+    const { u } = entradaDaUrl(pronto("https://loja-exemplo.com.br/catalogo", marca), "", "site")!;
+    return postadoEmGrupo(u?.s, u?.m);
+  });
+  assert.deepEqual(dizGrupo.map((l) => l.nome), ["WhatsApp: grupo"]);
 });
 
 test("a origem que já estava no link sai inteira: fica só a do lugar", () => {

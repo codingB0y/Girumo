@@ -17,13 +17,13 @@ coletor confere (`enderecosDaLoja`). `dominios` continua sendo só o que a loja 
   depois de clicar num anúncio levaria a do anúncio, mantém o resto como veio e recusa host em que a visita não é contada.
 - **Resultados › Funil:** a linha "Direto" diz o que é e leva ao cartão (`HREF_DO_LINK`). A tabela por origem diz o mesmo na nota.
 
-| Lugar | Marca | No funil |
-|---|---|---|
-| WhatsApp: conversa ou status | `src=wa` | WhatsApp, em "Grupo e WhatsApp" |
-| WhatsApp: grupo | `src=grupo` | WhatsApp, em "Grupo e WhatsApp" |
-| Instagram | `utm_source=instagram&utm_medium=social` | Instagram, em "Orgânico" |
-| Facebook | `utm_source=facebook&utm_medium=social` | Facebook, em "Orgânico" |
-| TikTok | `utm_source=tiktok&utm_medium=social` | TikTok, em "Orgânico" |
+| Lugar | Marca | No funil | Na venda (V7) |
+|---|---|---|---|
+| WhatsApp: conversa ou status | `src=wa` | WhatsApp, em "Grupo e WhatsApp" | Veio do WhatsApp |
+| WhatsApp: grupo | `src=grupo` | WhatsApp, em "Grupo e WhatsApp" | Veio de um grupo do WhatsApp |
+| Instagram | `utm_source=instagram&utm_medium=social` | Instagram, em "Orgânico" | Veio de Instagram |
+| Facebook | `utm_source=facebook&utm_medium=social` | Facebook, em "Orgânico" | Veio de Facebook |
+| TikTok | `utm_source=tiktok&utm_medium=social` | TikTok, em "Orgânico" | Veio de TikTok |
 
 ## Passagem
 

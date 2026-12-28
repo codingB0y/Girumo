@@ -1,15 +1,18 @@
 import { dayBR, dayBROf } from "@/lib/date-br";
-import type { OrigemDeclarada, RastroDaVenda, VisitaDoCodigo } from "@/lib/vendas/tipos";
+import type { OrigemDeclarada, RastroDaVenda, VisitaAnterior, VisitaDoCodigo } from "@/lib/vendas/tipos";
 
 /** Textos da origem da venda (Jornada), fora do componente para teste. */
 
-const GRUPO = "um grupo do WhatsApp";
+/** Depois de "veio": "de um grupo do WhatsApp", "do WhatsApp", "de Instagram". */
+export function deOndeVeio({ canal, deGrupo }: Pick<VisitaDoCodigo, "canal" | "deGrupo">): string {
+  if (deGrupo) return `de um grupo do ${canal}`;
+  return canal === "WhatsApp" ? "do WhatsApp" : `de ${canal}`;
+}
 
-export function mancheteDaVisita({ tipo, canal, anuncio }: Pick<VisitaDoCodigo, "tipo" | "canal" | "anuncio">): string {
+export function mancheteDaVisita({ tipo, canal, anuncio, deGrupo }: Pick<VisitaDoCodigo, "tipo" | "canal" | "anuncio" | "deGrupo">): string {
   // A mesma ordem do rastro da lista (`lib/jornada/origem.ts`): a prévia e a linha não podem divergir.
-  if (tipo === "grupo") return `Veio de ${GRUPO}`;
-  if (anuncio) return `Veio do anúncio “${anuncio}”`;
-  return canal === "Direto" ? "Veio direto" : `Veio de ${canal}`;
+  if (anuncio && tipo !== "grupo") return `Veio do anúncio “${anuncio}”`;
+  return canal === "Direto" ? "Veio direto" : `Veio ${deOndeVeio({ canal, deGrupo })}`;
 }
 
 const FRASES_DAS_ACOES: Record<string, string> = {
@@ -28,13 +31,8 @@ export function frasesDasAcoes(acoes: readonly string[]): string[] {
   return [...new Set(acoes)].flatMap((acao) => FRASES_DAS_ACOES[acao] ?? []);
 }
 
-export function textoDeAntes(antes: Pick<VisitaDoCodigo, "quando" | "canal" | "tipo">, agora: Date): string {
-  const passou =
-    antes.tipo === "grupo"
-      ? `Já tinha passado por ${GRUPO}`
-      : antes.canal === "Direto"
-        ? "Já tinha entrado direto"
-        : `Já tinha passado por ${antes.canal}`;
+export function textoDeAntes(antes: VisitaAnterior, agora: Date): string {
+  const passou = antes.canal === "Direto" ? "Já tinha entrado direto" : `Já tinha vindo ${deOndeVeio(antes)}`;
   const dia = dayBROf(antes.quando);
   if (!dia) return passou;
   // Dias de calendário: as duas datas em "AAAA-MM-DD" de Brasília.
