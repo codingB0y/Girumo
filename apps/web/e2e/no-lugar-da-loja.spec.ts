@@ -136,6 +136,10 @@ test("admin com loja: a tela lê e grava a loja da troca, os cookies vencidos n�
   [res] = await Promise.all([salvou(page), resumo(page).click()]);
   expect(res.status()).toBe(200);
   expect(await gravado()).toEqual([false, true, false]);
+
+  // O começo e o fim ficam na loja da troca, em nome do admin.
+  const { data: registro } = await certo("registro", banco.from("logs").select("event, actor_user_id").eq("tenant_id", PRIMEIRA.id).like("event", "admin.impersonate.%").order("created_at"));
+  expect(registro).toEqual(["start", "end"].map((e) => ({ event: `admin.impersonate.${e}`, actor_user_id: ADMIN.id })));
 });
 
 test("admin sem loja, na segunda loja de quem tem duas: a tela é a da segunda", async ({ page }) => {
@@ -244,6 +248,28 @@ test("na troca, Gerenciar cobrança e cancelar só mostram o aviso; na própria 
   // Esta loja não tem cliente no Stripe: a recusa é da rota, depois da trava.
   expect(res.status()).toBe(404);
   await expect(avisoDaTela.filter({ hasText: "Cliente Stripe nao encontrado" })).toBeVisible();
+});
+
+/** Convida pela API com a sessão deste navegador, e devolve quem ficou como autor: no convite e no registro da loja. */
+async function autorDoConvite(context: BrowserContext, l: { id: string }, nome: string): Promise<unknown[]> {
+  const email = `e2e-troca-convite-${nome}-${MARCA}@girumo.test`;
+  const res = await context.request.post("/api/members", { data: { email, role: "operator" } });
+  expect(res.status(), await res.text()).toBe(201);
+  const { data: convite } = await certo("convite", banco.from("memberships").select("id, invited_by").eq("tenant_id", l.id).eq("invited_email", email).single());
+  const { data: registro } = await certo("registro", banco.from("logs").select("actor_user_id").eq("tenant_id", l.id).eq("event", "membership.invited").contains("metadata", { membership_id: convite!.id }).single());
+  return [convite!.invited_by, registro!.actor_user_id];
+}
+
+test("o convite feito na troca fica com o admin; o da própria pessoa, com ela; e o de quem voltou, na loja dele", async ({ context }) => {
+  test.skip(!SEGREDO, "AUTH_SECRET ausente.");
+  await comTroca(context, ADMIN, 1);
+  expect(await autorDoConvite(context, PRIMEIRA, "troca")).toEqual([ADMIN.id, ADMIN.id]);
+  expect((await context.request.delete("/api/admin/impersonate")).status()).toBe(200);
+  expect(await autorDoConvite(context, DO_ADMIN, "volta")).toEqual([ADMIN.id, ADMIN.id]);
+
+  await context.clearCookies();
+  await context.addCookies([{ name: "dz_session", value: assinar({ sub: DONA.id, iat: Date.now() - 1000 }, SEGREDO as string), url: BASE_URL }]);
+  expect(await autorDoConvite(context, PRIMEIRA, "dona")).toEqual([DONA.id, DONA.id]);
 });
 
 /** Por último: encerra as sessões do admin. */
