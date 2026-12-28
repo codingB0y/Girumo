@@ -355,6 +355,9 @@ export function groupAdminRiskEmail(
  * Envio de campanha que falhou. Sem este e-mail ele morre em silêncio: o status
  * vira `failed` no banco e o lojista só descobre se abrir a tela por conta própria.
  *
+ * A mensagem que o WhatsApp não confirmou pode ter chegado: ganha o parágrafo dela,
+ * que manda olhar no grupo em vez de enviar de novo.
+ *
  * Não repete a mensagem de erro técnica da Evolution — ela não ajuda o lojista e
  * às vezes carrega identificador interno. O e-mail leva pra tela, que mostra o
  * detalhe.
@@ -367,22 +370,22 @@ export function groupAdminRiskEmail(
 export function broadcastFailedEmail(
   name: string,
   href: string,
-  nomes: string[],
+  falharam: string[],
+  semConfirmacao: string[] = [],
 ): { subject: string; html: string } {
-  const { subject, headline, lista, firstName } = broadcastFailedCopy(name, nomes);
-  const plural = nomes.length > 1;
+  const { subject, headline, lista, listaSemConfirmacao, firstName } = broadcastFailedCopy(name, falharam, semConfirmacao);
+  const oi = `Oi ${escapeHtml(firstName)}!`;
+  const paragrafo = (tamanho: number, texto: string) =>
+    `<p style="margin:0 0 8px;font-size:${tamanho}px;color:${BRAND_COLORS.volt};line-height:1.6">${texto}</p>`;
 
   return {
     subject,
     html: layout(`
       <h1 style="margin:0 0 12px;font-size:22px;color:${BRAND_COLORS.volt}">${headline}</h1>
-      <p style="margin:0 0 8px;font-size:15px;color:${BRAND_COLORS.volt};line-height:1.6">
-        Oi ${escapeHtml(firstName)}! ${plural ? "Estas mensagens não saíram" : "Esta mensagem não saiu"}
-        pros seus grupos: <strong>${escapeHtml(lista)}</strong>.
-      </p>
-      <p style="margin:0 0 8px;font-size:14px;color:${BRAND_COLORS.volt};line-height:1.6">
-        Ninguém nos seus grupos recebeu. Abra a tela pra ver o motivo e enviar de novo.
-      </p>
+      ${lista && paragrafo(15, `${oi} ${falharam.length > 1 ? "Estas mensagens não saíram" : "Esta mensagem não saiu"} pros seus grupos: <strong>${escapeHtml(lista)}</strong>.`)}
+      ${lista && paragrafo(14, "Ninguém nos seus grupos recebeu. Abra a tela pra ver o motivo e enviar de novo.")}
+      ${listaSemConfirmacao && paragrafo(15, `${lista ? "" : `${oi} `}O WhatsApp não confirmou se ${semConfirmacao.length > 1 ? "estas mensagens chegaram" : "esta mensagem chegou"}: <strong>${escapeHtml(listaSemConfirmacao)}</strong>.`)}
+      ${listaSemConfirmacao && paragrafo(14, `${semConfirmacao.length > 1 ? "Podem" : "Pode"} ter chegado. Olhe no grupo antes de enviar de novo, para não repetir.`)}
       ${button("Ver o que aconteceu", href)}
     `),
   };

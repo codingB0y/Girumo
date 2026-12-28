@@ -18,7 +18,7 @@ import {
 import { activationMarkerForAge, activationNotificationType, type ActivationMarker } from "@/lib/email/activation-cadence";
 import { canSendAlert } from "@/lib/email/alert-optout";
 import { podeEnviar, temPlano } from "@/lib/email/cron-recipients";
-import { broadcastFailedTitle } from "@/lib/email/broadcast-failed-copy";
+import { broadcastFailedNotice, falhasPorLoja } from "@/lib/email/broadcast-failed-copy";
 import { isCronAuthorized } from "@/lib/cron-auth";
 import { getInstanceHealth } from "@/lib/stores/instance-health";
 import { summarizeProtection } from "@/lib/groups/admin-protection";
@@ -621,7 +621,7 @@ export async function GET(req: Request) {
 
   const { data: failedBroadcasts, error: failedError } = await supabase
     .from("broadcasts")
-    .select("tenant_id, name, updated_at")
+    .select("tenant_id, name, error, updated_at")
     .eq("status", "failed")
     .gte("updated_at", failedSince)
     .order("updated_at", { ascending: false });
@@ -631,14 +631,7 @@ export async function GET(req: Request) {
     results.errors++;
   }
 
-  const falhasPorTenant = new Map<string, string[]>();
-  for (const b of failedBroadcasts ?? []) {
-    const nomes = falhasPorTenant.get(b.tenant_id) ?? [];
-    nomes.push(b.name || "disparo sem nome");
-    falhasPorTenant.set(b.tenant_id, nomes);
-  }
-
-  for (const [tenantId, nomes] of falhasPorTenant) {
+  for (const [tenantId, { falharam, semConfirmacao }] of falhasPorLoja(failedBroadcasts ?? [])) {
     const { data: prefs, error: prefsError } = await supabase
       .from("tenant_settings")
       .select("broadcast_alert_enabled")
@@ -677,7 +670,7 @@ export async function GET(req: Request) {
 
     // A rota é daqui, não do template: o vocabulário público não usa o termo
     // que dá nome a ela (ver comentário em broadcastFailedEmail).
-    const tpl = broadcastFailedEmail(name, `${appUrl}/painel/disparos`, nomes);
+    const tpl = broadcastFailedEmail(name, `${appUrl}/painel/disparos`, falharam, semConfirmacao);
     const sent = await sendEmail({
       to: email,
       subject: tpl.subject,
@@ -692,8 +685,7 @@ export async function GET(req: Request) {
         tenant_id: tenantId,
         user_id: owner.user_id,
         type: "broadcast_failed",
-        title: broadcastFailedTitle(nomes.length),
-        body: "Ninguém nos seus grupos recebeu. Abra a tela pra ver o motivo e reenviar.",
+        ...broadcastFailedNotice(falharam.length, semConfirmacao.length),
         href: "/painel/disparos",
       });
       if (notifError) {

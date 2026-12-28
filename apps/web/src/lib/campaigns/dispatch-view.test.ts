@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   buildDispatchList,
   buildTenantDispatchList,
   indexSchedulesByBroadcast,
   regraPendente,
   resolveDispatchType,
+  SEM_CONFIRMACAO,
   toDispatchView,
   type BroadcastRow,
   type ScheduleRow,
@@ -228,5 +230,11 @@ assert.equal(
 // Lista fixa não tem regra; valor fora do contrato não vira rótulo.
 assert.equal(regraPendente(toDispatchView(broadcast({ id: "r5" }), "camp", schedule({ id: "s5", broadcast_id: "r5" }))), null);
 assert.equal(toDispatchView(broadcast({ id: "r6", target_rule: "todos" }), "camp", null).targetRule, undefined);
+
+// --- motivo do post sem confirmação ----------------------------------------
+
+// A tela e o e-mail reconhecem o post por este texto; quem grava é o banco.
+const migracao = readFileSync(new URL("../../../supabase/migrations/20261228150000_envio_sem_confirmacao.sql", import.meta.url), "utf8");
+assert.ok(migracao.includes(`'${SEM_CONFIRMACAO}'`));
 
 console.log("dispatch-view tests passed");

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { broadcastFailedCopy, broadcastFailedTitle } from "./broadcast-failed-copy";
+import { SEM_CONFIRMACAO } from "@/lib/campaigns/dispatch-view";
+import { broadcastFailedCopy, broadcastFailedNotice, falhasPorLoja } from "./broadcast-failed-copy";
 
 test("um envio falho fala no singular", () => {
   const c = broadcastFailedCopy("Igor Toledo", ["Promo de sexta"]);
@@ -20,9 +21,10 @@ test("o texto do lojista não usa o termo aposentado", () => {
   // "disparo" é vocabulário interno (entidade broadcast, rota /painel/disparos).
   // O guard-rail de marca cobre templates.ts; este módulo fica fora do alcance
   // dele, então a regra precisa de um teste próprio — senão o termo volta por aqui.
-  const c = broadcastFailedCopy("Igor", ["A", "B"]);
-  for (const texto of [c.subject, c.headline, broadcastFailedTitle(1), broadcastFailedTitle(3)]) {
-    assert.doesNotMatch(texto, /disparos?/i, texto);
+  for (const [falharam, semConfirmacao] of [[["A", "B"], []], [[], ["A"]], [[], ["A", "B"]], [["A"], ["B"]]]) {
+    const c = broadcastFailedCopy("Igor", falharam, semConfirmacao);
+    const aviso = broadcastFailedNotice(falharam.length, semConfirmacao.length);
+    for (const texto of [c.subject, c.headline, aviso.title, aviso.body]) assert.doesNotMatch(texto, /disparos?/i, texto);
   }
 });
 
@@ -43,7 +45,53 @@ test("usa só o primeiro nome, e cai pra 'lojista' quando não tem nome", () => 
   assert.equal(broadcastFailedCopy("", ["X"]).firstName, "lojista");
 });
 
-test("o título do feed segue a mesma regra de plural do e-mail", () => {
-  assert.equal(broadcastFailedTitle(1), "Uma mensagem não saiu");
-  assert.equal(broadcastFailedTitle(4), "4 mensagens não saíram");
+test("o aviso do feed segue a mesma regra de plural do e-mail", () => {
+  assert.equal(broadcastFailedNotice(1, 0).title, "Uma mensagem não saiu");
+  assert.equal(broadcastFailedNotice(4, 0).title, "4 mensagens não saíram");
+  assert.equal(broadcastFailedNotice(4, 0).body, "Ninguém nos seus grupos recebeu. Abra a tela pra ver o motivo e reenviar.");
+});
+
+test("só mensagem sem confirmação: não diz que não chegou nem manda reenviar", () => {
+  const uma = broadcastFailedCopy("Igor", [], ["Promo de sexta"]);
+  assert.equal(uma.subject, "Não deu para confirmar sua mensagem nos grupos");
+  assert.equal(uma.headline, "Uma mensagem sem confirmação");
+  assert.equal(uma.lista, "");
+  assert.equal(uma.listaSemConfirmacao, "Promo de sexta");
+  const duas = broadcastFailedCopy("Igor", [], ["A", "B"]);
+  assert.equal(duas.subject, "Não deu para confirmar 2 mensagens nos seus grupos");
+  assert.equal(duas.headline, "2 mensagens sem confirmação");
+
+  assert.deepEqual(broadcastFailedNotice(0, 1), {
+    title: "Uma mensagem sem confirmação",
+    body: "O WhatsApp não confirmou se chegou. Olhe no grupo antes de enviar de novo.",
+  });
+  assert.deepEqual(broadcastFailedNotice(0, 2), {
+    title: "2 mensagens sem confirmação",
+    body: "O WhatsApp não confirmou se chegaram. Olhe no grupo antes de enviar de novo.",
+  });
+});
+
+test("as duas coisas no mesmo dia: conta cada uma na sua lista", () => {
+  const c = broadcastFailedCopy("Igor", ["A"], ["B", "C"]);
+  assert.equal(c.subject, "Sua mensagem não chegou nos grupos");
+  assert.equal(c.lista, "A");
+  assert.equal(c.listaSemConfirmacao, "B, C");
+  assert.deepEqual(broadcastFailedNotice(1, 2), {
+    title: "Uma mensagem não saiu",
+    body: "Ninguém nos seus grupos recebeu. Abra a tela pra ver o motivo e reenviar. Outras 2 ficaram sem confirmação: olhe no grupo antes de enviar de novo.",
+  });
+  assert.match(broadcastFailedNotice(3, 1).body, /Outra ficou sem confirmação: olhe no grupo/);
+});
+
+test("separa, por loja, o que falhou do que o WhatsApp não confirmou", () => {
+  const post = (tenant_id: string, name: string | null, error: string | null) => ({ tenant_id, name, error });
+  const lojas = falhasPorLoja([
+    post("a", "Promo", "Nenhuma mensagem foi entregue."),
+    post("a", "Oferta", SEM_CONFIRMACAO),
+    post("b", null, null),
+  ]);
+  assert.deepEqual([...lojas], [
+    ["a", { falharam: ["Promo"], semConfirmacao: ["Oferta"] }],
+    ["b", { falharam: ["mensagem sem nome"], semConfirmacao: [] }],
+  ]);
 });

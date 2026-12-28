@@ -46,6 +46,24 @@ test("aviso de envio falho escapa nomes das mensagens e o primeiro nome", () => 
   assert.match(html, /Oi &lt;i&gt;Bia!/);
 });
 
+test("mensagem sem confirmação: o e-mail manda olhar no grupo, e só a que falhou diz que ninguém recebeu", () => {
+  const so = broadcastFailedEmail("Bia", "https://app.x/painel", [], ["Promo <b>"]);
+  assert.match(so.html, /Oi Bia!/);
+  assert.match(so.html, /não confirmou se esta mensagem chegou: <strong>Promo &lt;b&gt;<\/strong>/);
+  assert.match(so.html, /Pode ter chegado\. Olhe no grupo antes de enviar de novo/);
+  assert.doesNotMatch(so.html, /Ninguém nos seus grupos recebeu|não saiu/);
+
+  const falhou = broadcastFailedEmail("Bia", "https://app.x/painel", ["Promo"], []);
+  assert.match(falhou.html, /Ninguém nos seus grupos recebeu/);
+  assert.doesNotMatch(falhou.html, /não confirmou/);
+
+  const as2 = broadcastFailedEmail("Bia", "https://app.x/painel", ["Promo"], ["Oferta", "Vídeo"]);
+  assert.match(as2.html, /não saiu\s+pros seus grupos: <strong>Promo<\/strong>/);
+  assert.match(as2.html, /não confirmou se estas mensagens chegaram: <strong>Oferta, Vídeo<\/strong>/);
+  assert.match(as2.html, /Podem ter chegado\. Olhe no grupo antes de enviar de novo/);
+  assert.equal(as2.html.match(/Oi Bia!/g)?.length, 1);
+});
+
 test("o assunto leva o primeiro nome como texto puro, sem entidade HTML", () => {
   // Assunto não é HTML: escapar ali mostraria "&#39;" na caixa de entrada.
   const { subject, html } = nudgeConnectEmail("D'Ávila Souza", "https://app.x");
