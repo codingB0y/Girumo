@@ -20,6 +20,17 @@ cd "$raiz"
 export SUPABASE_TELEMETRY_DISABLED=1
 npx --yes "$SUPABASE_CLI" start --workdir infra/e2e
 
+# "Require current password when updating": ligada em producao, e o config.toml do CLI nao tem a chave. O mesmo
+# conteiner de Auth, com a variavel a mais. Sem ela a troca de senha pela aba Conta falhou so em producao (12/2026).
+auth=supabase_auth_girumo-e2e
+do_auth=$(docker inspect "$auth")
+docker rm -f "$auth" >/dev/null
+docker run -d --name "$auth" --network supabase_network_girumo-e2e --network-alias auth --restart unless-stopped \
+  --env-file <(jq -r '.[0].Config.Env[]' <<<"$do_auth") -e GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_CURRENT_PASSWORD=true \
+  --label com.supabase.cli.project=girumo-e2e --label com.docker.compose.project=girumo-e2e \
+  "$(jq -r '.[0].Config.Image' <<<"$do_auth")" auth >/dev/null
+docker restart supabase_kong_girumo-e2e >/dev/null # guarda o endereco do conteiner antigo
+
 estado=$(npx --yes "$SUPABASE_CLI" status --workdir infra/e2e -o json)
 banco=$(jq -er .DB_URL <<<"$estado")
 

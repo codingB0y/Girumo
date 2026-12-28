@@ -16,11 +16,17 @@ const RELATORIO: RelatorioAnuncios = {
 };
 
 let conversas: [number, unknown] = [200, []];
+let ligadas: unknown[] = [];
+const pedidos: { funcao: string; ordem: string | null; corpo: unknown }[] = [];
 const servidor = createServer((req, res) => {
-  req.resume();
+  let bruto = "";
+  req.on("data", (parte: Buffer) => (bruto += parte));
   req.on("end", () => {
-    const funcao = new URL(req.url ?? "/", "http://x").pathname.split("/").pop();
-    const [status, dados] = funcao === "journey_spend" ? [200, [{ campaign: "Natal", cost: "10.00" }]] : conversas;
+    const url = new URL(req.url ?? "/", "http://x");
+    const funcao = url.pathname.split("/").pop() ?? "";
+    pedidos.push({ funcao, ordem: url.searchParams.get("order"), corpo: JSON.parse(bruto) });
+    const [status, dados] = funcao === "journey_spend" ? [200, [{ campaign: "Natal", cost: "10.00" }]]
+      : funcao === "journey_rel_match" ? [200, ligadas] : conversas;
     res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(dados));
   });
 });
@@ -37,6 +43,35 @@ test("as conversas lidas entram ao lado do gasto", async () => {
   assert.equal(r.total.gasto, 10);
   assert.equal(r.total.conversas, 7);
   assert.equal(r.linhas[0].conversas, 7);
+});
+
+test("os números do link vão junto do texto, e a resposta liga o gasto à linha", async () => {
+  conversas = [200, []];
+  const conjunto = "120210000000000021";
+  const linha = (nivel: "campanha" | "anuncio", cadastros: number, termo: string | null = null): RelatorioAnuncios["linhas"][number] => ({
+    nivel, campanha: "promo", conjunto: termo, anuncio: null, cadastros, foram: 0, entraram: 0, ja_membros: 0, compradores: 0,
+    pedidos: 0, vendido: 0, gasto: null,
+  });
+  ligadas = [
+    { numeros: "", texto: "promo", numero: "", campanha: null },
+    { numeros: conjunto, texto: "promo", numero: conjunto, campanha: "Natal" },
+  ];
+  pedidos.length = 0;
+  const r = await relatorioComGastoDaJornada(LOJA, PERIODO, {
+    ...RELATORIO, linhas: [linha("campanha", 3), linha("anuncio", 2, conjunto), linha("anuncio", 1, "Público frio")],
+  });
+  assert.deepEqual(r.linhas.map((l) => [l.campanha, l.gasto]), [["promo", 10], ["promo", null], ["promo", null]]);
+  // A ordem precisa ser de linha única: é por ela que as páginas de 1.000 não repetem nem pulam par.
+  assert.deepEqual(pedidos.filter((p) => p.funcao === "journey_rel_match"), [{
+    funcao: "journey_rel_match", ordem: "texto.asc,numeros.asc",
+    corpo: { p_tenant: LOJA, p_numeros: [conjunto, ""], p_textos: ["promo", "promo"] },
+  }]);
+});
+
+test("período sem cadastro com campanha: a função que liga nem é chamada", async () => {
+  pedidos.length = 0;
+  await relatorioComGastoDaJornada(LOJA, PERIODO, RELATORIO);
+  assert.deepEqual(pedidos.map((p) => p.funcao).sort(), ["journey_spend", "journey_spend_conversations"]);
 });
 
 test("leitura das conversas que falha não derruba o gasto, e o log leva só a loja e o código", async () => {

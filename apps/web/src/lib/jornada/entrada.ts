@@ -52,6 +52,15 @@ function lerAnuncio(conteudo: string | undefined, soNumero: boolean): { nome: st
 }
 
 /**
+ * Os números do anúncio (`utm_content`) e do conjunto (`utm_term`) que vieram no link, no formato de `journey_rel_match`:
+ * "anúncio|conjunto", só com os que há. Vazio = link sem número.
+ */
+export function numerosDoLink(conteudo: string | null, termo: string | null): string {
+  const conjunto = termo?.trim() ?? "";
+  return [lerAnuncio(conteudo ?? undefined, true).id, ID_NO_NOME_RE.test(conjunto) && conjunto].filter(Boolean).join("|");
+}
+
+/**
  * Número que só a Meta preenche (`utm_id`, `utm_term` com o conjunto, o id do anúncio). Sozinho não diz nada: vale junto
  * com o `fbclid` e na família da Meta, porque no Google o número do `utm_term` é outra coisa.
  */

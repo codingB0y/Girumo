@@ -29,8 +29,8 @@ if ! docker info >/dev/null 2>&1; then
 fi
 
 # --- banco ---
-# Impressao do que monta o banco: a ordem, cada migracao, os objetos da nuvem e a semente.
-marca=$({ cat deploy/supabase/apply-order.txt infra/e2e/*.sql infra/e2e/*.txt apps/web/scripts/semear-e2e-local.ts
+# Impressao do que monta o banco: a ordem, cada migracao, os objetos da nuvem, as opcoes do Supabase e a semente.
+marca=$({ cat deploy/supabase/apply-order.txt infra/e2e/*.sql infra/e2e/*.txt infra/e2e/subir-banco-local.sh infra/e2e/supabase/config.toml apps/web/scripts/semear-e2e-local.ts
   grep -vE '^\s*(#|$)' deploy/supabase/apply-order.txt | tr -d '\r' | xargs cat; } | sha256sum | cut -d' ' -f1)
 de_pe() { curl -sSf -o /dev/null --max-time 5 --cacert "${NODE_EXTRA_CA_CERTS:-}" "https://$host/auth/v1/health" -H "apikey: ${SUPABASE_ANON_KEY:-}" 2>/dev/null; }
 
