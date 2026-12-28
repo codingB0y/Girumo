@@ -217,7 +217,7 @@ test("DELETE de quem é dono de duas lojas: a outra também para de cobrar e enc
 
 test("DELETE por um admin da Girumo no lugar da pessoa: o IP dele não vira acesso dela; a marca forjada pela pessoa não esconde o dela", async () => {
   const { SESSION_COOKIE, signSession } = await import("@/lib/auth");
-  const sessao = async (impersonatedBy: string | null) => `${SESSION_COOKIE}=${await signSession(DONO, { impersonatedBy })}`;
+  const sessao = async (impersonatedBy: string | null) => `${SESSION_COOKIE}=${await signSession(DONO, impersonatedBy ? { impersonatedBy, tenantId: LOJA } : null)}`;
   for (const [cookie, ip] of [[await sessao("o-admin"), null], [`${await sessao(null)}; dz_impersonate=forjado`, "203.0.113.7"]] as const) {
     pedidos.length = 0;
     const pedido = apagar(cookie);

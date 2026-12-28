@@ -136,7 +136,7 @@ async function conferirSenhaAtual(ctx: TenantContext, senha: string): Promise<Su
  * `session_revocations` derruba todos, e este aparelho ganha um cookie novo,
  * emitido depois do corte.
  */
-async function respostaDaSenhaTrocada({ authUserId, impersonatedBy }: TenantContext, extra: Record<string, unknown>): Promise<NextResponse> {
+async function respostaDaSenhaTrocada({ authUserId, impersonatedBy, tenantId }: TenantContext, extra: Record<string, unknown>): Promise<NextResponse> {
   try {
     await revokeSessions(authUserId);
   } catch (error) {
@@ -144,7 +144,7 @@ async function respostaDaSenhaTrocada({ authUserId, impersonatedBy }: TenantCont
     console.error("[account] senha trocada, mas a revogação das sessões falhou:", error);
   }
   const res = NextResponse.json({ ok: true, ...extra });
-  res.cookies.set(SESSION_COOKIE, await signSession(authUserId, { impersonatedBy }), sessionCookieOptions);
+  res.cookies.set(SESSION_COOKIE, await signSession(authUserId, impersonatedBy ? { impersonatedBy, tenantId } : null), sessionCookieOptions);
   return res;
 }
 

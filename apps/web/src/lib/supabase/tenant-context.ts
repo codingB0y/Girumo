@@ -1,7 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { getSupabaseAdmin, getSupabaseAnonForToken } from "@/lib/supabase/server";
-import { IMPERSONATE_COOKIE, SESSION_COOKIE, parseSession } from "@/lib/auth";
+import { IMPERSONATE_COOKIE, SESSION_COOKIE, parseSession, readSignedSession, requestedTenantId, type SessionClaims } from "@/lib/auth";
 import { MENSAGEM_BLOQUEIO, parseModulos, podeAcessar, type ModuloOpcional } from "@/lib/auth/modulos";
 import { registrarUso } from "@/lib/auth/registro-de-acesso";
 import { isSessionEnded } from "@/lib/auth/session-revocation-store";
@@ -67,14 +67,21 @@ async function sessionExpired(message: string): Promise<Response> {
   return new Response(message, { status: 401 });
 }
 
+/**
+ * Quem o pedido diz ser. O token vem antes do cookie, menos na troca que o dono do token começou: ali ele é só o que o navegador
+ * do admin manda junto, e quem vale é o cookie, mesmo encerrado. Cair no token gravaria na loja do admin sob o aviso da loja do
+ * cliente.
+ */
 export async function getTenantContext(req: Request): Promise<TenantContext> {
   const accessToken = getBearerToken(req);
   const supabase = getSupabaseAdmin();
   let authUserId: string | null = null;
   let email: string | null = null;
-  let impersonatedBy: string | null = null;
+  let claims: SessionClaims | null = null;
   /** O cookie dura mais que a conta: depois de apagada, não há de quem registrar o acesso. */
   let contaExiste = true;
+
+  const cookie = getCookie(req, SESSION_COOKIE);
 
   if (accessToken) {
     const authClient = getSupabaseAnonForToken(accessToken);
@@ -84,27 +91,30 @@ export async function getTenantContext(req: Request): Promise<TenantContext> {
       throw new Response("Sessao Supabase invalida.", { status: 401 });
     }
 
-    authUserId = userData.user.id;
-    email = userData.user.email ?? null;
-  } else {
+    if ((await readSignedSession(cookie))?.impersonatedBy !== userData.user.id) {
+      authUserId = userData.user.id;
+      email = userData.user.email ?? null;
+    }
+  }
+
+  if (!authUserId) {
     // O cookie legado vale 30 dias. A revogação é checada AQUI, e não no
     // middleware, porque o middleware roda em Edge e não tem banco — e é aqui
     // que os dados são servidos, então é aqui que a recusa importa.
-    const claims = await parseSession(getCookie(req, SESSION_COOKIE));
+    claims = await parseSession(cookie);
     if (!claims) throw await sessionExpired("Nao autenticado.");
     if (await isSessionEnded(claims)) {
       throw await sessionExpired("Sessao encerrada. Entre de novo.");
     }
 
     authUserId = claims.authUserId;
-    impersonatedBy = claims.impersonatedBy;
 
     const { data: userData } = await supabase.auth.admin.getUserById(authUserId);
     email = userData.user?.email ?? null;
     contaExiste = userData.user !== null;
   }
 
-  const requestedTenantId = req.headers.get("x-tenant-id");
+  const pedida = requestedTenantId(claims, req.headers);
 
   let query = supabase
     .from("memberships")
@@ -114,7 +124,7 @@ export async function getTenantContext(req: Request): Promise<TenantContext> {
     .order("created_at", { ascending: true })
     .limit(1);
 
-  if (requestedTenantId) query = query.eq("tenant_id", requestedTenantId);
+  if (pedida) query = query.eq("tenant_id", pedida);
 
   const { data: memberships, error } = await query;
   const membership = memberships?.[0] as
@@ -123,8 +133,8 @@ export async function getTenantContext(req: Request): Promise<TenantContext> {
 
   // Antes das recusas: quem não tem loja, ou não pode abrir esta tela, também acessou. Sem saber a loja, porque a consulta falhou
   // ou porque a pedida não é dela, fica para a próxima chamada: gravado com a errada, o registro do dia não teria conserto.
-  if (!error && contaExiste && (membership || !requestedTenantId)) {
-    registrarUso({ authUserId: impersonatedBy ?? authUserId, tenantId: membership?.tenant_id ?? null, headers: req.headers });
+  if (!error && contaExiste && (membership || !pedida)) {
+    registrarUso({ authUserId: claims?.impersonatedBy ?? authUserId, tenantId: membership?.tenant_id ?? null, headers: req.headers });
   }
 
   if (error || !membership) {
@@ -147,7 +157,7 @@ export async function getTenantContext(req: Request): Promise<TenantContext> {
     tenantId: membership.tenant_id,
     role: membership.role,
     modules,
-    impersonatedBy,
+    impersonatedBy: claims?.impersonatedBy ?? null,
   };
 }
 

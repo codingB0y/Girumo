@@ -219,7 +219,7 @@ async function usar(headers: Record<string, string>, caminho = "/api/groups", re
 }
 const comCookie = async (ip: string, { quem = PESSOA, impersonatedBy }: { quem?: string; impersonatedBy?: string } = {}) => ({
   "x-forwarded-for": ip,
-  cookie: `${auth.SESSION_COOKIE}=${await auth.signSession(quem, { impersonatedBy })}`,
+  cookie: `${auth.SESSION_COOKIE}=${await auth.signSession(quem, impersonatedBy ? { impersonatedBy, tenantId: LOJA } : null)}`,
 });
 const uso = (p_ip: string, p_user = PESSOA, p_tenant: string | null = LOJA) => ({ p_user, p_tenant, p_ip, p_entry: false });
 

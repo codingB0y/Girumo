@@ -32,12 +32,15 @@ async function hmacHex(data: string): Promise<string> {
   return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** A troca: o admin da Girumo que usa no lugar da pessoa, e em qual loja dela. */
+export type Impersonation = { impersonatedBy: string; tenantId: string };
+
 /**
- * Gera um cookie de sessao assinado para compatibilidade (sub = authUserId). `impersonatedBy`: o admin da Girumo que usa no lugar
- * da pessoa. Vai neste cookie, que vale 30 dias, porque o `dz_impersonate` ao lado dura 2 h.
+ * Gera um cookie de sessao assinado para compatibilidade (sub = authUserId). A troca vai neste cookie, que vale 30 dias, porque o
+ * `dz_impersonate` ao lado dura 2 h.
  */
-export async function signSession(authUserId: string, { impersonatedBy = null }: { impersonatedBy?: string | null } = {}): Promise<string> {
-  const payload = b64url(JSON.stringify({ sub: authUserId, iat: Date.now(), ...(impersonatedBy && { imp: impersonatedBy }) }));
+export async function signSession(authUserId: string, troca: Impersonation | null = null): Promise<string> {
+  const payload = b64url(JSON.stringify({ sub: authUserId, iat: Date.now(), ...(troca && { imp: troca.impersonatedBy, ten: troca.tenantId }) }));
   const sig = await hmacHex(payload);
   return `${payload}.${sig}`;
 }
@@ -49,7 +52,21 @@ export type SessionClaims = {
   issuedAt: number;
   /** O admin da Girumo que usa no lugar da pessoa: o acesso é dele, e não dela. */
   impersonatedBy: string | null;
+  /** A loja da troca. Sem troca, `null`: a loja sai das adesões da pessoa. */
+  impersonatedTenantId: string | null;
 };
+
+/** Só a assinatura: diz de quem era o cookie mesmo depois do prazo. Quem dá acesso usa `parseSession`. */
+export async function readSignedSession(token: string | undefined | null): Promise<SessionClaims | null> {
+  const json = await verifyImpersonate<Record<string, unknown>>(token);
+  if (typeof json?.sub !== "string") return null;
+  return {
+    authUserId: json.sub,
+    issuedAt: typeof json.iat === "number" ? json.iat : 0,
+    impersonatedBy: typeof json.imp === "string" ? json.imp : null,
+    impersonatedTenantId: typeof json.ten === "string" ? json.ten : null,
+  };
+}
 
 /**
  * Valida o cookie (assinatura + validade) e devolve as claims, ou null.
@@ -60,22 +77,16 @@ export type SessionClaims = {
  * `lib/auth/session-revocation-store.ts`.
  */
 export async function parseSession(token: string | undefined | null): Promise<SessionClaims | null> {
-  if (!token || !token.includes(".")) return null;
-  const [payload, sig] = token.split(".");
-  if (!payload || !sig) return null;
-  const expected = await hmacHex(payload);
-  if (sig.length !== expected.length) return null;
-  let diff = 0;
-  for (let i = 0; i < sig.length; i++) diff |= sig.charCodeAt(i) ^ expected.charCodeAt(i);
-  if (diff !== 0) return null;
-  try {
-    const json = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
-    const issuedAt = typeof json.iat === "number" ? json.iat : 0;
-    if (Date.now() - issuedAt >= MAX_AGE_S * 1000) return null;
-    return typeof json.sub === "string" ? { authUserId: json.sub, issuedAt, impersonatedBy: typeof json.imp === "string" ? json.imp : null } : null;
-  } catch {
-    return null;
-  }
+  const claims = await readSignedSession(token);
+  if (!claims || Date.now() - claims.issuedAt >= MAX_AGE_S * 1000) return null;
+  // Troca sem loja é de antes de ela ir no cookie: não há como saber em qual loja gravar.
+  if (claims.impersonatedBy && !claims.impersonatedTenantId) return null;
+  return claims;
+}
+
+/** A loja que o pedido pede entre as da pessoa. Na troca é a dela, e o `x-tenant-id` não conta: o navegador guarda o da loja do admin. */
+export function requestedTenantId(claims: Pick<SessionClaims, "impersonatedBy" | "impersonatedTenantId"> | null, headers: Headers): string | null {
+  return claims?.impersonatedBy ? claims.impersonatedTenantId : headers.get("x-tenant-id");
 }
 
 /** Valida o cookie e devolve só o authUserId, ou null. Edge-safe. */

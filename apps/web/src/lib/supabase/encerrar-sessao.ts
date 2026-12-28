@@ -1,9 +1,11 @@
 "use client";
 
 import { getSupabaseBrowserClient, setActiveTenantId, tirarSessaoSupabase } from "./client";
+import { setImpersonating } from "./troca-no-navegador";
 
 /** O que a saída toca no navegador; injetável para o teste. */
 export type Aparelho = {
+  /** A loja ativa e a marca da troca do admin. */
   esquecerLoja: () => void;
   auth: () => {
     stopAutoRefresh: () => Promise<void> | void;
@@ -18,7 +20,10 @@ const LIMITE_DA_SAIDA_MS = 10_000;
 
 function aparelhoDoNavegador(): Aparelho {
   return {
-    esquecerLoja: () => setActiveTenantId(null),
+    esquecerLoja: () => {
+      setActiveTenantId(null);
+      setImpersonating(false);
+    },
     auth: () => getSupabaseBrowserClient().auth,
     armazenamento: () => window.localStorage,
     logout: () => fetch("/api/auth/logout", { method: "POST" }),

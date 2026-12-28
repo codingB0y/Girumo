@@ -235,7 +235,7 @@ test("PATCH senha por um admin da Girumo no lugar da pessoa: o cookie novo conti
   for (const impersonatedBy of ["o-admin", null]) {
     const req = pedido("PATCH", { password: "senha-nova-456", currentPassword: SENHA_ATUAL });
     req.headers.delete("authorization");
-    req.headers.set("cookie", `${auth.SESSION_COOKIE}=${await auth.signSession(DONO, { impersonatedBy })}`);
+    req.headers.set("cookie", `${auth.SESSION_COOKIE}=${await auth.signSession(DONO, impersonatedBy ? { impersonatedBy, tenantId: LOJA } : null)}`);
     const res = await rota.PATCH(req);
     assert.equal(res.status, 200);
     const cookie = /dz_session=([^;]+)/.exec(res.headers.get("set-cookie") ?? "")?.[1];

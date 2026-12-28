@@ -7,6 +7,7 @@ import { AuthShellVitrine as AuthShell } from "@/components/auth/auth-shell-vitr
 import { LEGAL_VERSION } from "@/lib/legal";
 import { safeNextPath } from "@/lib/auth/oauth-account";
 import { getSupabaseBrowserClient, googleReturnExpected, setActiveTenantId, takeOAuthNext } from "@/lib/supabase/client";
+import { setImpersonating } from "@/lib/supabase/troca-no-navegador";
 import { CLASSES_DA_PORTA } from "@/lib/painel/auth-classes";
 
 /**
@@ -83,6 +84,7 @@ export default function OAuthCallbackPage() {
 
       const payload = await response.json().catch(() => ({}));
       setActiveTenantId(payload.tenantId);
+      setImpersonating(false);
 
       router.replace(safeNextPath(takeOAuthNext()));
       router.refresh();

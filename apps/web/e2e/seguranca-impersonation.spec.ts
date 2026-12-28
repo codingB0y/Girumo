@@ -181,7 +181,7 @@ test.describe("Sair no lugar da loja", () => {
   test("encerra a troca, e não a sessão da pessoa", async ({ request }) => {
     test.skip(!SEGREDO, "AUTH_SECRET ausente: sem ele não dá para assinar um cookie que o servidor aceite.");
     const [pessoa, admin, iat] = [randomUUID(), randomUUID(), Date.now() - 60_000];
-    const troca = `${SESSAO}=${assinar({ sub: pessoa, iat, imp: admin }, SEGREDO as string)}`;
+    const troca = `${SESSAO}=${assinar({ sub: pessoa, iat, imp: admin, ten: randomUUID() }, SEGREDO as string)}`;
     const daPessoa = `${SESSAO}=${assinar({ sub: pessoa, iat }, SEGREDO as string)}`;
     // Sem loja, a sessão que vale responde 403; a encerrada, 401.
     const usar = async (cookie: string) => (await request.get("/api/members", { headers: { cookie } })).status();
