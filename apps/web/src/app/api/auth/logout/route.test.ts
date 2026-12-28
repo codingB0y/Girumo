@@ -86,7 +86,7 @@ async function deUmMinutoAtras<T>(assinar: () => Promise<T>): Promise<T> {
     Date.now = agora;
   }
 }
-const sessaoDe = (quem: string, impersonatedBy: string | null = null) => deUmMinutoAtras(() => auth.signSession(quem, { impersonatedBy }));
+const sessaoDe = (quem: string, impersonatedBy: string | null = null) => deUmMinutoAtras(() => auth.signSession(quem, impersonatedBy ? { impersonatedBy, tenantId: LOJA } : null));
 
 test("sair no lugar da dona derruba a troca e o admin, e ela continua dentro no aparelho dela", async () => {
   const [troca, daDona, doAdmin] = [await sessaoDe(DONA, ADMIN), await sessaoDe(DONA), await sessaoDe(ADMIN)];

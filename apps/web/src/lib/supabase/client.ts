@@ -3,6 +3,7 @@
 import { createClient } from "@supabase/supabase-js";
 
 import { aceitaSessaoDoEndereco, OAUTH_CALLBACK_PATH, voltaNoPrazo } from "./sessao-no-endereco";
+import { isImpersonating, setImpersonating } from "./troca-no-navegador";
 
 let browserClient: ReturnType<typeof createClient> | null = null;
 const ACTIVE_TENANT_KEY = "hubflow_active_tenant_id";
@@ -84,15 +85,17 @@ export async function persistSupabaseSession(data: {
   // Entrou por senha: se antes saiu para o Google e desistiu, aquela volta não é mais esperada.
   window.localStorage.removeItem(OAUTH_STARTED_KEY);
 
-  if (!data.accessToken || !data.refreshToken) return;
-
   try {
+    if (!data.accessToken || !data.refreshToken) return;
     await getSupabaseBrowserClient().auth.setSession({
       access_token: data.accessToken,
       refresh_token: data.refreshToken,
     });
   } catch (error) {
     console.error("Nao foi possivel persistir sessao Supabase no navegador.", error);
+  } finally {
+    // Por último: até aqui o token guardado ainda era o do admin.
+    setImpersonating(false);
   }
 }
 
@@ -133,6 +136,9 @@ export function takeOAuthNext(): string | null {
 }
 
 export async function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = {}) {
+  // Na troca, o token e a loja guardados aqui são os do admin. Só o cookie vale: vencido, dá 401, e nada vai para a loja dele.
+  if (isImpersonating()) return fetch(input, init);
+
   const { data } = await getSupabaseBrowserClient().auth.getSession();
   const headers = new Headers(init.headers);
   const accessToken = data.session?.access_token;

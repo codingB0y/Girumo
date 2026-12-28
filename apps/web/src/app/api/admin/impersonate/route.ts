@@ -60,6 +60,19 @@ export async function POST(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
+
+    // A troca é na loja pedida: sem adesão aceita nela, a pessoa não abre nada lá.
+    const { data: member } = await supabase
+      .from("memberships")
+      .select("user_id")
+      .eq("tenant_id", tenantId)
+      .eq("user_id", user.auth_user_id)
+      .not("accepted_at", "is", null)
+      .maybeSingle();
+
+    if (!member) {
+      return NextResponse.json({ error: "User is not a member of this tenant" }, { status: 404 });
+    }
     targetAuthUserId = user.auth_user_id;
   } else {
     // Encontrar owner do tenant
@@ -91,8 +104,9 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Gerar sessão como o user alvo, com a marca de quem é o admin: o registro de acesso é dele, e não dessa pessoa.
-  const sessionToken = await signSession(targetAuthUserId, { impersonatedBy: admin.authUserId });
+  // Gerar sessão como o user alvo, com a marca de quem é o admin (o registro de acesso é dele, e não dessa pessoa) e a loja
+  // escolhida: a pessoa pode ter mais de uma.
+  const sessionToken = await signSession(targetAuthUserId, { impersonatedBy: admin.authUserId, tenantId: org.id });
 
   // Audit log: registrar impersonation. Sem o e-mail do admin: a dona da loja lê os logs dela
   // (policy logs_select_admin). Sem o nome da loja: é texto livre do cadastro e pode ser um e-mail.

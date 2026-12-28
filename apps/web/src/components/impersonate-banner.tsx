@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Shield, ArrowLeft } from "lucide-react";
 import { PREVIEW_PATH } from "@/components/pages/editor/preview-protocol";
 import { isVisitorPage } from "@/lib/public-pages";
+import { onImpersonationChange, setImpersonating } from "@/lib/supabase/troca-no-navegador";
 
 type ImpersonateData = {
   adminEmail: string;
@@ -38,6 +39,12 @@ export function ImpersonateBanner() {
       .catch(() => {});
   }, [pathname]);
 
+  // Salvar nesta aba, sem recarregar, gravaria os dados de uma loja na outra.
+  useEffect(() => {
+    if (isVisitorPage(pathname)) return;
+    return onImpersonationChange(() => window.location.reload());
+  }, [pathname]);
+
   if (!data || pathname === PREVIEW_PATH) return null;
 
   async function handleEnd() {
@@ -45,6 +52,7 @@ export function ImpersonateBanner() {
     try {
       const res = await fetch("/api/admin/impersonate", { method: "DELETE" });
       const result = await res.json();
+      if (res.ok) setImpersonating(false);
       // Recusa sem destino: a sessão já tinha caído (401 do middleware) ou a troca passou das 2 h. Só entrando de novo.
       const destino = result.redirectTo ?? (res.status < 500 ? "/login" : null);
       if (destino) window.location.href = destino;

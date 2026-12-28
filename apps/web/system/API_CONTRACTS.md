@@ -815,7 +815,7 @@ nenhuma rota grava. Os 90 dias contam dela (`lib/encerramento/prazo.ts`).
 - `POST /api/admin/encerramentos/acessos` → `200 { success: true, message }` · `401` · `500`. Apaga os registros de acesso com mais
   de 6 meses (184 dias), para quando a rotina não conseguiu.
 - `DELETE /api/auth/account`: antes de tudo, completa os registros de acesso do login em `access_records` com o que só a sessão
-  aberta e o aceite dos termos têm, mais o acesso de agora (menos quando é um admin da Girumo no lugar da pessoa). Se falhar, `500`
+  aberta e o aceite dos termos têm, mais o acesso de agora. Se falhar, `500`
   e nada muda. Encerra toda loja em que só este login é dono. A que tem outro dono segue
   inteira, e a que já estava suspensa continua suspensa.
 - `POST /api/admin/tenants/[id]/actions` `{ action: "delete", nome, ativa }` → `200 { success: true, message, faltou }` (admin da
@@ -843,8 +843,15 @@ resposta mudou: sem registro, a rota responde igual e o motivo vai para o log.
 - `getTenantContext`, `getAdminContext` e `findMembershipTenantId` gravam o uso com a sessão aberta, um por pessoa, IP e dia, depois
   da resposta. Rota nova que conferir a sessão passa por um deles.
 - O cookie `dz_session` leva em `imp` o código do admin da Girumo que usa no lugar da pessoa (`impersonatedBy`, em `SessionClaims` e
-  `TenantContext`): o registro é dele, e não dela. Quem assina a sessão de novo repassa a marca. Com ela, `getAdminContext`
+  `TenantContext`), e em `ten` a loja da troca: o registro é dele, e não dela. Com `imp`, `getAdminContext`
   recusa (`401`), mesmo que a pessoa também seja admin: é preciso encerrar a troca antes.
+- Durante a troca, `getTenantContext` e `findMembershipTenantId` usam a pessoa e a loja da troca: o token de quem a começou e o
+  `x-tenant-id` não contam. Troca encerrada, vencida ou sem `ten` responde `401`, e não a loja do admin. O token de outra pessoa
+  continua valendo por ela.
+- No navegador, `authenticatedFetch` não manda o token nem a loja enquanto houver a marca `hubflow_impersonating`
+  (`lib/supabase/troca-no-navegador.ts`). Porta de entrada nova tira a marca (`setImpersonating(false)`).
+- `POST /api/admin/impersonate` com `userId` de quem não tem adesão aceita na loja responde `404`.
+- Na troca, `PATCH /api/auth/account` com e-mail ou senha e `DELETE /api/auth/account` respondem `403 { error }`. O nome pode.
 - A sessão com `imp` é dos dois: cai quando a pessoa encerra as sessões dela e quando o admin encerra as dele (`isSessionEnded`,
   em `lib/auth/session-revocation-store.ts`; leitor novo do `dz_session` passa por ele).
 - `POST /api/auth/logout` responde `200` e apaga `dz_session` e `dz_impersonate`, com ou sem sessão. Com `imp`, encerra as sessões

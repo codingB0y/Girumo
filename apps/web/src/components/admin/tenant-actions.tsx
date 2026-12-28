@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, CheckCircle2, Loader2, LogIn } from "lucide-react";
 
+import { setImpersonating } from "@/lib/supabase/troca-no-navegador";
+
 import { ApagarLoja } from "./apagar-loja";
 
 type Props = {
@@ -59,6 +61,7 @@ export function TenantActions({ tenantId, tenantName, currentStatus }: Props) {
       if (!res.ok) {
         setResult({ type: "error", message: data.error ?? "Erro ao impersonar" });
       } else {
+        setImpersonating(true);
         setResult({ type: "success", message: data.message });
         setTimeout(() => {
           window.location.href = data.redirectTo ?? "/painel";

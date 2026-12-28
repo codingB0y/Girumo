@@ -215,16 +215,20 @@ test("DELETE de quem é dono de duas lojas: a outra também para de cobrar e enc
   assert.deepEqual([outros.getAll("user_id"), outros.get("accepted_at"), outros.get("tenant_id")], [["not.is.null", `neq.${DONO}`], "not.is.null", `in.(${LOJA},${OUTRA_LOJA})`]);
 });
 
-test("DELETE por um admin da Girumo no lugar da pessoa: o IP dele não vira acesso dela; a marca forjada pela pessoa não esconde o dela", async () => {
+test("DELETE por um admin da Girumo no lugar da pessoa: recusado, e nada muda; a marca forjada pela pessoa não esconde o acesso dela", async () => {
   const { SESSION_COOKIE, signSession } = await import("@/lib/auth");
-  const sessao = async (impersonatedBy: string | null) => `${SESSION_COOKIE}=${await signSession(DONO, { impersonatedBy })}`;
-  for (const [cookie, ip] of [[await sessao("o-admin"), null], [`${await sessao(null)}; dz_impersonate=forjado`, "203.0.113.7"]] as const) {
-    pedidos.length = 0;
+  const comCookie = async (cookie: string) => {
     const pedido = apagar(cookie);
     pedido.headers.delete("authorization");
-    assert.equal((await rota.DELETE(pedido)).status, 200);
-    assert.equal(JSON.parse(pedidos.find((p) => p.caminho === GUARDA_ACESSOS)!.corpo).p_ip, ip);
-  }
+    return rota.DELETE(pedido);
+  };
+  const recusa = await comCookie(`${SESSION_COOKIE}=${await signSession(DONO, { impersonatedBy: "o-admin", tenantId: LOJA })}`);
+  assert.equal(recusa.status, 403);
+  assert.match(((await recusa.json()) as { error: string }).error, /Voltar ao Admin/);
+  assert.deepEqual(pedidos.filter((p) => p.metodo !== "GET"), []);
+
+  assert.equal((await comCookie(`${SESSION_COOKIE}=${await signSession(DONO)}; dz_impersonate=forjado`)).status, 200);
+  assert.equal(JSON.parse(pedidos.find((p) => p.caminho === GUARDA_ACESSOS)!.corpo).p_ip, "203.0.113.7");
 });
 
 test("DELETE do dono: o login não saiu, ou a loja não gravou o fim: a loja fica ativa, e a exclusão não volta atrás", async (t) => {

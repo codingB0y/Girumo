@@ -18,7 +18,7 @@ import { getTenantContext } from "@/lib/supabase/tenant-context";
  */
 
 const USUARIO = "6f0c7c2e-1d4b-4a8e-9b2f-3c5d7e9a1b20";
-const SESSAO = { authUserId: USUARIO, impersonatedBy: null };
+const SESSAO = { authUserId: USUARIO, impersonatedBy: null, impersonatedTenantId: null };
 let membership: { tenant_id: string; role: string; modules: unknown } | null = null;
 const leituras: URL[] = [];
 

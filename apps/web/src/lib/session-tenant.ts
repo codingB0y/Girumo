@@ -1,5 +1,5 @@
 import "server-only";
-import type { SessionClaims } from "@/lib/auth";
+import { requestedTenantId, type SessionClaims } from "@/lib/auth";
 import { parseModulos, podeAcessar } from "@/lib/auth/modulos";
 import { registrarUso } from "@/lib/auth/registro-de-acesso";
 import type { TenantRole } from "@/lib/permissions";
@@ -7,7 +7,7 @@ import { getSessionClaims } from "@/lib/session";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /**
- * Tenant do usuário a partir da membership aceita, honrando `x-tenant-id`.
+ * Tenant do usuário a partir da membership aceita, honrando `x-tenant-id`. Na troca do admin vale a loja dela (`requestedTenantId`).
  *
  * Sem esse filtro a consulta devolve sempre a membership mais antiga: quem
  * pertence a mais de uma organização fica preso na primeira e nunca enxerga as
@@ -26,9 +26,10 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
  * Grava o uso, porque estas rotas não passam por `getTenantContext`.
  */
 export async function findMembershipTenantId(
-  { authUserId, impersonatedBy }: Pick<SessionClaims, "authUserId" | "impersonatedBy">,
+  sessao: Pick<SessionClaims, "authUserId" | "impersonatedBy" | "impersonatedTenantId">,
   req: Request,
 ): Promise<string | null> {
+  const { authUserId, impersonatedBy } = sessao;
   let query = getSupabaseAdmin()
     .from("memberships")
     .select("tenant_id, role, modules")
@@ -37,8 +38,8 @@ export async function findMembershipTenantId(
     .order("created_at", { ascending: true })
     .limit(1);
 
-  const requestedTenantId = req.headers.get("x-tenant-id");
-  if (requestedTenantId) query = query.eq("tenant_id", requestedTenantId);
+  const pedida = requestedTenantId(sessao, req.headers);
+  if (pedida) query = query.eq("tenant_id", pedida);
 
   const { data } = await query.maybeSingle();
   const membership = data as { tenant_id: string; role: TenantRole; modules: unknown } | null;
