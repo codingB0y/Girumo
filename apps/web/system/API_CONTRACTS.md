@@ -232,6 +232,11 @@ Pedido que o navegador diz ter vindo de outro site → `403 { error }`, antes de
 Body `{ email, password }` → valida hash, assina sessão. → `200 { id, name, email }` | `401` | `403` conta CANCELED.
 Grava o registro de acesso. Pedido de outro site → `403 { error }`, como no cadastro.
 
+### POST /api/auth/forgot-password  ✅ (público)
+Body `{ email }` → `200 { ok: true }`, com ou sem conta: a resposta não diz se ela existe. O app manda o e-mail (`sendEmail`, `kind`
+`senha_nova`), com o link `/reset-password#token_hash=…`, que vale 1 hora e uma vez. Até 3 por e-mail por hora; acima disso nada é
+enviado e a resposta é a mesma. Conta sem loja recebe o e-mail sem linha em `logs`. `400` e-mail inválido · `403` outro site · `429`.
+
 ### POST /api/auth/reset-password  ✅ (público, com o token do link)
 A senha nova pelo link de "esqueci a senha". `Authorization: Bearer <token da sessão do link>`, body `{ password(≥6) }` → `200 { ok: true }`.
 Encerra todas as entradas da pessoa (Supabase e `dz_session`) e apaga `dz_session` e `dz_impersonate` deste navegador. Não abre

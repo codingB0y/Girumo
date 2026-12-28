@@ -95,11 +95,18 @@ export function scrubEvent<T>(evento: T): T {
       // Cookies vão inteiros: não há cookie nosso que ajude a depurar, e o de
       // sessão dá acesso à conta de quem sofreu o erro.
       delete request.cookies;
+      tirarFragmento(request, "url");
       if (typeof request.url === "string" && CORPO_E_CONVERSA.test(request.url)) delete request.data;
       if (typeof request.url === "string" && QUERY_COM_DADO.test(request.url)) request.url = request.url.split("?")[0];
       if (typeof request.url === "string" && request.url.endsWith("/api/jornada/whatsapp/volta")) delete request.query_string;
       filtrarRegistro(request.headers);
       filtrarRegistro(request.data);
+    }
+
+    if (Array.isArray(raiz.breadcrumbs)) {
+      for (const passo of raiz.breadcrumbs) {
+        if (ehRegistro(passo) && ehRegistro(passo.data)) for (const campo of ["url", "from", "to"]) tirarFragmento(passo.data, campo);
+      }
     }
 
     filtrarRegistro(raiz.extra);
@@ -109,6 +116,12 @@ export function scrubEvent<T>(evento: T): T {
   } catch {
     return evento;
   }
+}
+
+/** O que vem depois do `#` pode ser a sessão ou o código de um link do e-mail, e nada nosso depende dele para depurar. */
+function tirarFragmento(alvo: Registro, campo: string): void {
+  const valor = alvo[campo];
+  if (typeof valor === "string") alvo[campo] = valor.split("#")[0];
 }
 
 /** Substitui in-place os valores de chave sensível. Ignora o que não for objeto. */

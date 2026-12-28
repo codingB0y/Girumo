@@ -10,6 +10,7 @@
 export type EmailKind =
   | "welcome"
   | "invite"
+  | "senha_nova"
   | "nudge_connect"
   | "activation"
   | "disconnect"

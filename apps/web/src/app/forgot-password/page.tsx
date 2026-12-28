@@ -4,7 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { Mail, ArrowLeft } from "lucide-react";
 import { AuthShellVitrine as AuthShell } from "@/components/auth/auth-shell-vitrine";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { CLASSES_DA_PORTA } from "@/lib/painel/auth-classes";
 
 export default function ForgotPasswordPage() {
@@ -22,13 +21,19 @@ export default function ForgotPasswordPage() {
     setLoading(true);
     setError("");
 
-    const redirectTo = `${window.location.origin}/reset-password`;
-    const { error: resetError } = await getSupabaseBrowserClient().auth.resetPasswordForEmail(email, { redirectTo });
-
-    if (resetError) setError(resetError.message);
-    else setSent(true);
-
-    setLoading(false);
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      if (res.ok) setSent(true);
+      else setError(((await res.json().catch(() => ({}))) as { error?: string }).error || "Não foi possível pedir o link. Tente de novo.");
+    } catch {
+      setError("Erro de conexão. Tente de novo.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (

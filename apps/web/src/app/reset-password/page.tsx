@@ -7,11 +7,10 @@ import { AuthShellVitrine as AuthShell } from "@/components/auth/auth-shell-vitr
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { tirarSessaoSupabase } from "@/lib/supabase/client";
-import { getClienteDaRecuperacao } from "@/lib/supabase/cliente-da-recuperacao";
+import { abrirLinkDeRecuperacao, type LinkAberto } from "@/lib/supabase/cliente-da-recuperacao";
 import { CLASSES_DA_PORTA } from "@/lib/painel/auth-classes";
-import { linkDeRecuperacaoFalhou, metodosDoToken, sessaoDeRecuperacao } from "@/lib/auth/erros-do-auth";
 
-type EstadoDoLink = "conferindo" | "valido" | "vencido";
+type EstadoDoLink = "conferindo" | LinkAberto["estado"];
 
 export default function ResetPasswordPage() {
   const c = CLASSES_DA_PORTA;
@@ -31,18 +30,18 @@ export default function ResetPasswordPage() {
   // o lojista só descobria no fim, com "Auth session missing!" em inglês.
   // Sessão comum (login por senha ou Google) também não serve: só a aberta pelo
   // link de recuperação, senão o aparelho com a conta aberta troca a senha sem a atual.
+  function abrirLink() {
+    void abrirLinkDeRecuperacao().then((aberto) => {
+      if (aberto.estado === "valido") setToken(aberto.token);
+      setLink(aberto.estado);
+    });
+  }
   useEffect(() => {
-    const { hash, search } = window.location;
-    if (linkDeRecuperacaoFalhou(hash) || linkDeRecuperacaoFalhou(search)) {
-      setLink("vencido");
-      return;
-    }
-    void (async () => {
-      const { data } = await getClienteDaRecuperacao().auth.getSession();
-      const doLink = data.session?.access_token ?? "";
-      setToken(doLink);
-      setLink(sessaoDeRecuperacao(metodosDoToken(doLink), Date.now() / 1000) ? "valido" : "vencido");
-    })().catch(() => setLink("vencido"));
+    abrirLink();
+    // Outro link do e-mail aberto nesta mesma aba só muda o fragmento, e o navegador não recarrega a página.
+    const outroLink = () => window.location.hash.includes("token_hash=") && window.location.reload();
+    window.addEventListener("hashchange", outroLink);
+    return () => window.removeEventListener("hashchange", outroLink);
   }, []);
 
   async function submit(e: React.FormEvent) {
@@ -90,6 +89,26 @@ export default function ResetPasswordPage() {
           <Link href="/forgot-password" className={c.primario}>
             Pedir um novo link
           </Link>
+        </div>
+      </AuthShell>
+    );
+  }
+
+  if (link === "tente-de-novo") {
+    return (
+      <AuthShell title="Não deu para abrir o link" subtitle="A conexão falhou no meio do caminho">
+        <div className="space-y-4">
+          <p className={c.texto}>Confira a internet, espere um pouco e tente de novo.</p>
+          <button
+            type="button"
+            className={c.primario}
+            onClick={() => {
+              setLink("conferindo");
+              abrirLink();
+            }}
+          >
+            Tentar de novo
+          </button>
         </div>
       </AuthShell>
     );

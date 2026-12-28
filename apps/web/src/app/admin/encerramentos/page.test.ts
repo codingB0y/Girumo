@@ -16,8 +16,10 @@ const encerrada = (n: number, nome: string, dias: number, status = "canceled") =
 const semDono = (n: number, nome: string) => ({
   id: id(n), name: nome, status: "active", closed_at: null, created_at: haDias(400), "memberships.role": "owner", "memberships.user_id": "x", "memberships.accepted_at": "x",
 });
+/** Uma hora só para todos: a tela ordena por ela, e um milissegundo entre dois registros trocava a ordem da lista. */
+const COMECOU = haDias(2);
 const registro = (n: number, loja: number, extra: object) => ({
-  id: `registro-${n}`, tenant_id: id(loja), automatic: false, started_at: haDias(2), finished_at: null, row_counts: { leads: 1200, access_records: 9 },
+  id: `registro-${n}`, tenant_id: id(loja), automatic: false, started_at: COMECOU, finished_at: null, row_counts: { leads: 1200, access_records: 9 },
   file_count: 3, file_bytes: 2_500_000, login_count: 1, access_record_count: 4, ...extra,
 });
 
