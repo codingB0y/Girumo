@@ -14,7 +14,7 @@ import { CODIGO_DE_NINGUEM } from "@/lib/jornada/anuncio-codigo";
 import type { Conversoes } from "@/lib/jornada/conversoes/config";
 import { chaveDoTelefone } from "@/lib/pages/phone";
 import { conversoesDaLoja } from "@/lib/stores/jornada-conversoes";
-import { lerSite, paginasDaLoja, type SiteDaJornada } from "@/lib/stores/jornada-sites";
+import { enderecosDaLoja, lerSite, paginasDaLoja, type SiteDaJornada } from "@/lib/stores/jornada-sites";
 import { listarPaginas } from "@/lib/stores/site-paginas";
 import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
@@ -106,16 +106,17 @@ export async function lerAjustes(tenantId: string, podeMudar: boolean): Promise<
     chatsDaLoja(tenantId),
     linhas<{ phone: string | null }>("instances", banco().from("instances").select("phone").eq("tenant_id", tenantId)),
   ]);
-  const [temChat, respostas, paginaDaPolitica] = await Promise.all([
+  const [temChat, respostas, paginaDaPolitica, enderecos] = await Promise.all([
     temChatNoSite(tenantId, chats),
     site.aviso?.modo === "aviso" ? respostasDoAviso(tenantId) : null,
     site.aviso?.modo === "aviso" && !site.aviso.link ? paginaDePrivacidade(tenantId) : null,
+    enderecosDaLoja(site),
   ]);
   const montado = montar(site, conversoes, podeMudar, temChat, respostas, [
     ...numeros.map((n) => [n.phone, "numero_da_loja"] as const),
     ...chats.map((c) => [c.settings?.destino?.tipo === "whatsapp" ? c.settings.destino.numero : null, "chat"] as const),
   ]);
-  return { ...montado, aviso: { ...montado.aviso, paginaDaPolitica } };
+  return { ...montado, medidos: enderecos.dominios, aviso: { ...montado.aviso, paginaDaPolitica } };
 }
 
 function montar(
@@ -125,7 +126,7 @@ function montar(
   temChat: boolean,
   respostas: RespostasDoAviso | null,
   candidatos: (readonly [string | null | undefined, "numero_da_loja" | "chat"])[],
-): AjustesDaJornada {
+): Omit<AjustesDaJornada, "medidos"> {
   const telefone = (chave: string): TelefoneDaLoja => ({ chave, texto: textoDaChave(chave) });
   const vistas = new Set(site.telefonesDaLoja);
   const propostos: AjustesDaJornada["telefones"]["propostos"] = [];

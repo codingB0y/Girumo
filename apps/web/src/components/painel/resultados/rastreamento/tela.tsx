@@ -16,6 +16,7 @@ import { Enderecos } from "./enderecos";
 import { OQueFazer, OrigemDasVendas, TabelaDeFontes } from "./fontes";
 import { FunisProprios } from "./funis";
 import { Instalacao, LinkDoAnuncio } from "./instalacao";
+import { LinkParaPostar } from "./link-para-postar";
 import { NumerosDaLoja } from "./numeros";
 import { Paginas } from "./paginas";
 import { WhatsappDoAtendimento } from "./whatsapp";
@@ -23,7 +24,7 @@ import { WhatsappDoAtendimento } from "./whatsapp";
 const ehFontes = (v: unknown): v is { fontes: LinhaDaFonte[] } => Array.isArray((v as { fontes?: unknown } | null)?.fontes);
 const ehAjustes = (v: unknown): v is AjustesDaJornada => {
   const a = v as Partial<AjustesDaJornada> | null;
-  return Array.isArray(a?.dominios) && Array.isArray(a.telefones?.salvos) && !!a.instalacao && !!a.aviso;
+  return Array.isArray(a?.dominios) && Array.isArray(a.medidos) && Array.isArray(a.telefones?.salvos) && !!a.instalacao && !!a.aviso;
 };
 
 function Esperando({ o, altura = "h-48" }: { o: string; altura?: string }) {
@@ -91,6 +92,7 @@ export function RastreamentoDaLoja({ whatsapp = false }: { whatsapp?: boolean })
         </div>
         <div className="min-w-0 space-y-4">
           {ajustes && <Instalacao instalacao={ajustes.instalacao} />}
+          {ajustes && <LinkParaPostar medidos={ajustes.medidos} />}
           <LinkDoAnuncio />
           <BuscaDeGraca dominios={ajustes?.dominios.join(" ")} />
           {ajustes && <AvisoDeCookies ajustes={ajustes} aoSalvar={leitura.trocar} />}

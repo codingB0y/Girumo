@@ -5,7 +5,7 @@ import type { LinhaDoCorte, RelatorioDaJornada } from "./relatorio";
 import {
   comparacaoDoVendido, contaDeQuemChamou, duracao, consultaDoRelatorio, consultaDosCortes, custoPorPessoa, dicaDeQuemParou, diasDoPeriodo, medidaNoMeio,
   ehRespostaDoRelatorio, ehRespostaDosCortes, enderecoDosFiltros, enderecoDaPlanilha, fatia,
-  FILTROS_PADRAO, enderecoComMudanca, resumoDoDia, ROTULO_DO_CUSTO, larguraDaFaixa, lerFiltros, numerosDaLoja, passagem, semVenda, tabelaDoCorte, mensagemDoErro,
+  FILTROS_PADRAO, enderecoComMudanca, resumoDoDia, ROTULO_DO_CUSTO, larguraDaFaixa, lerFiltros, notasDoCorte, numerosDaLoja, passagem, semVenda, tabelaDoCorte, mensagemDoErro,
 } from "./tela-funil";
 
 const AGORA = new Date("2026-12-24T15:00:00Z");
@@ -146,6 +146,16 @@ test("corte por origem: gasto e retorno somem quando ninguém tem", () => {
   const sem = tabelaDoCorte("origem", [linha({ gasto: null, retorno: null })]);
   assert.deepEqual(sem.colunas, ["Visitas", "Contatos", "Pedidos", "Vendido"]);
   assert.equal(sem.linhas[0].celulas.length, 4);
+});
+
+test("corte por origem: diz o que é Direto e onde resolver, só quando ele está na tabela", () => {
+  const notas = (por: "origem" | "campanha", ...linhas: LinhaDoCorte[]) =>
+    notasDoCorte(por, { de: "2026-12-01", ate: "2026-12-03" }, linhas, linhas.length).join(" ");
+  const direto = linha({ tipo: "direto" });
+  assert.match(notas("origem", linha(), direto), /Direto é quem digitou o endereço ou abriu um link que não diz de onde veio\. O “Link para postar”, em Rastreamento,/);
+  assert.doesNotMatch(notas("origem", linha()), /Direto/);
+  // Visita direta não tem campanha: ali a frase não explica linha nenhuma.
+  assert.doesNotMatch(notas("campanha", direto), /Direto/);
 });
 
 test("linha estimada leva ≈", () => {

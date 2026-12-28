@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
+import { getPublicSiteUrl } from "@/lib/brand";
 import type { AjustesDaJornada } from "@/lib/jornada/ajustes";
 import { TEXTO_PADRAO } from "@/lib/jornada/aviso";
+import { esquecerJornada } from "@/lib/stores/jornada-sites";
 import { servirRastreio, type Chamada, type Resposta } from "@/test/rastreio-painel-falso";
 
 import { GET, PATCH } from "./route";
@@ -89,6 +91,32 @@ test("GET: o salvo, o proposto e a linha de instalação; operador vê e não mu
   assert.equal(a.instalacao.temChat, true);
   assert.match(a.instalacao.linha, /\/j\/t\.js" data-girumo="gs_exemplo000000000"><\/script>$/);
   for (const c of doBanco()) assert.equal(c.url.searchParams.get("tenant_id"), `eq.${MINHA}`, c.url.pathname);
+});
+
+test("GET: os endereços em que a visita é contada, que são mais que os autorizados", async () => {
+  esquecerJornada(MINHA);
+  const proprio = (purpose: string, hostname: string, alias_hostname: string | null = null) =>
+    ({ id: purpose, tenant_id: MINHA, purpose, hostname, alias_hostname, status: "active" });
+  tabelas = {
+    ...tabelas,
+    "GET /rest/v1/journey_sites": [site({ allowed_domains: ["loja-exemplo.com.br"] })],
+    "GET /rest/v1/chat_flows": [{ id: "fluxo-1", settings: {}, allowed_domains: ["blog-exemplo.com.br"] }],
+    "GET /rest/v1/custom_domains": [proprio("links", "links.loja-exemplo.com.br"), proprio("site", "loja-nova.com.br", "www.loja-nova.com.br")],
+  };
+  const a = (await (await GET(pedir())).json()) as AjustesDaJornada;
+  assert.deepEqual(a.dominios, ["loja-exemplo.com.br"]);
+  assert.deepEqual(a.medidos, [
+    "loja-exemplo.com.br", "www.loja-exemplo.com.br", "blog-exemplo.com.br", "www.blog-exemplo.com.br",
+    "links.loja-exemplo.com.br", "loja-nova.com.br", "www.loja-nova.com.br", new URL(getPublicSiteUrl()).hostname,
+  ]);
+  for (const c of doBanco()) assert.equal(c.url.searchParams.get("tenant_id"), `eq.${MINHA}`, c.url.pathname);
+});
+
+test("PATCH: o site incluído já entra nos endereços contados, sem esperar o que estava guardado", async () => {
+  esquecerJornada(MINHA);
+  const medidos = async (r: Promise<Response>) => ((await (await r).json()) as AjustesDaJornada).medidos;
+  assert.equal((await medidos(GET(pedir()))).includes("loja-nova.com.br"), false);
+  assert.equal((await medidos(PATCH(pedir({ dominios: ["loja-nova.com.br"] })))).includes("loja-nova.com.br"), true);
 });
 
 test("PATCH: domínio colado vira host, telefone vira chave, tudo na loja da sessão", async () => {

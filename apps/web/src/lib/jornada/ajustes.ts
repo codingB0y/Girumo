@@ -176,6 +176,8 @@ export type TelefoneDaLoja = { chave: string; texto: string };
 /** Corpo de `GET` e `PATCH /api/jornada/ajustes`. */
 export type AjustesDaJornada = {
   dominios: string[];
+  /** Os hosts em que a visita é contada: os sites autorizados aqui e nos chats, os domínios próprios e o da Girumo. */
+  medidos: string[];
   checkout: string[];
   telefones: { salvos: TelefoneDaLoja[]; propostos: (TelefoneDaLoja & { de: "numero_da_loja" | "chat" })[] };
   funis: FunilProprio[];
