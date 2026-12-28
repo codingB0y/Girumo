@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { after, before, beforeEach, test } from "node:test";
+import { after, before, beforeEach, test, type TestContext } from "node:test";
 
 import { noPedido } from "@/test/pedido-do-next";
 import { filtrar, type Linha } from "@/test/postgrest-filtrante";
@@ -21,6 +21,8 @@ const membro = (user_id: string, tenant_id: string, mes: string): Linha => ({
 });
 let memberships: Linha[] = [];
 let cortes: Linha[] = [];
+/** `null`: o banco não responde quem é admin. */
+let admins: Linha[] | null = [];
 
 const supabase = createServer((req, res) => {
   req.resume();
@@ -36,6 +38,7 @@ const supabase = createServer((req, res) => {
     if (url.pathname.startsWith("/auth/v1/admin/users/")) return responder(200, pessoa(url.pathname.split("/").at(-1) ?? ""));
     if (url.pathname === "/rest/v1/memberships") return responder(200, filtrar(memberships, url));
     if (url.pathname === "/rest/v1/session_revocations") return responder(200, filtrar(cortes, url));
+    if (url.pathname === "/rest/v1/platform_admins" && admins) return responder(200, filtrar(admins, url));
     if (url.pathname === "/rest/v1/rpc/record_access") return responder(200, null);
     responder(500, { message: `inesperado: ${url.pathname}` });
   });
@@ -57,6 +60,7 @@ after(() => {
 });
 beforeEach(() => {
   cortes = [];
+  admins = [{ auth_user_id: ADMIN }];
   memberships = [membro(ADMIN, LOJA_DO_ADMIN, "01"), membro(DONA, LOJA_ANTIGA, "02"), membro(DONA, LOJA_NOVA, "03"), membro(OUTRA, LOJA_DA_OUTRA, "04")];
 });
 
@@ -115,10 +119,37 @@ test("a troca encerrada não vira a loja do admin: 401, e os dois cookies saem",
   }
 });
 
-test("a troca vencida também não vira a loja do admin", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: Date.now() - 31 * 24 * 60 * 60 * 1000 });
+/** A troca assinada há tantos minutos. */
+async function trocaDe(t: TestContext, minutos: number): Promise<string> {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() - minutos * 60_000 });
   const sessao = await troca();
   t.mock.timers.reset();
+  return sessao;
+}
+
+test("a troca vale 2 horas; a sessão da própria pessoa, 30 dias", async (t) => {
+  assert.equal((await peloContexto({ sessao: await trocaDe(t, 119) })).loja, LOJA_NOVA);
+  assert.equal((await peloContexto({ sessao: await trocaDe(t, 121) })).status, 401);
+  assert.equal(await auth.verifySession(await trocaDe(t, 121)), null);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() - 29 * 24 * 60 * 60_000 });
+  const daDona = await auth.signSession(DONA);
+  t.mock.timers.reset();
+  assert.equal((await peloContexto({ sessao: daDona })).loja, LOJA_ANTIGA);
+});
+
+test("quem deixou de ser admin perde a troca na próxima chamada, e sem resposta do banco ela também não abre", async (t) => {
+  t.mock.method(console, "error", () => {});
+  for (const agora of [[], null]) {
+    admins = agora;
+    const p = { sessao: await troca(), token: ADMIN };
+    assert.deepEqual(await peloContexto(p), { pessoa: null, loja: null, status: 401, cookies: [] });
+    assert.equal(await peloCookie(p), null);
+    assert.equal((await peloContexto({ sessao: await auth.signSession(DONA) })).loja, LOJA_ANTIGA);
+  }
+});
+
+test("a troca vencida também não vira a loja do admin", async (t) => {
+  const sessao = await trocaDe(t, 121);
   const p = { sessao, token: ADMIN, loja: LOJA_DO_ADMIN };
   assert.deepEqual(await peloContexto(p), { pessoa: null, loja: null, status: 401, cookies: [] });
   assert.equal(await peloCookie(p), null);

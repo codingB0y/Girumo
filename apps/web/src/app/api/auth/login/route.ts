@@ -1,7 +1,5 @@
-import { cookies } from "next/headers";
-import { SESSION_COOKIE, signSession, sessionCookieOptions } from "@/lib/auth";
+import { abrirSessao } from "@/lib/auth/abrir-sessao";
 import { MENSAGEM_DE_LIMITE, tipoDaFalhaDeLogin } from "@/lib/auth/erros-do-auth";
-import { registrarEntrada } from "@/lib/auth/registro-de-acesso";
 import { recusarOutroSite } from "@/lib/security/outro-site";
 import { createSupabaseAnonClient, getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -53,9 +51,7 @@ export async function POST(req: Request) {
     .limit(1)
     .maybeSingle();
 
-  const token = await signSession(data.user.id);
-  (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions);
-  await registrarEntrada({ authUserId: data.user.id, tenantId: membership?.tenant_id ?? null, headers: req.headers });
+  await abrirSessao(req, data.user.id, membership?.tenant_id ?? null);
 
   return Response.json({
     id: data.user.id,

@@ -30,6 +30,7 @@ const supabase = createServer((req, res) => {
       return responder(201, [linha]);
     }
     if (url.pathname === "/rest/v1/memberships") return responder(200, filtrar(memberships, url));
+    if (url.pathname === "/rest/v1/platform_admins") return responder(200, filtrar([{ auth_user_id: ADMIN }], url));
     if (url.pathname === "/rest/v1/rpc/record_access") return responder(200, null);
     if (url.pathname.startsWith("/auth/v1/admin/users/")) return responder(200, { id: DONA, email: "dona@loja.test" });
     responder(500, { message: `inesperado: ${url.pathname}` });

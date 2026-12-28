@@ -151,7 +151,7 @@ before(async () => {
   // `cookies()` do Next só existe dentro de um request do Next; a rota grava o
   // `dz_session` nele. Trocado ANTES de a rota carregar (import dinâmico).
   const headersDoNext = createRequire(import.meta.url)("next/headers") as { cookies: () => Promise<unknown> };
-  headersDoNext.cookies = async () => ({ get: () => undefined, set: () => undefined });
+  headersDoNext.cookies = async () => ({ get: () => undefined, set: () => undefined, delete: () => undefined });
 
   // Escopo falso de requisição: o `after()` (funil e boas-vindas) não roda em teste.
   const { workAsyncStorage } = await import("next/dist/server/app-render/work-async-storage.external");

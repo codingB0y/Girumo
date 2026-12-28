@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
-import { getAdminContext, isPlatformAdmin } from "@/lib/admin-guard";
-import { isImpersonateFresh } from "@/lib/admin/impersonate-session";
+import { getAdminContext } from "@/lib/admin-guard";
+import { currentImpersonation } from "@/lib/admin/current-impersonation";
+import { isPlatformAdmin } from "@/lib/admin/is-platform-admin";
 import {
   IMPERSONATE_COOKIE,
   SESSION_COOKIE,
+  impersonationCookieOptions,
   sessionCookieOptions,
   signImpersonate,
   signSession,
-  verifyImpersonate,
 } from "@/lib/auth";
 import { isRevoked } from "@/lib/auth/session-revocation-store";
 
@@ -139,13 +140,10 @@ export async function POST(req: NextRequest) {
   });
 
   // Set session cookie (como o user do tenant)
-  res.cookies.set(SESSION_COOKIE, sessionToken, sessionCookieOptions);
+  res.cookies.set(SESSION_COOKIE, sessionToken, impersonationCookieOptions);
 
   // Set impersonate cookie (pra saber que é admin impersonando)
-  res.cookies.set(IMPERSONATE_COOKIE, impersonateData, {
-    ...sessionCookieOptions,
-    maxAge: 60 * 60 * 2, // 2 horas max
-  });
+  res.cookies.set(IMPERSONATE_COOKIE, impersonateData, impersonationCookieOptions);
 
   return res;
 }
@@ -160,16 +158,19 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: "Not impersonating" }, { status: 400 });
   }
 
-  // Verifica a ASSINATURA antes de confiar em adminAuthUserId — sem isto, qualquer
-  // usuário forjaria este cookie e assumiria a sessão de outro (account takeover).
-  // A assinatura não expira, então o `startedAt` do payload é cobrado logo abaixo:
-  // um cookie copiado não pode virar sessão de super-admin meses depois.
-  const adminData = await verifyImpersonate<{ adminAuthUserId: string; startedAt: string }>(
-    impersonateCookie,
-  );
-  if (!adminData?.adminAuthUserId || !isImpersonateFresh(adminData.startedAt)) {
+  // Só volta quem começou a troca que está NESTE navegador (`currentImpersonation` confere assinatura, prazo e dono): este cookie
+  // devolve a sessão de um super-admin.
+  const troca = await currentImpersonation(req.cookies);
+  if (troca === "invalid") {
     return NextResponse.json({ error: "Invalid impersonate cookie" }, { status: 400 });
   }
+  if (troca === "other-session") {
+    // Outra pessoa entrou aqui depois: a sessão é dela e continua. Só o aviso da troca antiga sai.
+    const denied = NextResponse.json({ error: "Session belongs to someone else", redirectTo: "/painel" }, { status: 403 });
+    denied.cookies.delete(IMPERSONATE_COOKIE);
+    return denied;
+  }
+  const adminData = troca;
 
   // O cookie prova QUEM iniciou a impersonation, não que essa pessoa AINDA é
   // admin. Se a linha saiu de `platform_admins` no meio da sessão, emitir

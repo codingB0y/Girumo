@@ -98,7 +98,7 @@ async function encerrar(rota: Rota, conta: Conta = "admin", saiu?: string): Prom
   mundo.conta = conta;
   // Um minuto depois do início da troca: o corte tem 1 s de folga.
   if (saiu) cortes.push({ auth_user_id: saiu, revoked_before: new Date(Date.now() + 60_000).toISOString() });
-  return rota.DELETE(pedir(undefined, `dz_impersonate=${cookies.get("dz_impersonate")?.value}`));
+  return rota.DELETE(pedir(undefined, ["dz_session", "dz_impersonate"].map((nome) => `${nome}=${cookies.get(nome)?.value}`).join("; ")));
 }
 caso("impersonate/route.ts", "admin.impersonate.start", (rota) => iniciar(rota));
 caso("impersonate/route.ts", "admin.impersonate.end", (rota) => encerrar(rota));

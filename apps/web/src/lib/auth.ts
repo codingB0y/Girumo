@@ -1,6 +1,7 @@
 // Auth legado leve, sem dependencias e compativel com Edge/Node.
 // Ponte de compatibilidade: o cookie carrega auth.users.id enquanto
 // Supabase Auth vira a sessao principal.
+import { IMPERSONATE_MAX_AGE_MS } from "./admin/impersonate-session";
 import { resolveSecret } from "./runtime-secrets";
 
 export const SESSION_COOKIE = "dz_session";
@@ -36,8 +37,8 @@ async function hmacHex(data: string): Promise<string> {
 export type Impersonation = { impersonatedBy: string; tenantId: string };
 
 /**
- * Gera um cookie de sessao assinado para compatibilidade (sub = authUserId). A troca vai neste cookie, que vale 30 dias, porque o
- * `dz_impersonate` ao lado dura 2 h.
+ * Gera um cookie de sessao assinado para compatibilidade (sub = authUserId). Com a troca, vale 2 horas
+ * (`impersonationCookieOptions`); sem ela, 30 dias.
  */
 export async function signSession(authUserId: string, troca: Impersonation | null = null): Promise<string> {
   const payload = b64url(JSON.stringify({ sub: authUserId, iat: Date.now(), ...(troca && { imp: troca.impersonatedBy, ten: troca.tenantId }) }));
@@ -78,7 +79,7 @@ export async function readSignedSession(token: string | undefined | null): Promi
  */
 export async function parseSession(token: string | undefined | null): Promise<SessionClaims | null> {
   const claims = await readSignedSession(token);
-  if (!claims || Date.now() - claims.issuedAt >= MAX_AGE_S * 1000) return null;
+  if (!claims || Date.now() - claims.issuedAt >= (claims.impersonatedBy ? IMPERSONATE_MAX_AGE_MS : MAX_AGE_S * 1000)) return null;
   // Troca sem loja é de antes de ela ir no cookie: não há como saber em qual loja gravar.
   if (claims.impersonatedBy && !claims.impersonatedTenantId) return null;
   return claims;
@@ -125,3 +126,6 @@ export const sessionCookieOptions = {
   maxAge: MAX_AGE_S,
   secure: process.env.NODE_ENV === "production",
 };
+
+/** Os dois cookies da troca. O prazo é cobrado também no servidor, em `parseSession`. */
+export const impersonationCookieOptions = { ...sessionCookieOptions, maxAge: IMPERSONATE_MAX_AGE_MS / 1000 };

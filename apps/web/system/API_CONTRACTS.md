@@ -844,12 +844,13 @@ Spec: `docs/superpowers/specs/2026-12-26-registros-de-acesso-design.md`. IP, dat
 resposta mudou: sem registro, a rota responde igual e o motivo vai para o log.
 
 - `POST /api/auth/login`, `/api/auth/signup` e `/api/auth/oauth-complete` gravam a entrada antes de responder (até 3 s). Rota nova
-  que abrir sessão chama `registrarEntrada` (`lib/auth/registro-de-acesso.ts`).
+  que abrir sessão chama `abrirSessao` (`lib/auth/abrir-sessao.ts`): grava o cookie e a entrada, e tira o `dz_impersonate`.
 - `getTenantContext`, `getAdminContext` e `findMembershipTenantId` gravam o uso com a sessão aberta, um por pessoa, IP e dia, depois
   da resposta. Rota nova que conferir a sessão passa por um deles.
 - O cookie `dz_session` leva em `imp` o código do admin da Girumo que usa no lugar da pessoa (`impersonatedBy`, em `SessionClaims` e
   `TenantContext`), e em `ten` a loja da troca: o registro é dele, e não dela. Com `imp`, `getAdminContext`
-  recusa (`401`), mesmo que a pessoa também seja admin: é preciso encerrar a troca antes.
+  recusa (`401`), mesmo que a pessoa também seja admin: é preciso encerrar a troca antes. Com `imp` o cookie vale 2 horas, cobradas no
+  servidor (`parseSession`); sem ele, 30 dias.
 - Durante a troca, `getTenantContext` e `findMembershipTenantId` usam a pessoa e a loja da troca: o token de quem a começou e o
   `x-tenant-id` não contam. Troca encerrada, vencida ou sem `ten` responde `401`, e não a loja do admin. O token de outra pessoa
   continua valendo por ela.
@@ -857,10 +858,13 @@ resposta mudou: sem registro, a rota responde igual e o motivo vai para o log.
   (`lib/supabase/troca-no-navegador.ts`). Porta de entrada nova tira a marca (`setImpersonating(false)`).
 - `POST /api/admin/impersonate` com `userId` de quem não tem adesão aceita na loja responde `404`.
 - Na troca, `PATCH /api/auth/account` com e-mail ou senha e `DELETE /api/auth/account` respondem `403 { error }`. O nome pode.
-- A sessão com `imp` é dos dois: cai quando a pessoa encerra as sessões dela e quando o admin encerra as dele (`isSessionEnded`,
+- A sessão com `imp` é dos dois: cai quando a pessoa encerra as sessões dela, quando o admin encerra as dele e quando ele deixa de
+  ser admin; se o banco não responder se ele é admin, cai também (`isSessionEnded`,
   em `lib/auth/session-revocation-store.ts`; leitor novo do `dz_session` passa por ele).
 - `POST /api/auth/logout` responde `200` e apaga `dz_session` e `dz_impersonate`, com ou sem sessão. Com `imp`, encerra as sessões
   do admin, e não as da pessoa. Um cookie já encerrado só é apagado: não encerra as sessões abertas depois.
 - O `401` de `getTenantContext` por sessão encerrada também apaga os dois cookies.
 - `DELETE /api/admin/impersonate` responde `403 { error, redirectTo: "/login" }` e apaga os dois cookies quando quem começou a troca
-  não é mais admin ou encerrou as sessões dele depois do início.
+  não é mais admin ou encerrou as sessões dele depois do início. Se a sessão deste navegador não é a da troca que ele começou,
+  `403 { error, redirectTo: "/painel" }`, e só o `dz_impersonate` sai. `GET /api/admin/impersonate/status` só responde
+  `impersonating: true` na mesma condição (`lib/admin/current-impersonation.ts`).

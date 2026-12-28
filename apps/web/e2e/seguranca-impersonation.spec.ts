@@ -1,6 +1,6 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { expect, test, type BrowserContext } from "@playwright/test";
-import { segredoDoEnvLocal } from "./segredo-local";
+import { assinar, segredoDoEnvLocal } from "./segredo-local";
 import { exigeCredenciais } from "./sessao-helpers";
 
 /**
@@ -31,24 +31,6 @@ const ADMIN_INEXISTENTE = "00000000-0000-4000-8000-00000000dead";
 /** Recusa do middleware (antes do roteamento) × recusa do handler. */
 const ERRO_DO_MIDDLEWARE = "Nao autenticado.";
 
-/**
- * Réplica do esquema de `lib/auth.ts`: base64url(JSON) + "." + HMAC-SHA256 hex.
- *
- * Reimplementado em vez de importado porque `lib/auth.ts` lê AUTH_SECRET no topo
- * do módulo e o import seria içado para antes de qualquer setup de env. Se o
- * esquema mudar, os testes que dependem de assinatura válida caem para 400 e
- * falham aqui — falha ruidosa, que é o que se quer.
- */
-function assinar(dados: Record<string, unknown>, segredo: string): string {
-  const payload = Buffer.from(JSON.stringify(dados), "utf8")
-    .toString("base64")
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
-  const sig = createHmac("sha256", segredo).update(payload).digest("hex");
-  return `${payload}.${sig}`;
-}
-
 /** Payload legítimo na forma, assinatura de outro segredo: o cookie forjado. */
 const COOKIE_FORJADO = assinar(
   { adminAuthUserId: ADMIN_INEXISTENTE, adminEmail: "invasor@exemplo.test", startedAt: new Date().toISOString() },
@@ -59,6 +41,12 @@ const SEGREDO = segredoDoEnvLocal("AUTH_SECRET");
 
 async function comCookieDeImpersonation(context: BrowserContext, valor: string, baseURL?: string) {
   await context.addCookies([{ name: COOKIE, value: valor, url: baseURL ?? "http://localhost:3000" }]);
+}
+
+/** A sessão da troca que o admin inexistente começou: a volta só vale ao lado dela. */
+async function comSessaoDaTroca(context: BrowserContext, baseURL?: string) {
+  const sessao = assinar({ sub: randomUUID(), iat: Date.now(), imp: ADMIN_INEXISTENTE, ten: randomUUID() }, SEGREDO as string);
+  await context.addCookies([{ name: SESSAO, value: sessao, url: baseURL ?? "http://localhost:3000" }]);
 }
 
 function setCookiesDe(headers: { name: string; value: string }[]) {
@@ -136,6 +124,7 @@ test.describe("Impersonation recusa cookie que não pode provar quem é (C1)", (
       baseURL,
     );
 
+    await comSessaoDaTroca(context, baseURL);
     const res = await context.request.delete("/api/admin/impersonate");
 
     // 403, e não 400: a assinatura BATE. O que falha é a checagem em
@@ -160,6 +149,9 @@ test.describe("Impersonation recusa cookie que não pode provar quem é (C1)", (
       ),
       baseURL,
     );
+    await comSessaoDaTroca(context, baseURL);
+    // Qualquer outra chamada do painel já derrubaria a troca, e o aviso não chegaria a aparecer.
+    await page.route(/\/api\/(?!admin\/impersonate)/, (rota) => rota.abort());
     await page.goto("/painel");
     await page.getByRole("button", { name: "Voltar ao Admin" }).click();
     await expect(page).toHaveURL(/\/login/);
@@ -167,7 +159,7 @@ test.describe("Impersonation recusa cookie que não pode provar quem é (C1)", (
   });
 });
 
-/** Contas que só existem nestes cookies: sair revoga a pessoa inteira, e a conta de E2E é de todos os specs. */
+/** Quem cai com o Sair, com contas de verdade, está em `no-lugar-da-loja.spec.ts`. */
 test.describe("Sair no lugar da loja", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -176,18 +168,5 @@ test.describe("Sair no lugar da loja", () => {
     expect(res.status()).toBe(200);
     const emitidos = setCookiesDe(res.headersArray());
     for (const nome of [SESSAO, COOKIE]) expect(pareceApagado(emitidos.find((c) => c.startsWith(`${nome}=`))), nome).toBe(true);
-  });
-
-  test("encerra a troca, e não a sessão da pessoa", async ({ request }) => {
-    test.skip(!SEGREDO, "AUTH_SECRET ausente: sem ele não dá para assinar um cookie que o servidor aceite.");
-    const [pessoa, admin, iat] = [randomUUID(), randomUUID(), Date.now() - 60_000];
-    const troca = `${SESSAO}=${assinar({ sub: pessoa, iat, imp: admin, ten: randomUUID() }, SEGREDO as string)}`;
-    const daPessoa = `${SESSAO}=${assinar({ sub: pessoa, iat }, SEGREDO as string)}`;
-    // Sem loja, a sessão que vale responde 403; a encerrada, 401.
-    const usar = async (cookie: string) => (await request.get("/api/members", { headers: { cookie } })).status();
-
-    expect([await usar(troca), await usar(daPessoa)]).toEqual([403, 403]);
-    expect((await request.post("/api/auth/logout", { headers: { cookie: troca } })).status()).toBe(200);
-    expect([await usar(troca), await usar(daPessoa)]).toEqual([401, 403]);
   });
 });

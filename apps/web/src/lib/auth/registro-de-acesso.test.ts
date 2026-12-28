@@ -107,7 +107,7 @@ after(() => {
 beforeEach(() => {
   gravados.length = 0;
   chamadas = 0;
-  banco = { memberships: [membro] };
+  banco = { memberships: [membro], platform_admins: [{ auth_user_id: ADMIN }] };
   contaExiste = true;
   foraDoAr = "";
   registro = 200;
@@ -119,12 +119,20 @@ const novoIp = () => `203.0.113.${(ultimoIp += 1)}`;
 const doLog = (erros: { mock: { calls: { arguments: unknown[] }[] } }) => erros.mock.calls.map((c) => c.arguments.join(" ")).filter((linha) => linha.startsWith("[acesso]"));
 const calar = (t: TestContext) => t.mock.method(console, "error", () => {});
 
+/** Os cookies que a última entrada deixou neste navegador. */
+let cookiesDepois: string[] = [];
 async function entrar(porta: keyof typeof rotas, corpo: object, ip: string | null, origem: Record<string, string> = {}): Promise<Response> {
   const headers = new Headers({ authorization: "Bearer token-do-google", "user-agent": "O navegador da pessoa", ...origem });
   // Como a Vercel manda: o de quem pediu vem primeiro.
   if (ip) headers.set("x-forwarded-for", `${ip}, 10.0.0.1`);
   const req = new Request(`http://girumo.test/api/auth/${porta}`, { method: "POST", headers, body: JSON.stringify(corpo) });
-  return (await noPedido(headers, () => rotas[porta](req))).r;
+  const { cookies } = await import("next/headers");
+  const { r } = await noPedido(headers, async () => {
+    const resposta = await rotas[porta](req);
+    cookiesDepois = (await cookies()).getAll().map((c) => c.name);
+    return resposta;
+  });
+  return r;
 }
 const cadastro = { name: "Dona Exemplo", email: EMAIL, password: SENHA, legalVersion: LEGAL_VERSION };
 
@@ -137,6 +145,11 @@ for (const [nome, porta, corpo, memberships, loja, status] of [
   ["Google, pelo convite", "oauth-complete", { legalVersion: LEGAL_VERSION }, [convite], LOJA, 200],
   ["Google, primeiro acesso", "oauth-complete", { legalVersion: LEGAL_VERSION }, [], LOJA_NOVA, 201],
 ] as const) {
+  test(`${nome}: tira o aviso de uma troca de antes`, async () => {
+    banco = { memberships: [...memberships] };
+    assert.equal((await entrar(porta, corpo, novoIp(), { cookie: "dz_session=velha; dz_impersonate=do-admin; outro=fica" })).status, status);
+    assert.deepEqual(cookiesDepois.sort(), ["dz_session", "outro"]);
+  });
   test(`${nome}: grava só a pessoa, a loja e o IP, e se o banco não gravar ela entra do mesmo jeito`, async (t) => {
     const erros = calar(t);
     const ip = novoIp();
