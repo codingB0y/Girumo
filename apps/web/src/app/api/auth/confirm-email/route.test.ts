@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 
+import { comDepois } from "@/test/depois-da-resposta";
 import { emitirCodigo, lerCodigo, type PedidoDeTroca } from "@/lib/auth/codigo-da-troca-de-email";
 import { POST } from "./route";
 
@@ -14,6 +15,7 @@ type Chamada = { metodo: string; caminho: string; url: URL; corpo: Record<string
 
 const LOJA = "11111111-1111-4111-8111-111111111111";
 const SEGREDO = "segredo-do-teste";
+const COPIAS = ["/rest/v1/users", "/rest/v1/memberships", "/rest/v1/platform_admins"];
 const ATUAL = "dona@loja.test";
 /** Outro a cada teste: o teto por endereço mora na memória do processo. */
 let NOVO = "";
@@ -29,7 +31,8 @@ let corte: string | null = null;
 let falhaDaLeitura: Falha | null = null;
 let falhaDaTroca: Falha | null = null;
 let falhaDoCorte = false;
-let falhaDaCopia = false;
+let falhaDaCopia = "";
+let depois: (() => unknown)[] = [];
 let tomado = false;
 let resendRecusa = false;
 
@@ -61,8 +64,11 @@ const supabase = createServer((req, res) => {
     if (url.pathname === "/rest/v1/session_revocations") {
       return falhaDoCorte ? responde(500, { message: "banco fora" }) : responde(200, corte ? [{ revoked_before: corte }] : []);
     }
-    if (url.pathname === "/rest/v1/users") return falhaDaCopia ? responde(409, { code: "23505", message: `repetido: ${NOVO}`, details: `(${NOVO})` }) : responde(204);
+    if (metodo === "PATCH" && COPIAS.includes(url.pathname)) {
+      return url.pathname === falhaDaCopia ? responde(409, { code: "23505", message: `repetido: ${NOVO}`, details: `(${NOVO})` }) : responde(204);
+    }
     if (url.pathname === "/rest/v1/memberships") return responde(200, [{ tenant_id: LOJA }]);
+    if (url.pathname === "/rest/v1/organizations" || url.pathname === "/rest/v1/subscriptions") return responde(200, []);
     if (url.pathname === "/rest/v1/logs") return responde(201);
     responde(500, { message: `inesperado: ${metodo} ${url.pathname}` });
   });
@@ -99,21 +105,26 @@ beforeEach(() => {
   NOVO = `nova${quantos++}@loja.test`;
   login = pedidoFeito();
   corte = falhaDaLeitura = falhaDaTroca = null;
-  falhaDoCorte = falhaDaCopia = tomado = resendRecusa = false;
+  falhaDoCorte = tomado = resendRecusa = false;
+  falhaDaCopia = "";
+  depois = [];
 });
 
 const codigo = (etapa: PedidoDeTroca["etapa"], extra: Partial<PedidoDeTroca> = {}, em?: number) =>
   emitirCodigo({ authUserId: pessoa, atual: ATUAL, novo: NOVO, etapa, ...extra }, SEGREDO, em);
 async function confirmar(cod: string | null, cabecalhos: Record<string, string> = {}) {
   const headers: Record<string, string> = { ...cabecalhos, ...(cod !== null && { authorization: `Bearer ${cod}` }) };
-  const res = await POST(new Request("https://app.exemplo.test/api/auth/confirm-email", { method: "POST", headers }));
+  const feito = await comDepois(() => POST(new Request("https://app.exemplo.test/api/auth/confirm-email", { method: "POST", headers })));
+  const res = feito.resposta;
+  depois = feito.depois;
   assert.equal(res.headers.get("set-cookie"), null, "a rota não mexe em cookie");
   return { status: res.status, corpo: (await res.json()) as Record<string, unknown> };
 }
 const em = (caminho: string, metodo?: string) => chamadas.filter((c) => c.caminho === caminho && (!metodo || c.metodo === metodo));
+const copias = () => chamadas.filter((c) => c.metodo === "PATCH");
 const trocas = () => em(`/auth/v1/admin/users/${pessoa}`, "PUT");
 function nadaMudou() {
-  assert.deepEqual([trocas(), em("/rest/v1/users"), emails], [[], [], []]);
+  assert.deepEqual([trocas(), copias(), emails, depois], [[], [], [], []]);
 }
 const VENCIDO = { status: 401, corpo: { error: "Link vencido. Peça a troca de novo em Configurações, na aba Conta." } };
 
@@ -130,7 +141,7 @@ test("sem código, inventado, vencido ou de outro segredo: 401 em JSON, sem fala
 
 test("o primeiro link manda o segundo para o endereço novo, e não troca nada", async () => {
   assert.deepEqual(await confirmar(codigo("atual")), { status: 200, corpo: { ok: true, etapa: "atual", email: NOVO } });
-  assert.deepEqual([trocas(), em("/rest/v1/users")], [[], []]);
+  assert.deepEqual([trocas(), copias(), depois], [[], [], []]);
   assert.equal(emails.length, 1);
   assert.equal(emails[0].to, NOVO);
 
@@ -145,13 +156,22 @@ test("o primeiro link manda o segundo para o endereço novo, e não troca nada",
   assert.doesNotMatch(JSON.stringify(em("/rest/v1/logs")[0].corpo) + logs.join(), new RegExp(`${NOVO}|${ATUAL}|${cod}`));
 });
 
-test("o segundo troca o login e a cópia em todas as lojas da pessoa", async () => {
+test("o segundo troca o login e as cópias em todas as lojas da pessoa, e só as dela", async () => {
   const cod = codigo("novo");
   assert.deepEqual(await confirmar(cod), { status: 200, corpo: { ok: true, etapa: "novo", email: NOVO } });
   assert.deepEqual(trocas()[0].corpo, { email: NOVO, email_confirm: true });
-  const [copia] = em("/rest/v1/users", "PATCH");
-  assert.deepEqual(copia.corpo, { email: NOVO });
-  assert.equal(copia.url.search, `?auth_user_id=eq.${pessoa}`);
+  assert.deepEqual(
+    copias().map((c) => [c.caminho, c.url.search, c.corpo]).sort(),
+    [
+      ["/rest/v1/memberships", `?user_id=eq.${pessoa}&invited_email=not.is.null`, { invited_email: NOVO }],
+      ["/rest/v1/platform_admins", `?auth_user_id=eq.${pessoa}`, { email: NOVO }],
+      ["/rest/v1/users", `?auth_user_id=eq.${pessoa}`, { email: NOVO }],
+    ],
+  );
+  // A cobrança fica para depois da resposta.
+  assert.deepEqual([depois.length, em("/rest/v1/organizations")], [1, []]);
+  await depois[0]();
+  assert.equal(em("/rest/v1/organizations")[0].url.searchParams.get("id"), `eq.${LOJA}`);
   assert.equal(emails.length, 0);
 
   chamadas.length = 0;
@@ -159,12 +179,12 @@ test("o segundo troca o login e a cópia em todas as lojas da pessoa", async () 
   nadaMudou();
 });
 
-test("o segundo tocado de novo depois da troca: diz que está pronto e só refaz a cópia, sem tocar no login", async () => {
+test("o segundo tocado de novo depois da troca: diz que está pronto e só refaz as cópias e a cobrança, sem tocar no login", async () => {
   // A resposta que se perdeu no caminho: a pessoa tenta de novo, e o e-mail já é o novo.
   login = { email: NOVO };
   assert.deepEqual(await confirmar(codigo("novo")), { status: 200, corpo: { ok: true, etapa: "novo", email: NOVO } });
   assert.deepEqual([trocas(), emails], [[], []]);
-  assert.deepEqual(em("/rest/v1/users", "PATCH")[0].corpo, { email: NOVO });
+  assert.deepEqual([copias().length, depois.length], [3, 1]);
 
   // Trocou outra vez depois: o link antigo não desfaz.
   login = { email: "terceiro@loja.test", new_email: "terceiro@loja.test" };
@@ -220,21 +240,26 @@ test("Auth ou banco fora do ar: 503, e não 'link vencido'; nada muda", async ()
   falhaDaTroca = { status: 500 };
   const res = await confirmar(codigo("novo"));
   assert.deepEqual(res, { status: 503, corpo: { error: "Não foi possível trocar o e-mail. Tente de novo." } });
-  assert.deepEqual(em("/rest/v1/users"), []);
+  assert.deepEqual([copias(), depois], [[], []]);
   assert.doesNotMatch(logs.join("\n"), /@loja/);
 });
 
 test("endereço tomado por outra conta no meio: diz isso, e nada muda", async () => {
   tomado = true;
   assert.deepEqual(await confirmar(codigo("novo")), { status: 409, corpo: { error: "Este e-mail já é usado por outra conta." } });
-  assert.deepEqual(em("/rest/v1/users"), []);
+  assert.deepEqual([copias(), depois], [[], []]);
 });
 
-test("a cópia falhou: a troca vale, e o log não leva o endereço", async () => {
-  falhaDaCopia = true;
-  assert.equal((await confirmar(codigo("novo"))).status, 200);
-  assert.match(logs.join("\n"), /cópia/);
-  assert.doesNotMatch(logs.join("\n"), /@loja/);
+test("uma cópia falhou: a troca vale, as outras saem, e o log diz qual, sem o endereço", async () => {
+  for (const caminho of COPIAS) {
+    login = pedidoFeito();
+    falhaDaCopia = caminho;
+    chamadas.length = logs.length = 0;
+    assert.equal((await confirmar(codigo("novo"))).status, 200);
+    assert.deepEqual([copias().length, depois.length, logs.length], [3, 1, 1]);
+    assert.match(logs[0], new RegExp(`cópia em ${caminho.split("/").at(-1)} .*23505`));
+    assert.doesNotMatch(logs[0], /@loja/);
+  }
 });
 
 test("o segundo e-mail não saiu: erro na tela, e o mesmo link serve de novo; até 3 envios por hora", async () => {

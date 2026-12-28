@@ -187,3 +187,21 @@ test("sem troca, igual a antes: o token vem primeiro, e a loja pedida vale entre
   assert.equal(await peloCookie({ sessao }), LOJA_ANTIGA);
   assert.equal(await peloCookie({ sessao, loja: LOJA_NOVA }), LOJA_NOVA);
 });
+
+test("quem fez: o admin na troca, pelos dois caminhos do painel; fora dela, a própria pessoa", async () => {
+  const { getTenantContext } = await import("@/lib/supabase/tenant-context");
+  const { getRouteTenantContext } = await import("@/lib/route-tenant-context");
+  const quemFez = async (p: Pedido) => {
+    const req = pedido(p);
+    const { r } = await noPedido(req.headers, async () => [await getTenantContext(req), await getRouteTenantContext(req, { allowEngine: false })]);
+    return r.map((c) => [c.authUserId, c.actorUserId]);
+  };
+  const nosDois = (pessoa: string, autor: string) => [[pessoa, autor], [pessoa, autor]];
+  const [daTroca, daDona] = [await troca(), await auth.signSession(DONA)];
+  assert.deepEqual(await quemFez({ sessao: daTroca }), nosDois(DONA, ADMIN));
+  assert.deepEqual(await quemFez({ sessao: daTroca, token: ADMIN }), nosDois(DONA, ADMIN));
+  assert.deepEqual(await quemFez({ sessao: daDona }), nosDois(DONA, DONA));
+  assert.deepEqual(await quemFez({ token: DONA }), nosDois(DONA, DONA));
+  // O token de outra pessoa vale por ela: o cookie da troca ao lado não a transforma no admin.
+  assert.deepEqual(await quemFez({ sessao: daTroca, token: OUTRA }), nosDois(OUTRA, OUTRA));
+});

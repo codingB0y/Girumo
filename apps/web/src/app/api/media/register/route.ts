@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   const auth = await resolveMediaAuth(req);
   if (auth instanceof Response) return auth;
-  const { authUserId, tenantId } = auth;
+  const { actorUserId, tenantId } = auth;
 
   let body: { storagePath?: unknown; kind?: unknown };
   try {
@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   const kind = parseMediaKind(body.kind);
 
   try {
-    const saved = await registerUploadedMedia(storagePath, tenantId, authUserId, kind);
+    const saved = await registerUploadedMedia(storagePath, tenantId, actorUserId, kind);
     return Response.json(saved, { status: 201 });
   } catch (error) {
     if (error instanceof Response) return error;

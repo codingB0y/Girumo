@@ -33,7 +33,7 @@ function montar(sobre: Partial<DepsRotasDeContas> = {}) {
     logs: [] as string[],
   };
   const deps: DepsRotasDeContas = {
-    contexto: async () => ({ tenantId: "loja-a", actor: "user", role: "owner", authUserId: "usuario-1", modules: [] }),
+    contexto: async () => ({ tenantId: "loja-a", actor: "user", role: "owner", authUserId: "usuario-1", actorUserId: "usuario-1", modules: [] }),
     ligado: async () => true,
     limite: async (chave, max) => (e.limites.push([chave, max]), false),
     token: async () => ({ ok: true, token: "access-secreto", conexao: CONEXAO }),
@@ -97,7 +97,7 @@ test("guardas: sem login, papel sem permissão, loja sem chat, limite", async ()
     });
     assert.equal((await rota(anonimo.deps)).status, 401, nome);
     for (const role of ["operator", "seller", null] as const) {
-      const m = montar({ contexto: async () => ({ tenantId: "loja-a", actor: "user", role, authUserId: "usuario-1", modules: [] }) });
+      const m = montar({ contexto: async () => ({ tenantId: "loja-a", actor: "user", role, authUserId: "usuario-1", actorUserId: "usuario-1", modules: [] }) });
       assert.equal((await rota(m.deps)).status, 403, `${nome} ${role}`);
       assert.equal(m.e.listas.length + m.e.escolhidas.length, 0);
     }

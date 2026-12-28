@@ -12,6 +12,8 @@ export type RouteTenantContext = {
   role: TenantRole | null;
   /** Quem chamou. `null` quando é a engine. */
   authUserId: string | null;
+  /** Quem fez de verdade, para coluna de autoria: o admin da Girumo na troca. `null` quando é a engine. */
+  actorUserId: string | null;
   /** Módulos opcionais da membership (só `seller` tem). Engine: []. */
   modules: ModuloOpcional[];
 };
@@ -46,7 +48,7 @@ export async function getRouteTenantContext(
       throw new Response("Tenant da engine não encontrado ou inativo.", { status: 403 });
     }
 
-    return { tenantId, actor: "engine", role: null, authUserId: null, modules: [] };
+    return { tenantId, actor: "engine", role: null, authUserId: null, actorUserId: null, modules: [] };
   }
 
   const user = await getTenantContext(req);
@@ -55,6 +57,7 @@ export async function getRouteTenantContext(
     actor: "user",
     role: user.role,
     authUserId: user.authUserId,
+    actorUserId: user.actorUserId,
     modules: user.modules,
   };
 }

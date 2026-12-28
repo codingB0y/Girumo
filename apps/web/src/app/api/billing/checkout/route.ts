@@ -104,7 +104,7 @@ export async function POST(req: Request) {
 
     await supabase.from("logs").insert({
       tenant_id: ctx.tenantId,
-      actor_user_id: ctx.authUserId,
+      actor_user_id: ctx.actorUserId,
       level: "info",
       event: "stripe.checkout.created",
       message: `Checkout Stripe criado para o plano ${planCode}.`,

@@ -125,7 +125,7 @@ export async function POST(req: Request) {
         user_id: null,
         role,
         modules,
-        invited_by: ctx.authUserId,
+        invited_by: ctx.actorUserId,
         invited_email: invitedEmail,
         accepted_at: null,
       })
@@ -145,7 +145,7 @@ export async function POST(req: Request) {
 
     await supabase.from("logs").insert({
       tenant_id: ctx.tenantId,
-      actor_user_id: ctx.authUserId,
+      actor_user_id: ctx.actorUserId,
       level: "info",
       event: "membership.invited",
       message: `Convite criado para ${invitedEmail}.`,
@@ -166,15 +166,16 @@ export async function POST(req: Request) {
         .eq("id", ctx.tenantId)
         .maybeSingle();
 
+      // Na troca, o admin não é da loja: o e-mail diz "Alguém", e não o nome de quem não convidou.
       const { data: inviter } = await supabase
         .from("users")
         .select("name")
         .eq("tenant_id", ctx.tenantId)
-        .eq("auth_user_id", ctx.authUserId)
+        .eq("auth_user_id", ctx.actorUserId)
         .maybeSingle();
 
       const { subject, html } = inviteEmail(
-        inviter?.name ?? "Um colega",
+        inviter?.name ?? "",
         org?.name ?? "sua equipe",
         getAppUrl(),
         String(data.id),
@@ -249,7 +250,7 @@ export async function PATCH(req: Request) {
     const quem = alvo.invited_email ?? alvo.user_id ?? id;
     await supabase.from("logs").insert({
       tenant_id: ctx.tenantId,
-      actor_user_id: ctx.authUserId,
+      actor_user_id: ctx.actorUserId,
       level: "info",
       event: "membership.modules_changed",
       message: `Acesso de ${quem} alterado.`,
@@ -342,7 +343,7 @@ export async function DELETE(req: Request) {
     const alvo = target.invited_email ?? target.user_id ?? membershipId;
     await supabase.from("logs").insert({
       tenant_id: ctx.tenantId,
-      actor_user_id: ctx.authUserId,
+      actor_user_id: ctx.actorUserId,
       level: "info",
       event: target.accepted_at ? "membership.removed" : "membership.invite_revoked",
       message: target.accepted_at ? `Membro ${alvo} removido.` : `Convite de ${alvo} revogado.`,

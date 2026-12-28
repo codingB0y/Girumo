@@ -37,7 +37,7 @@ function montar(sobre: Partial<DepsDeAtivar> = {}) {
     logs: [] as string[],
   };
   const deps: DepsDeAtivar = {
-    lojaDoChat: async () => ({ tenantId: "loja-a", userId: "usuario-1" }),
+    lojaDoChat: async () => ({ tenantId: "loja-a", userId: "usuario-1", actorUserId: "usuario-1" }),
     limite: async () => null,
     chatDaLoja: async (t, id) => (t === "loja-a" && id === CHAT ? chat(7) : null),
     token: async () => ({ ok: true, token: "access-secreto", conexao: CONEXAO }),
@@ -82,7 +82,7 @@ test("guarda do painel, id malformado, limite e chat de outra loja", async () =>
   assert.equal((await ativar(montar(), "nao-e-uuid")).status, 404);
   const cheio = montar({ limite: async () => new Response("{}", { status: 429 }) });
   assert.equal((await ativar(cheio)).status, 429);
-  const outra = montar({ lojaDoChat: async () => ({ tenantId: "loja-b", userId: "u" }) });
+  const outra = montar({ lojaDoChat: async () => ({ tenantId: "loja-b", userId: "u", actorUserId: "u" }) });
   assert.equal((await ativar(outra)).status, 404);
   for (const m of [recusa, cheio, outra]) assert.equal(m.e.acoes.length + m.e.salvos.length, 0);
 });

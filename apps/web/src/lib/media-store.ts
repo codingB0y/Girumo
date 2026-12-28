@@ -31,7 +31,7 @@ type LinhaDeUpload = {
   storagePath: string;
   mime: string;
   size: number;
-  authUserId: string | null;
+  actorUserId: string | null;
 };
 
 function linhaDeUpload(row: LinhaDeUpload) {
@@ -42,7 +42,7 @@ function linhaDeUpload(row: LinhaDeUpload) {
     path: `uploads/${row.storagePath}`,
     mime_type: row.mime,
     size: row.size,
-    created_by: row.authUserId,
+    created_by: row.actorUserId,
     metadata: { storage_path: row.storagePath },
   };
 }
@@ -83,7 +83,7 @@ export async function saveMedia(
   buffer: Buffer,
   mime: string,
   tenantId: string,
-  authUserId: string,
+  actorUserId: string,
   kind: MediaKind = "media",
 ): Promise<{ id: string; type: "image" | "video" | "audio" | "file" }> {
   const supabase = getSupabaseAdmin();
@@ -92,7 +92,7 @@ export async function saveMedia(
   const { error: uploadError } = await subirObjeto(supabase, storagePath, buffer, mime);
   if (uploadError) throw new Error(uploadError.message);
 
-  await insertUploadRow(supabase, { tenantId, kind, storagePath, mime, size: buffer.length, authUserId });
+  await insertUploadRow(supabase, { tenantId, kind, storagePath, mime, size: buffer.length, actorUserId });
 
   const ext = storagePath.split(".").pop()?.toLowerCase() ?? "jpg";
   return { id: encodeMediaId(storagePath), type: classifyMediaType(mime, ext) };
@@ -148,7 +148,7 @@ export async function prepareMediaUpload(
 export async function registerUploadedMedia(
   storagePath: string,
   tenantId: string,
-  authUserId: string,
+  actorUserId: string,
   kind: MediaKind = "media",
 ): Promise<{ id: string; type: "image" | "video" | "audio" | "file" }> {
   if (!mediaPathBelongsToTenant(storagePath, tenantId)) {
@@ -182,7 +182,7 @@ export async function registerUploadedMedia(
     }
 
     await assertUploadLimit(tenantId, size);
-    await insertUploadRow(supabase, { tenantId, kind, storagePath, mime, size, authUserId });
+    await insertUploadRow(supabase, { tenantId, kind, storagePath, mime, size, actorUserId });
   } catch (error) {
     // insertUploadRow já limpa o storage no erro DELE; os outros três throws
     // acima ainda não tocaram no arquivo — sem este catch ele ficava órfão.
@@ -231,7 +231,7 @@ export async function guardarFotoDoSite(foto: FotoDoSite & { buffer: Buffer; mim
 
   const { error } = await supabase
     .from("uploads")
-    .insert(linhaDeUpload({ tenantId, kind, storagePath, authUserId: null, mime, size: buffer.length }));
+    .insert(linhaDeUpload({ tenantId, kind, storagePath, actorUserId: null, mime, size: buffer.length }));
   if (!error) return "guardada";
   // Só apaga o que esta chamada enviou, e com a linha confirmadamente ausente. Se a releitura falhar ela sobe, e o objeto
   // fica para a próxima.

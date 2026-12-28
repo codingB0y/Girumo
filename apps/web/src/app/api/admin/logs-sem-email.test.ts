@@ -138,7 +138,8 @@ test("impersonate/route.ts: a sessão no lugar da dona diz quem é o admin, e a 
   assert.deepEqual(await sessao(() => encerrar(rota)), [ADMIN.id, null]);
 });
 
-test("impersonate/route.ts: a volta recusada apaga os dois cookies, manda para o login e diz o motivo no log", async () => {
+test("impersonate/route.ts: a volta recusada apaga os dois cookies, manda para o login e diz o motivo só no log do servidor", async (t) => {
+  const avisos = t.mock.method(console, "warn", () => {});
   const rota = (await import("./impersonate/route")) as unknown as Rota;
   for (const [conta, saiu, motivo] of [["comum", undefined, /não é mais admin/], ["admin", ADMIN.id, /sessões .* encerradas/]] as const) {
     const res = (await mundo.comoAdmin(() => encerrar(rota, conta, saiu))) as NextResponse;
@@ -147,7 +148,8 @@ test("impersonate/route.ts: a volta recusada apaga os dois cookies, manda para o
     for (const nome of ["dz_session", "dz_impersonate"]) {
       assert.match(res.headers.getSetCookie().find((c) => c.startsWith(`${nome}=`)) ?? "", /^\w+=;.*Expires=Thu, 01 Jan 1970/);
     }
-    assert.match(String(mundo.logs.at(-1)?.message), motivo);
+    assert.match(String(avisos.mock.calls.at(-1)?.arguments[0]), motivo);
+    assert.equal(mundo.logs.at(-1)?.message, "Encerramento de impersonation recusado");
     cortes.length = 0;
     mundo.conta = "admin";
   }

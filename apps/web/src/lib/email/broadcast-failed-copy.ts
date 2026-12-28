@@ -14,19 +14,25 @@ import { SEM_CONFIRMACAO } from "@/lib/campaigns/dispatch-view";
 /** Nomes listados por extenso antes de virar "e mais N". */
 const MAX_NOMES = 3;
 
+type PostFalho = { tenant_id: string; name: string | null; error: string | null; updated_at: string };
+
+export function falhasPorLoja(posts: readonly PostFalho[]): Map<string, PostFalho[]> {
+  const porLoja = new Map<string, PostFalho[]>();
+  for (const post of posts) porLoja.set(post.tenant_id, [...(porLoja.get(post.tenant_id) ?? []), post]);
+  return porLoja;
+}
+
 /** Os nomes dos posts `failed` de uma loja. O que ficou sem confirmação pode ter chegado, então vai à parte. */
 export type FalhasDaLoja = { falharam: string[]; semConfirmacao: string[] };
 
-export function falhasPorLoja(
-  posts: readonly { tenant_id: string; name: string | null; error: string | null }[],
-): Map<string, FalhasDaLoja> {
-  const porLoja = new Map<string, FalhasDaLoja>();
+/** O que o aviso de agora conta: só o que falhou depois do último aviso da loja, que já contou o resto. */
+export function falhasParaAvisar(posts: readonly PostFalho[], ultimoAviso?: string): FalhasDaLoja {
+  const falhas: FalhasDaLoja = { falharam: [], semConfirmacao: [] };
   for (const post of posts) {
-    const daLoja = porLoja.get(post.tenant_id) ?? { falharam: [], semConfirmacao: [] };
-    (post.error === SEM_CONFIRMACAO ? daLoja.semConfirmacao : daLoja.falharam).push(post.name || "mensagem sem nome");
-    porLoja.set(post.tenant_id, daLoja);
+    if (ultimoAviso && Date.parse(post.updated_at) <= Date.parse(ultimoAviso)) continue;
+    (post.error === SEM_CONFIRMACAO ? falhas.semConfirmacao : falhas.falharam).push(post.name || "mensagem sem nome");
   }
-  return porLoja;
+  return falhas;
 }
 
 export type BroadcastFailedCopy = {

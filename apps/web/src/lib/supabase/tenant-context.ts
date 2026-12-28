@@ -1,7 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { getSupabaseAdmin, getSupabaseAnonForToken } from "@/lib/supabase/server";
-import { IMPERSONATE_COOKIE, SESSION_COOKIE, parseSession, readSignedSession, requestedTenantId, type SessionClaims } from "@/lib/auth";
+import { IMPERSONATE_COOKIE, SESSION_COOKIE, actorOf, parseSession, readSignedSession, requestedTenantId, type SessionClaims } from "@/lib/auth";
 import { MENSAGEM_BLOQUEIO, parseModulos, podeAcessar, type ModuloOpcional } from "@/lib/auth/modulos";
 import { registrarUso } from "@/lib/auth/registro-de-acesso";
 import { isSessionEnded } from "@/lib/auth/session-revocation-store";
@@ -9,7 +9,10 @@ import { COBRANCA_TRAVADA_NA_TROCA, travaDaCobranca } from "@/lib/billing/trava-
 import type { TenantRole } from "@/lib/permissions";
 
 export type TenantContext = {
+  /** De quem é o acesso: papel, loja, limite, o que a pessoa vê e edita. Para gravar o autor, `actorUserId`. */
   authUserId: string;
+  /** Quem fez de verdade: o admin da Girumo na troca, a própria pessoa fora dela. É o que vai em `logs` e em toda coluna de autoria. */
+  actorUserId: string;
   email: string | null;
   tenantId: string;
   role: TenantRole;
@@ -162,6 +165,7 @@ export async function getTenantContext(req: Request): Promise<TenantContext> {
 
   return {
     authUserId,
+    actorUserId: claims ? actorOf(claims) : authUserId,
     email,
     tenantId: membership.tenant_id,
     role: membership.role,

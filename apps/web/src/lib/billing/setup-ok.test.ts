@@ -19,7 +19,7 @@ const ADMIN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const PLANO = { p: "22222222-2222-4222-8222-000000000001", m: "22222222-2222-4222-8222-000000000002", g: "22222222-2222-4222-8222-000000000003" };
 const SEGREDO = "whsec_" + "segredo_inventado";
 const LISTA_G = [...G.features];
-const QUEM = { tenantId: LOJA, authUserId: DONA, email: "dona@loja-exemplo.test" };
+const QUEM = { tenantId: LOJA, authUserId: DONA, actorUserId: DONA, email: "dona@loja-exemplo.test" };
 
 const banco = servirBanco(
   {

@@ -255,8 +255,10 @@ atual errada, ou admin no lugar da loja · `429` · `503` o e-mail não saiu ou 
 ### POST /api/auth/confirm-email  ✅ (público, com o código do link)
 O botão de `/confirm-email#codigo=…`, nos dois links da troca. `Authorization: Bearer <código>`, sem corpo → `200 { ok: true, etapa, email }`,
 com o endereço novo em `email`. `etapa` `atual`: o segundo link saiu para o endereço novo (`kind` `troca_de_email_novo`), e nada mudou.
-`etapa` `novo`: o login trocou, e `public.users.email` junto, em todas as lojas da pessoa. As sessões abertas continuam. Não pede nem abre
-sessão, e não mexe em cookie. O segundo tocado de novo depois da troca responde igual, sem trocar nada. O código é assinado por nós (`lib/auth/codigo-da-troca-de-email.ts`), vale 1 hora e morre se o e-mail do login
+`etapa` `novo`: o login trocou, e junto, em todas as lojas da pessoa, `public.users.email`, `memberships.invited_email` (se preenchido) e
+`platform_admins.email` (se houver linha). O convite pendente para o endereço antigo fica. Depois da resposta, o cliente do Stripe de cada
+loja em que ela é dona ou admin passa para o endereço novo, se ainda estava com o antigo; `public.logs` guarda `billing.customer_email.updated` ou `.failed`. As sessões abertas continuam. Não pede nem abre
+sessão, e não mexe em cookie. O segundo tocado de novo depois da troca responde igual: não mexe no login, e refaz o que faltou das cópias e da cobrança. O código é assinado por nós (`lib/auth/codigo-da-troca-de-email.ts`), vale 1 hora e morre se o e-mail do login
 mudou ou se outro endereço foi pedido depois, e também se a senha mudou ou a pessoa saiu da conta depois de ele sair. O segundo e-mail sai até 3 vezes por hora
 por pessoa e por endereço. Recusas,
 sempre `{ error }`: `401` código que não vale · `403` outro site · `409` o endereço virou de outra conta · `429` · `503`.
@@ -892,7 +894,16 @@ resposta mudou: sem registro, a rota responde igual e o motivo vai para o log.
   continua valendo por ela.
 - No navegador, `authenticatedFetch` não manda o token nem a loja enquanto houver a marca `hubflow_impersonating`
   (`lib/supabase/troca-no-navegador.ts`). Porta de entrada nova tira a marca (`setImpersonating(false)`).
-- `POST /api/admin/impersonate` com `userId` de quem não tem adesão aceita na loja responde `404`.
+- `TenantContext` e `RouteTenantContext` trazem dois campos: `authUserId` é a pessoa (papel, limite, o que ela vê e edita, conexões)
+  e `actorUserId` é quem fez de verdade (o admin na troca, a própria pessoa fora dela). Coluna de autoria (`logs.actor_user_id`,
+  `created_by`, `invited_by`, `published_by`…) grava `actorUserId`; a exceção é `orders.created_by`, que diz de quem é a venda.
+  `lib/auth/autoria-com-actor.test.ts` reprova leitura nova de `authUserId` sem motivo.
+- `POST /api/admin/impersonate` com `userId` de quem não tem adesão aceita na loja responde `404`. O começo é gravado em `logs` antes
+  de qualquer cookie: se não gravar, responde `503 { error }` e a troca não abre.
+- O começo (`admin.impersonate.start`), o fim (`…end`) e a recusa (`…revoked`) ficam em `logs` na loja da troca; o motivo
+  da recusa vai só para o log do servidor. O fim que não grava
+  não prende o admin: ele volta do mesmo jeito.
+- Na troca, `POST /api/testimonials` responde `403 { error }`: o depoimento é da pessoa.
 - Na troca, `PATCH /api/auth/account` com e-mail ou senha e `DELETE /api/auth/account` respondem `403 { error }`. O nome pode.
 - Na troca, todo pedido a `/api/billing/*` que não seja `GET` ou `HEAD` responde `403 { error }`, antes do Stripe e do banco; as leituras
   continuam. A regra mora em `getTenantContext` (`lib/billing/trava-na-troca.ts`): rota nova de cobrança que passa por ele já nasce

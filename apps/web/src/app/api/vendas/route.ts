@@ -73,7 +73,7 @@ async function ligarSemDerrubar(caller: SalesCaller, order: SaleOrder, texto: st
     if (await buscasDemais(caller.tenantId, caller.authUserId)) return "nao_ligado";
     // A RPC antes da DDL não devolve `source`: a venda registrada aqui é sempre manual.
     const pedido = { ...order, source: "manual" };
-    const feito = await ligarCodigo(caller.tenantId, caller.authUserId, pedido, codigo);
+    const feito = await ligarCodigo(caller.tenantId, caller.actorUserId, pedido, codigo);
     return feito === "ligado" || feito === "nao_achei" ? feito : "nao_ligado";
   } catch (e) {
     console.error("[vendas] código não ligado:", e instanceof Error ? e.message : "falha");

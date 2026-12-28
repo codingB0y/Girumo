@@ -50,7 +50,7 @@ export async function POST(req: Request) {
 
     const { error: logError } = await supabase.from("logs").insert({
       tenant_id: ctx.tenantId,
-      actor_user_id: ctx.authUserId,
+      actor_user_id: ctx.actorUserId,
       level: "info",
       event: "stripe.addon.instagram.assinar",
       message: `Assinatura do Instagram no cartão final ${cartao.last4}: ${sub.status}.`,
