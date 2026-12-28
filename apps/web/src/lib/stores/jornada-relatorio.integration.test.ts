@@ -7,7 +7,7 @@ import type { PedidoDoRelatorio } from "@/lib/jornada/relatorio";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import {
-  cortesDaJornada, esquecerPessoa, fichaDaPessoa, PedidoRecusado, pessoasDaJornada, relatorioDaJornada, unirPessoas,
+  cortesDaJornada, esquecerPessoa, fichaDaPessoa, medidaDesde, PedidoRecusado, pessoasDaJornada, relatorioDaJornada, unirPessoas,
 } from "./jornada-relatorio";
 
 /**
@@ -67,7 +67,8 @@ before(async () => {
     { ...visita, id: id.v1, tenant_id: lojaA, visitor_id: id.g1, visit_key: CHAVE, person_id: id.um, person_via: "codigo", started_at: "2026-12-02T10:00:00-03:00" },
     { ...visita, id: randomUUID(), tenant_id: lojaA, visitor_id: id.g2, visit_key: CHAVE.replace("7k3f2", "8m4g3"), person_id: id.dois, person_via: "cadastro", started_at: "2026-12-03T10:00:00-03:00" },
     { ...visita, id: randomUUID(), tenant_id: lojaA, visitor_id: id.g3, visit_key: CHAVE.replace("7k3f2", "9n5h4"), person_id: null, person_via: null, started_at: "2026-12-04T10:00:00-03:00" },
-    { ...visita, id: randomUUID(), tenant_id: lojaB, visitor_id: id.gB, visit_key: CHAVE, person_id: id.daB, person_via: "codigo", started_at: "2026-12-02T10:00:00-03:00" },
+    { ...visita, id: randomUUID(), tenant_id: lojaB, visitor_id: id.gB, visit_key: CHAVE, person_id: id.daB, person_via: "codigo", started_at: "2026-12-02T22:30:00-03:00" },
+    { ...visita, id: randomUUID(), tenant_id: lojaB, visitor_id: id.gB, visit_key: CHAVE.replace("7k3f2", "3q7k6"), person_id: id.daB, person_via: "retroativo", origin: "retroativo", started_at: "2026-10-01T10:00:00-03:00" },
   ]);
   await inserir("orders", [
     { id: id.pedido, tenant_id: lojaA, phone: "", value: 100.1, created_at: "2026-12-20T23:30:00-03:00", source: "manual" },
@@ -109,6 +110,10 @@ test("relatório: vendido de mais de 1.000 vendas, cone, gasto e fora", { skip: 
   assert.deepEqual(vip.faixas.map((f) => f.pessoas), [3, 3, 3, 1, 1]);
   assert.deepEqual(vip.doFunil, { vendido: 100.1, pedidos: 1, gasto: 90 });
   await assert.rejects(relatorioDaJornada(id.lojaA, { ...pedido, funil: "f_nada" }), PedidoRecusado);
+});
+
+test("medida desde: a primeira visita medida de cada loja, no dia de São Paulo, sem contar a montada depois", { skip: PULAR }, async () => {
+  assert.deepEqual(await Promise.all([id.lojaA, id.lojaB, randomUUID()].map(medidaDesde)), ["2026-11-30", "2026-12-02", null]);
 });
 
 test("cortes: origem soma o vendido, e a campanha casa sem maiúscula nem espaço", { skip: PULAR }, async () => {

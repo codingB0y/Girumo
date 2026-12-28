@@ -49,6 +49,7 @@ beforeEach(() => {
   papel = "owner";
   tabelas = {
     "GET /rest/v1/tenant_settings": [{ journey_enabled: true }],
+    "GET /rest/v1/journey_visits": [{ started_at: "2026-12-03T01:30:00+00:00" }],
     "POST /rest/v1/rpc/journey_report": RELATORIO,
     "POST /rest/v1/rpc/journey_breakdown": { linhas: [LINHA], total: 1 },
     "POST /rest/v1/rpc/journey_people_page": { pessoas: [PESSOA], proxima: null },
@@ -93,6 +94,10 @@ test("a loja é a da sessão, nunca a da URL, e as faixas saem do servidor", asy
   assert.deepEqual(corpo.relatorio.faixas[0], { nome: "abriram a página", pessoas: 5 });
   assert.equal(corpo.relatorio.gasto, 123.45);
   assert.deepEqual(corpo.relatorio.anuncios, RELATORIO.anuncios);
+  // 22h30 do dia 2 em São Paulo. A visita montada depois não conta como medida.
+  assert.equal(corpo.medidaDesde, "2026-12-02");
+  const [visita] = chamadas.filter((c) => c.url.pathname === "/rest/v1/journey_visits").map((c) => Object.fromEntries(c.url.searchParams));
+  assert.deepEqual(visita, { select: "started_at", tenant_id: "eq.loja-b", origin: "neq.retroativo", order: "started_at.asc", limit: "1" });
 });
 
 test("operador: gasto e retorno saem nulos do servidor, na tela e na planilha", async () => {

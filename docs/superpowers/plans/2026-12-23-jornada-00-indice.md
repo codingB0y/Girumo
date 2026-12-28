@@ -750,6 +750,8 @@ export type LinhaDoCorte = {
 - **O nome do link acha a campanha do Google pelos cliques** (T7, `journey_click_names`): 90% dos cliques do texto numa campanha
   só, e o texto só chega do Google. O que a loja aponta à mão ganha. Período que começa antes de a loja medir não reparte gasto
   entre as visitas.
+- **Loja que começou a ser medida no meio do período não tem custo por pessoa** (T9): `GET /api/jornada/relatorio` traz
+  `medidaDesde`, e o cone diz desde que dia conta as visitas. Ver `apps/web/system/jornada/T9-medida-desde.md`.
 - **Na aba Anúncios, o custo e o retorno do total são das campanhas com gasto** (T8): lá entram cadastros sem campanha no link e de
   campanha de que não se sabe o gasto. `gasto: 0` na linha é campanha da conta sem gasto no período; `null`, campanha que não se conhece.
 - `tipos` e o corte `origem` são exclusivos e somam o vendido. `pagina` e `produto` não são: a mesma venda aparece em

@@ -242,6 +242,12 @@ const MESES = [
   "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
 ];
 
+/** "2026-12-24" → "24 de dezembro". */
+function nomeDoDia(dia: string): string {
+  const [, mes, d] = dia.split("-").map(Number);
+  return `${d} de ${MESES[mes - 1]}`;
+}
+
 export type DiaDeVenda = {
   dia: string; nome: string; curto: string; total: number;
   partes: { tipo: TipoNoRelatorio; valor: number }[];
@@ -259,7 +265,7 @@ export function diasDoPeriodo(periodo: Periodo, linhas: RelatorioDaJornada["dias
     const [, mes, d] = dia.split("-").map(Number);
     return {
       dia,
-      nome: `${d} de ${MESES[mes - 1]}`,
+      nome: nomeDoDia(dia),
       curto: `${d} ${MESES[mes - 1].slice(0, 3)}`,
       total: partes.reduce((s, p) => s + p.valor, 0),
       partes,
@@ -271,6 +277,17 @@ export function diasDoPeriodo(periodo: Periodo, linhas: RelatorioDaJornada["dias
 export function resumoDoDia(dia: DiaDeVenda): string {
   const partes = dia.partes.map((p) => `${NOME_DO_TIPO[p.tipo]} ${dinheiro(p.valor)}`).join(", ");
   return `${dia.nome}, ${dinheiro(dia.total)}${partes ? `. ${partes}` : ""}`;
+}
+
+/**
+ * Loja que começou a ser medida no meio do período: o gasto é do período todo e as pessoas, só de uma parte dele. Dividir um
+ * pelo outro inventa o custo. É a mesma regra do gasto por visita no banco (`journey_rel_visit_cost`). `null` = medida desde
+ * o começo, e o custo pode sair.
+ */
+export function medidaNoMeio(periodo: Periodo, desde: string | null, comGasto: boolean): string | null {
+  if (!desde || desde <= periodo.de) return null;
+  const custo = comGasto ? ", e o custo por pessoa só sai em período que comece nesse dia ou depois" : "";
+  return `As visitas são contadas desde ${nomeDoDia(desde)}. Quem veio antes e não voltou fica fora do funil${custo}.`;
 }
 
 // ── Cortes ─────────────────────────────────────────────────────────────────
