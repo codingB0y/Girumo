@@ -231,16 +231,24 @@ test("PATCH senha com a senha certa: troca, derruba as outras sessões e mantém
   assert.equal(revogacao.isSessionRevoked(claims!.issuedAt - 60_000, String(corte.corpo?.revoked_before)), true);
 });
 
-test("PATCH senha por um admin da Girumo no lugar da pessoa: o cookie novo continua marcado", async () => {
-  for (const impersonatedBy of ["o-admin", null]) {
-    const req = pedido("PATCH", { password: "senha-nova-456", currentPassword: SENHA_ATUAL });
+test("PATCH por um admin da Girumo no lugar da pessoa: o nome troca; o e-mail e a senha não, nem com a senha atual certa", async () => {
+  const cookie = `${auth.SESSION_COOKIE}=${await auth.signSession(DONO, { impersonatedBy: "o-admin", tenantId: LOJA })}`;
+  const naTroca = (corpo: object) => {
+    const req = pedido("PATCH", corpo);
     req.headers.delete("authorization");
-    req.headers.set("cookie", `${auth.SESSION_COOKIE}=${await auth.signSession(DONO, impersonatedBy ? { impersonatedBy, tenantId: LOJA } : null)}`);
-    const res = await rota.PATCH(req);
-    assert.equal(res.status, 200);
-    const cookie = /dz_session=([^;]+)/.exec(res.headers.get("set-cookie") ?? "")?.[1];
-    assert.equal((await auth.parseSession(decodeURIComponent(cookie ?? "")))?.impersonatedBy, impersonatedBy);
+    req.headers.set("cookie", cookie);
+    return rota.PATCH(req);
+  };
+  for (const corpo of [{ email: "novo@loja.test" }, { password: "senha-nova-456" }, { name: "Nome Novo", password: "senha-nova-456" }]) {
+    const res = await naTroca({ ...corpo, currentPassword: SENHA_ATUAL });
+    assert.equal(res.status, 403);
+    assert.match(((await res.json()) as { error: string }).error, /Voltar ao Admin/);
   }
+  assert.deepEqual(em("/auth/v1/token"), []);
+  assert.deepEqual(em("/auth/v1/user", "PUT"), []);
+  assert.deepEqual(em("/rest/v1/users", "PATCH"), []);
+  assert.equal((await naTroca({ name: "Nome Novo" })).status, 200);
+  assert.equal(em("/rest/v1/users", "PATCH").length, 1);
 });
 
 test("PATCH senha igual à atual: mensagem em português e ninguém é desconectado", async () => {
