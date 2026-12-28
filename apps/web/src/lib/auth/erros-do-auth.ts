@@ -37,11 +37,11 @@ export function mensagemDaNovaSenha(erro: FalhaDoAuth): string {
   return "Não foi possível salvar a senha. Tente de novo.";
 }
 
-/** Falha do `updateUser({ email })` na aba Conta. */
+/** Falha do Supabase ao receber ou trocar o e-mail de entrada. */
 export function mensagemDoNovoEmail(erro: FalhaDoAuth): string {
   if (tipoDaFalhaDeLogin(erro) === "limite") return MENSAGEM_DE_LIMITE;
   if (erro.code === "email_exists") return "Este e-mail já é usado por outra conta.";
-  if (erro.code === "email_address_invalid") return "E-mail inválido.";
+  if (erro.code === "email_address_invalid" || erro.code === "validation_failed") return "E-mail inválido.";
   return "Não foi possível trocar o e-mail. Tente de novo.";
 }
 

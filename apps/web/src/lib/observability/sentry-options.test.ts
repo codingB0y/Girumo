@@ -144,6 +144,7 @@ test("o que vem depois do # não sai no relatório: pode ser a sessão ou o cód
     request: { url: "https://app.girumo.test/reset-password?a=1#token_hash=abacaxi" },
     breadcrumbs: [
       { category: "navigation", data: { from: "/reset-password#token_hash=abacaxi", to: "/reset-password#access_token=abacaxi" } },
+      { category: "navigation", data: { from: "/confirm-email#codigo=abacaxi", to: "/login" } },
       { category: "fetch", data: { url: "https://x.test/y#abacaxi", status_code: 200 } },
       { category: "console" },
     ],

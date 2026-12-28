@@ -51,18 +51,15 @@ export function exigeSenhaAtual(campo: CampoDaConta): boolean {
 }
 
 /**
- * O que o toast diz depois de salvar.
+ * O que a tela diz depois de salvar.
  *
- * `emailPendente` vem da rota: com a troca segura do Supabase, o e-mail de
- * entrada só muda depois do clique no link — dizer "atualizado" antes disso
- * faz o lojista tentar entrar com um endereço que ainda não vale.
+ * O e-mail de entrada só muda no segundo link (`/confirm-email`): dizer "atualizado" antes disso faz o lojista tentar entrar
+ * com um endereço que ainda não vale.
  */
-export function mensagemDeSucesso(campo: CampoDaConta, emailPendente = false): string {
+export function mensagemDeSucesso(campo: CampoDaConta): string {
   if (campo === "name") return "Nome atualizado.";
   if (campo === "email") {
-    return emailPendente
-      ? "Enviamos um link de confirmação por e-mail. O e-mail de entrada só muda depois que você confirmar."
-      : "E-mail atualizado.";
+    return "Mandamos um link para o seu e-mail atual. Abra e confirme. Depois chega outro no e-mail novo. Até lá, você entra com o atual.";
   }
   return "Senha atualizada. Os outros aparelhos foram desconectados.";
 }

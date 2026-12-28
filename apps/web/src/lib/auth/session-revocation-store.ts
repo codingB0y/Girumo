@@ -28,6 +28,21 @@ export async function revokeSessions(authUserId: string): Promise<void> {
 }
 
 /**
+ * Quando a pessoa encerrou as sessões pela última vez (trocar a senha também encerra), em ms, ou `null`. Erro de banco lança:
+ * quem chama decide o que fazer sem a resposta.
+ */
+export async function sessionsRevokedAt(authUserId: string): Promise<number | null> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("session_revocations")
+    .select("revoked_before")
+    .eq("auth_user_id", authUserId)
+    .maybeSingle();
+
+  if (error) throw new Error(`sessionsRevokedAt: ${error.message}`);
+  return data ? Date.parse(data.revoked_before as string) : null;
+}
+
+/**
  * O cookie foi revogado?
  *
  * FALHA ABERTO em erro de banco, de propósito: um Supabase intermitente

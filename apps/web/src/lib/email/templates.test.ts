@@ -5,6 +5,8 @@ import {
   nudgeConnectEmail,
   rastreioProblemaEmail,
   senhaNovaEmail,
+  trocaDeEmailNoAtual,
+  trocaDeEmailNoNovo,
   weeklyReportEmail,
 } from "./templates";
 
@@ -81,4 +83,24 @@ test("esqueci a senha: o link no botão, o prazo, e o que fazer se não foi a pe
   assert.match(html, /vale por 1 hora e funciona uma vez/);
   assert.match(html, /Se não foi você, ignore este e-mail: nada muda\./);
   assert.doesNotMatch(senhaNovaEmail('https://x/"><b>').html, /"><b>/);
+});
+
+test("troca de e-mail, no endereço atual: para onde vai, o prazo, e a senha nova se não foi a pessoa", () => {
+  const link = "https://app.x/confirm-email#codigo=abc.def";
+  const { subject, html } = trocaDeEmailNoAtual("nova@loja.test", link, "https://app.x/forgot-password");
+  assert.equal(subject, "Confirme a troca do e-mail da sua conta");
+  assert.match(html, /para <strong>nova@loja\.test<\/strong>\. Se foi você, toque no botão\. Ele vale por 1 hora\./);
+  assert.match(html, new RegExp(`<a href="${link}"[^>]*>Confirmar a troca</a>`));
+  assert.match(html, /alguém sabe a sua senha, então\s+<a href="https:\/\/app\.x\/forgot-password"/);
+  // O endereço novo é texto de quem pediu.
+  assert.doesNotMatch(trocaDeEmailNoAtual('<img/src="x">@golpe.x', link, "https://x").html, /<img\/src/);
+});
+
+test("troca de e-mail, no endereço novo: o botão e o prazo", () => {
+  const link = "https://app.x/confirm-email#codigo=abc.def";
+  const { subject, html } = trocaDeEmailNoNovo(link);
+  assert.equal(subject, "Falta confirmar este e-mail");
+  assert.match(html, new RegExp(`<a href="${link}"[^>]*>Confirmar este e-mail</a>`));
+  assert.match(html, /Ele vale por 1 hora\./);
+  assert.match(html, /Se não foi você, ignore este e-mail: nada muda\./);
 });

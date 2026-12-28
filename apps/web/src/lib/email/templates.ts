@@ -87,6 +87,42 @@ export function senhaNovaEmail(link: string): { subject: string; html: string } 
   };
 }
 
+// --- Troca de e-mail: os dois links, um depois do outro ---
+/** Para o endereço ATUAL. `novo` é texto de quem pediu: escapado. */
+export function trocaDeEmailNoAtual(novo: string, link: string, linkDaSenha: string): { subject: string; html: string } {
+  return {
+    subject: "Confirme a troca do e-mail da sua conta",
+    html: layout(`
+      <h1 style="margin:0 0 12px;font-size:22px;color:${BRAND_COLORS.volt}">Confirme a troca do e-mail</h1>
+      <p style="margin:0;font-size:15px;color:${BRAND_COLORS.volt};line-height:1.6">
+        Pediram para trocar o e-mail da sua conta para <strong>${escapeHtml(novo)}</strong>. Se foi você, toque no botão. Ele vale por 1 hora.
+      </p>
+      ${button("Confirmar a troca", escapeHtml(link))}
+      <p style="margin:20px 0 0;font-size:13px;color:${BRAND_COLORS.volt};line-height:1.6">
+        Se não foi você, não toque: nada muda. Mas alguém sabe a sua senha, então
+        <a href="${escapeHtml(linkDaSenha)}" style="color:${BRAND_COLORS.volt}">crie uma nova</a>.
+      </p>
+    `),
+  };
+}
+
+/** Para o endereço NOVO, que pode ser de uma pessoa estranha: sem nome, sem loja e sem o endereço atual. */
+export function trocaDeEmailNoNovo(link: string): { subject: string; html: string } {
+  return {
+    subject: "Falta confirmar este e-mail",
+    html: layout(`
+      <h1 style="margin:0 0 12px;font-size:22px;color:${BRAND_COLORS.volt}">Falta confirmar este e-mail</h1>
+      <p style="margin:0;font-size:15px;color:${BRAND_COLORS.volt};line-height:1.6">
+        Pediram para usar este e-mail numa conta da ${BRAND.name}. Se foi você, toque no botão. Ele vale por 1 hora.
+      </p>
+      ${button("Confirmar este e-mail", escapeHtml(link))}
+      <p style="margin:20px 0 0;font-size:13px;color:${BRAND_COLORS.volt};line-height:1.6">
+        Se não foi você, ignore este e-mail: nada muda.
+      </p>
+    `),
+  };
+}
+
 // --- Convite para a equipe ---
 export function inviteEmail(
   inviterName: string,

@@ -243,6 +243,20 @@ Encerra todas as entradas da pessoa (Supabase e `dz_session`) e apaga `dz_sessio
 sessão nem grava registro de acesso. Recusas, sempre `{ error }`: `400` senha curta, fácil ou igual à atual (dá para tentar de novo com
 o mesmo link) · `401` sem token ou link vencido · `403` sessão que não nasceu do link, ou pedido de outro site · `429` · `503`.
 
+### PATCH /api/auth/account com `email`  ✅ (sessão + senha atual) — pede a troca do e-mail de entrada
+Body `{ email, currentPassword }` → `200 { ok: true }`: o app mandou o primeiro link para o e-mail ATUAL (`kind` `troca_de_email_atual`).
+Nada muda ainda. Até 3 por pessoa por hora. Recusas, sempre `{ error }`: `400` sem a senha atual, junto com `password`, inválido, igual ao atual ou de outra conta · `403` senha
+atual errada, ou admin no lugar da loja · `429` · `503` o e-mail não saiu ou o Auth não respondeu.
+
+### POST /api/auth/confirm-email  ✅ (público, com o código do link)
+O botão de `/confirm-email#codigo=…`, nos dois links da troca. `Authorization: Bearer <código>`, sem corpo → `200 { ok: true, etapa, email }`,
+com o endereço novo em `email`. `etapa` `atual`: o segundo link saiu para o endereço novo (`kind` `troca_de_email_novo`), e nada mudou.
+`etapa` `novo`: o login trocou, e `public.users.email` junto, em todas as lojas da pessoa. As sessões abertas continuam. Não pede nem abre
+sessão, e não mexe em cookie. O segundo tocado de novo depois da troca responde igual, sem trocar nada. O código é assinado por nós (`lib/auth/codigo-da-troca-de-email.ts`), vale 1 hora e morre se o e-mail do login
+mudou ou se outro endereço foi pedido depois, e também se a senha mudou ou a pessoa saiu da conta depois de ele sair. O segundo e-mail sai até 3 vezes por hora
+por pessoa e por endereço. Recusas,
+sempre `{ error }`: `401` código que não vale · `403` outro site · `409` o endereço virou de outra conta · `429` · `503`.
+
 ### GET /api/plans  ✅ (navegador, sessão)
 → `{ id, code, name, limits, price_cents, stripe_price_id, sort_order }[]`, os ativos, por `sort_order`. `stripe_price_id` nulo = não
 se assina sozinho: é sempre o caso do G (`PERFORMANCE_MAX`). Número negativo em `limits` = sem teto (grupo, pessoa e campanha, nos três).

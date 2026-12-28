@@ -121,7 +121,7 @@ test("o matcher do middleware usa o mesmo padrão de host, no `missing`", () => 
 });
 
 test("em host do Girumo, os caminhos que a primeira entrada do matcher exclui passam direto", () => {
-  for (const path of ["/login", "/signup", "/forgot-password", "/reset-password/x", "/auth/callback", "/api/p/lead", "/lp", "/lp3"]) {
+  for (const path of ["/login", "/signup", "/forgot-password", "/reset-password/x", "/confirm-email", "/auth/callback", "/api/p/lead", "/lp", "/lp3"]) {
     assert.equal(skipsFirstPartyMiddleware(path), true, path);
   }
   for (const path of ["/", "/painel", "/p/x", "/r/x", "/c/x", "/api/dominio", "/termos"]) {

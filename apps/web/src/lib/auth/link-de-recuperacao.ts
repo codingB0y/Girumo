@@ -11,6 +11,20 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 export const LINKS_POR_HORA = 3;
 const UMA_HORA_MS = 60 * 60_000;
 
+/** A loja mais antiga da pessoa, que leva o registro de um e-mail pedido sem sessão. Sem ela, o e-mail sai do mesmo jeito. */
+export async function lojaDoRegistro(authUserId: string, fluxo: string): Promise<string | null> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("memberships")
+    .select("tenant_id")
+    .eq("user_id", authUserId)
+    .not("accepted_at", "is", null)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (error) console.error(`[auth] ${fluxo}: a loja não foi lida:`, error.code);
+  return data?.tenant_id ?? null;
+}
+
 /**
  * Manda o link de "esqueci a senha", se o e-mail tem conta. Não devolve nada: quem pede nunca fica sabendo se havia uma.
  *
@@ -29,17 +43,6 @@ export async function mandarLinkDeRecuperacao(email: string): Promise<void> {
     return;
   }
 
-  const { data: adesao, error: erroDaAdesao } = await supabase
-    .from("memberships")
-    .select("tenant_id")
-    .eq("user_id", data.user.id)
-    .not("accepted_at", "is", null)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  // Só o registro do envio depende da loja: sem ela, o e-mail sai do mesmo jeito.
-  if (erroDaAdesao) console.error("[auth] esqueci a senha: a loja não foi lida:", erroDaAdesao.code);
-
   const link = `${getAppUrl()}/reset-password#token_hash=${encodeURIComponent(data.properties.hashed_token)}`;
-  await sendEmail({ to: email, ...senhaNovaEmail(link), tenantId: adesao?.tenant_id ?? null, kind: "senha_nova" });
+  await sendEmail({ to: email, ...senhaNovaEmail(link), tenantId: await lojaDoRegistro(data.user.id, "esqueci a senha"), kind: "senha_nova" });
 }

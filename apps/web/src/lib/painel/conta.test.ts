@@ -47,14 +47,10 @@ test("campo intocado não acusa erro; senha curta explica", () => {
   assert.equal(motivoDoBloqueio("name", "Ana"), null);
 });
 
-test("o e-mail só diz que trocou quando trocou de fato", () => {
-  // Mutante: uma frase fixa. A troca de e-mail fica pendente até o link do
-  // endereço novo ser clicado; dizer "atualizado" nesse caso faz o lojista
-  // achar que já pode entrar com o e-mail novo.
+test("o pedido de trocar o e-mail não diz que trocou", () => {
+  // Mutante: "E-mail atualizado." O e-mail de entrada só muda no segundo link.
   assert.equal(mensagemDeSucesso("name"), "Nome atualizado.");
-  assert.match(mensagemDeSucesso("email", true), /link de confirmação/);
-  assert.match(mensagemDeSucesso("email", true), /depois que você confirmar/);
-  assert.equal(mensagemDeSucesso("email", false), "E-mail atualizado.");
+  assert.match(mensagemDeSucesso("email"), /^Mandamos um link para o seu e-mail atual\..*Até lá, você entra com o atual\.$/);
   assert.match(mensagemDeSucesso("password"), /outros aparelhos/);
 });
 
