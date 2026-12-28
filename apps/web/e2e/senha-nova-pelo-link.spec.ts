@@ -1,7 +1,8 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
 
 import { BASE_URL } from "./caminhos";
-import { apagarConta, bancoDeTeste, criarConta, MOTIVO_SEM_CONTA, senhaSorteada, TEM_CONTA_DESCARTAVEL, type ContaDescartavel } from "./conta-descartavel";
+import { apagarConta, bancoDeTeste, criarConta, MOTIVO_SEM_CONTA, senhaSorteada, TEM_CONTA_DESCARTAVEL, URL_SUPABASE, type ContaDescartavel } from "./conta-descartavel";
 import { entrar } from "./sessao-helpers";
 
 /** O link de "esqueci a senha" contra o Auth de verdade: a senha nova encerra as outras entradas, e nada fica no navegador. */
@@ -61,10 +62,10 @@ test.describe("senha nova pelo link", () => {
     await tela.goto(link);
     await expect(tela.getByRole("heading", { name: "Link vencido" })).toBeVisible();
 
-    const velha = await b.request.post("/api/auth/login", { data: { email, password: senha } });
-    expect(velha.status()).toBe(401);
-    await entrar(tela, { email, senha: nova });
-    expect(await quemSou(b)).toBe(200);
+    // Direto no Auth: pela tela, somado aos specs vizinhos, passaria do nosso limite de logins por minuto.
+    const anon = createClient(URL_SUPABASE, process.env.SUPABASE_ANON_KEY ?? "", { auth: { persistSession: false } });
+    expect((await anon.auth.signInWithPassword({ email, password: senha })).error?.code).toBe("invalid_credentials");
+    expect((await anon.auth.signInWithPassword({ email, password: nova })).error).toBeNull();
     await Promise.all([a.close(), b.close()]);
   });
 
