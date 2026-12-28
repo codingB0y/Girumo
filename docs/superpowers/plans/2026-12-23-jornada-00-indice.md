@@ -754,6 +754,8 @@ export type LinhaDoCorte = {
   `medidaDesde`, e o cone diz desde que dia conta as visitas. Ver `apps/web/system/jornada/T9-medida-desde.md`.
 - **Na aba Anúncios, o custo e o retorno do total são das campanhas com gasto** (T8): lá entram cadastros sem campanha no link e de
   campanha de que não se sabe o gasto. `gasto: 0` na linha é campanha da conta sem gasto no período; `null`, campanha que não se conhece.
+  Quem liga o link à campanha é o número do anúncio ou do conjunto, e depois o texto, como no funil (T10,
+  `apps/web/system/jornada/T10-campanha-pelo-numero.md`).
 - `tipos` e o corte `origem` são exclusivos e somam o vendido. `pagina` e `produto` não são: a mesma venda aparece em
   cada um por onde passou. `produto` usa o valor do item; venda sem itens lidos aparece como "itens não lidos".
   `naSacola` sai de `journey_events`, que dura 90 dias: em período maior, conta só o que ainda existe, e a tela avisa.

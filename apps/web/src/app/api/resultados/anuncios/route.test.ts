@@ -58,7 +58,7 @@ const supabase = createServer((req, res) => {
       [status, corpo] = planoCai ? [500, { message: "segredo do banco" }] : [200, [{ journey_enabled: jornadaLigada, plan_features: lista }]];
     }
     else if (chave === "POST /rest/v1/rpc/journey_spend") [status, corpo] = [200, [{ campaign: "C1", cost: 70 }, { campaign: "Só automática", cost: 30 }]];
-    else if (chave === "POST /rest/v1/rpc/journey_rel_match") [status, corpo] = [200, [{ texto: "C1", campanha: null }]];
+    else if (chave === "POST /rest/v1/rpc/journey_rel_match") [status, corpo] = [200, [{ numeros: "", texto: "C1", campanha: null }]];
     else if (chave === "GET /rest/v1/site_captures") [status, corpo] = [200, capturasDoSite];
     else if (chave === "GET /rest/v1/lp_captures") [status, corpo] = [200, capturasDePagina];
     res.setHeader("Content-Type", "application/json");

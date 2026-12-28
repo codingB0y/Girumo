@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { classificarEntrada, type EntradaClassificada } from "./entrada";
+import { classificarEntrada, numerosDoLink, type EntradaClassificada } from "./entrada";
 import type { EntradaDaVisita } from "./pacote";
 
 const entrada = (o: Partial<EntradaDaVisita> = {}): EntradaDaVisita => ({ w: "site", h: "www.lojaexemplo.com.br", p: "/", ...o });
@@ -144,6 +144,25 @@ test("id do anúncio: ad_id da URL e nome|id dão o mesmo", () => {
   assert.deepEqual([curto.anuncio, curto.anuncioId], ["2026", null]);
   const semPagar = ler({ u: { s: "ig", m: "social", n: id } });
   assert.deepEqual([semPagar.tipo, semPagar.anuncio, semPagar.anuncioId], ["organico", id, null]);
+});
+
+test("números do link: o anúncio antes do conjunto, e nome não é número", () => {
+  const anuncio = "120210000000000031";
+  const conjunto = "120210000000000021";
+  const casos: [conteudo: string | null, termo: string | null, esperado: string][] = [
+    [anuncio, conjunto, `${anuncio}|${conjunto}`],
+    [`Vídeo | novo|${anuncio}`, ` ${conjunto} `, `${anuncio}|${conjunto}`],
+    ["Vídeo 1", conjunto, conjunto],
+    [anuncio, "Público frio", anuncio],
+    ["Vídeo 1", "Público frio", ""],
+    ["{{ad.id}}", "{{adset.id}}", ""],
+    ["1".repeat(9), "2".repeat(9), ""],
+    ["1".repeat(26), "2".repeat(26), ""],
+    ["1".repeat(10), "2".repeat(25), `${"1".repeat(10)}|${"2".repeat(25)}`],
+    ["", "", ""],
+    [null, null, ""],
+  ];
+  for (const [conteudo, termo, esperado] of casos) assert.equal(numerosDoLink(conteudo, termo), esperado, `${conteudo} · ${termo}`);
 });
 
 test("macro que chegou sem ser trocada é vazio", () => {
