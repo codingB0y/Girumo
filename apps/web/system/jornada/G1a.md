@@ -40,7 +40,8 @@ Rota `GET /api/cron/anuncios` (contrato acima), tarefa `lib/jornada/gasto/google
   contaId, false)`. Quem decide se a conta soma é a coluna `ad_accounts.counts` (moeda, fuso do Brasil em UTC-3 e
   `included`); a regra não se repete em outro lugar;
 - **nome repetido:** `apontarNome(tenantId, nome, { plataforma, id })` liga o nome a uma campanha e o tira das outras; `null`
-  desfaz. A ordem é: anúncio, `picks`, `keys` (sai sozinha de `known_names`, `name` e do id). `picks` só por essa função;
+  desfaz. A ordem é: anúncio, `picks`, `keys` (sai sozinha de `known_names`, `name` e do id). `picks` só por essa função e
+  pela que aprende com os cliques do Google ([T7](T7-nomes-pelos-cliques.md));
 - **limites do Google:** página fixa de 10.000 linhas (`page_size` é recusado); 15.000 operações por dia no projeto inteiro
   (cada fatia de 7 dias gasta três consultas); linha com todas as métricas zeradas não vem; número inteiro vem como texto e
   zero pode ser omitido; a parte de buscas perdidas vai até 0,9, e acima disso vem 0,9001.

@@ -9,7 +9,7 @@ import { semContato } from "@/lib/jornada/sem-contato";
 import type { ContextoDaTarefa, ResultadoDaTarefa, Tarefa } from "@/lib/jornada/vendas/rodada";
 import { dataValida, somarDias } from "@/lib/resultados/periodo-anuncios";
 import { marcarReautorizar } from "@/lib/stores/googleads-conexoes";
-import { marcarConta } from "@/lib/stores/jornada-gasto";
+import { aprenderNomes, marcarConta } from "@/lib/stores/jornada-gasto";
 import { cliquesSabidos, gravarCliques, preencherPalavras, trocarDias, type Clique } from "@/lib/stores/jornada-palavras";
 
 import { abrir, consultar, id, inteiro, RECONECTAR, registrar, type Aberta } from "./google";
@@ -18,8 +18,9 @@ import { diasDeCliques, fatias, lerEstado, type CliquesLidos } from "./ritmo";
 /**
  * Tarefa `google_palavras`: a palavra comprada de cada clique (um dia por consulta) e o custo por palavra e por termo
  * pesquisado, nas mesmas fatias do gasto. Ontem e hoje primeiro, depois o custo, e o histórico de cliques por último; o
- * passo que o Google recusa não segura os outros. O custo vai sem imposto. Erro daqui não marca a conta como `erro`: o gasto,
- * que é de outra tarefa, segue valendo. Nada do Google vai para log ou tela.
+ * passo que o Google recusa não segura os outros. O custo vai sem imposto. No fim, cada campanha fica com o texto de link que
+ * os cliques provam ser dela. Erro daqui não marca a conta como `erro`: o gasto, que é de outra tarefa, segue valendo. Nada
+ * do Google vai para log ou tela.
  */
 
 /** O formato que `motivoSemDado` deixa passar para a tela. */
@@ -27,7 +28,7 @@ const semCodigo = () => new Error("google_palavras: sem código");
 
 export const DEPS = {
   token: tokenDaLoja as (tenantId: string) => Promise<TokenDaLoja>,
-  pesquisar, marcarReautorizar, marcarConta, cliquesSabidos, gravarCliques, preencherPalavras, trocarDias,
+  pesquisar, marcarReautorizar, marcarConta, cliquesSabidos, gravarCliques, preencherPalavras, trocarDias, aprenderNomes,
 };
 export type DepsDasPalavras = typeof DEPS;
 
@@ -205,6 +206,8 @@ async function rodar(deps: DepsDasPalavras, c: ContextoDaTarefa): Promise<Result
     await deps.marcarConta(tenantId, "google", conta, { status: "reautorizar", erro: RECONECTAR });
     return { feitas, aviso: RECONECTAR };
   }
+  // Só banco, e também com um passo recusado ou o prazo no fim: os cliques já gravados bastam.
+  await deps.aprenderNomes(tenantId);
   if (falhou) throw semCodigo();
   return fim ?? { feitas, aviso: null };
 }

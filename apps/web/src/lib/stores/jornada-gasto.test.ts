@@ -6,7 +6,7 @@ import { after, before, beforeEach, test } from "node:test";
 import type { LinhaDeGasto } from "@/lib/jornada/gasto/casar";
 
 import {
-  apontarNome, contasDeAnuncio, gravarGasto, incluirConta, lojasParaLerGasto, marcarConta, marcarLeitura, palavrasDosCliques, salvarConta,
+  apontarNome, aprenderNomes, contasDeAnuncio, gravarGasto, incluirConta, lojasParaLerGasto, marcarConta, marcarLeitura, palavrasDosCliques, salvarConta,
 } from "./jornada-gasto";
 
 const LOJA = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -172,6 +172,13 @@ test("incluirConta mexe só naquela conta da loja; apontarNome liga e desfaz", a
     { p_tenant: LOJA, p_platform: "google", p_id: "14", p_name: "Kit" },
     { p_tenant: LOJA, p_platform: null, p_id: null, p_name: "Kit" },
   ]);
+});
+
+test("aprenderNomes: só desta loja, devolve quantas campanhas mudaram, e o erro sobe só com o código", async () => {
+  respostas = [[200, 3], [400, { code: "22023", message: "loja invalida Loja Exemplo" }]];
+  assert.equal(await aprenderNomes(LOJA), 3);
+  assert.deepEqual(chamadas.map((c) => [c.caminho, c.corpo]), [["rpc/journey_click_names", { p_tenant: LOJA }]]);
+  await assert.rejects(aprenderNomes(LOJA), /^Error: journey_click_names: 22023$/);
 });
 
 test("salvarConta: moeda ou fuso que não veio não apaga o que já se sabe", async () => {

@@ -747,6 +747,9 @@ export type LinhaDoCorte = {
 - O banco devolve as faixas como números, na ordem de `p_faixas`; o nome entra no servidor.
 - **O retorno é da rede que tem o gasto lido** (T6): venda de rede sem conta em dia não se divide pelo gasto da outra. O
   gasto lançado à mão não diz de que rede é e só aparece no `gasto` da loja.
+- **O nome do link acha a campanha do Google pelos cliques** (T7, `journey_click_names`): 90% dos cliques do texto numa campanha
+  só, e o texto só chega do Google. O que a loja aponta à mão ganha. Período que começa antes de a loja medir não reparte gasto
+  entre as visitas.
 - `tipos` e o corte `origem` são exclusivos e somam o vendido. `pagina` e `produto` não são: a mesma venda aparece em
   cada um por onde passou. `produto` usa o valor do item; venda sem itens lidos aparece como "itens não lidos".
   `naSacola` sai de `journey_events`, que dura 90 dias: em período maior, conta só o que ainda existe, e a tela avisa.

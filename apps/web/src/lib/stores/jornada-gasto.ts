@@ -167,6 +167,16 @@ export async function apontarNome(tenantId: string, nome: string, campanha: { pl
   if (error) throw falha("journey_spend_pick", error);
 }
 
+/**
+ * Liga à campanha do Google o texto de link que só os cliques dela trazem. Devolve quantas campanhas mudaram. O que a loja
+ * apontou à mão fica.
+ */
+export async function aprenderNomes(tenantId: string): Promise<number> {
+  const { data, error } = await getSupabaseAdmin().rpc("journey_click_names", { p_tenant: tenantId });
+  if (error) throw falha("journey_click_names", error);
+  return Number(data);
+}
+
 function avisoDaConta(l: { counts: boolean; included: boolean; currency: string | null; timezone: string | null }): string | null {
   if (l.counts) return null;
   if (!l.included) return "Esta conta está fora da soma. O gasto dela fica guardado.";

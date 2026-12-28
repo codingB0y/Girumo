@@ -50,6 +50,9 @@ select pg_temp.i(300 + v), pg_temp.ta(), pg_temp.i(201), lpad(v::text, 26, '0'),
   (7, '/comprar', null, 'Público amplo', null),
   (8, '/comprar', 'texto-do-link', pg_temp.id(21), '7891234567890'),
   (9, '/comprar', 'Outra', pg_temp.id(28), null)) as x(v, pagina, campanha, conjunto, anuncio);
+-- A loja já media antes do período: sem isso, o gasto não se reparte entre as visitas.
+insert into public.journey_visits (id, tenant_id, visitor_id, visit_key, started_at, surface, landing_host, landing_path, kind, did, pages, origin)
+values (pg_temp.i(310), pg_temp.ta(), pg_temp.i(201), lpad('10', 26, '0'), '2026-11-30 12:00-03', 'site', 'loja-exemplo.com.br', '/comprar', 'direto', '{pagina}', '{loja-exemplo.com.br/comprar}', 'etiqueta');
 
 insert into public.orders (id, tenant_id, phone, value, created_at, source)
 select pg_temp.i(400 + v), pg_temp.ta(), '', 100 * v, '2026-12-11 12:00-03', 'bling' from generate_series(1, 3) as v;

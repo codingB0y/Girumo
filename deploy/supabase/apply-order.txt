@@ -873,3 +873,7 @@ apps/web/supabase/migrations/20261227060000_site_na_frente.sql
 # [Jornada T6]
 # 28/12: journey_report ganha a chave anuncios: gasto, venda, visita e conta de cada rede de anuncio. So corpo de funcao: a baseline nao muda (conta: infra/tests/jornada-retorno-check.sql).
 apps/web/supabase/migrations/20261228130000_jornada_retorno_por_rede.sql
+
+# [Jornada T7]
+# 28/12: a campanha do Google aprende o texto do link pelos cliques: coluna click_names em ad_entities e a funcao journey_click_names; muda o corpo de journey_spend_pick e de journey_rel_visit_cost. Muda a baseline por essa tabela e pela funcao nova (conta: infra/tests/jornada-nomes-dos-cliques-check.sql).
+apps/web/supabase/migrations/20261228160000_jornada_nomes_dos_cliques.sql
