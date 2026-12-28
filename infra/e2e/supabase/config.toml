@@ -54,6 +54,9 @@ token_verifications = 1000
 [auth.email]
 enable_signup = true
 enable_confirmations = false
+# As duas opcoes de troca de senha de producao. Esta e "Secure password change"; a outra ("Require current
+# password when updating") o CLI nao conhece, e quem liga e subir-banco-local.sh.
+secure_password_change = true
 
 [realtime]
 enabled = true

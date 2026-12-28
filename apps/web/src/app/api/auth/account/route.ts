@@ -169,7 +169,8 @@ async function aplicarMudancas(ctx: TenantContext, pedido: PedidoDaConta, sessao
   }
 
   if (pedido.password !== undefined && sessao) {
-    const { error } = await sessao.auth.updateUser({ password: pedido.password });
+    // A atual vai junto: em produção o Supabase recusa a troca sem ela, mesmo com o login de `conferirSenhaAtual` logo antes.
+    const { error } = await sessao.auth.updateUser({ password: pedido.password, current_password: pedido.currentPassword });
     if (error) {
       return NextResponse.json({ error: mensagemDaNovaSenha(error) }, { status: error.status === 429 ? 429 : 400 });
     }
