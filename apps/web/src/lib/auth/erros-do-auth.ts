@@ -81,3 +81,13 @@ export function sessaoDeRecuperacao(metodos: readonly MetodoDeEntrada[], agoraEm
     (m) => typeof m !== "string" && METODOS_DO_LINK.includes(m.method) && agoraEmSegundos - m.timestamp <= JANELA_DA_RECUPERACAO_S,
   );
 }
+
+/** O `amr` de um access token. Não confere a assinatura: no servidor, só depois de o Supabase aceitar o token. */
+export function metodosDoToken(token: string): readonly MetodoDeEntrada[] {
+  try {
+    const { amr } = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) as { amr?: unknown };
+    return Array.isArray(amr) ? amr : [];
+  } catch {
+    return [];
+  }
+}

@@ -2,7 +2,7 @@
  * O pedido que o navegador diz ter vindo de outro site: `Sec-Fetch-Site` presente e diferente de `same-origin`, ou `Origin`
  * presente com host (e porta) diferente do `Host` do pedido. Sem nenhum dos dois (curl, teste, servidor), passa.
  *
- * Usam: o login, o cadastro e as portas do chat, que também exigem o `Origin`. Quem precisa de outra regra tem a sua:
+ * Usam: o login, o cadastro, a senha nova pelo link e as portas do chat, que também exigem o `Origin`. Quem precisa de outra regra tem a sua:
  * `lib/rastreio/rota-publica.ts` (sem `Origin` olha o `Referer`, e compara sem a porta), `lib/modelos/cadastro-rota.ts` (só o
  * `Origin`), `lib/bio/toque.ts` e `lib/bling/homologacao-resposta.ts` (só o `Sec-Fetch-Site`).
  */
@@ -24,10 +24,10 @@ function hostDe(origem: string): string | null {
 }
 
 /**
- * O 403 de uma rota que abre sessão, ou null se o pedido pode seguir. Chamar antes de ler o corpo. O `error` aparece na tela; o
+ * O 403 de uma rota de entrada ou de senha, ou null se o pedido pode seguir. Chamar antes de ler o corpo. O `error` aparece na tela; o
  * aviso mostra um engano, se houver, e por isso não leva IP nem e-mail.
  */
-export function recusarOutroSite(req: Request, rota: "login" | "cadastro"): Response | null {
+export function recusarOutroSite(req: Request, rota: "login" | "cadastro" | "senha nova"): Response | null {
   const motivo = motivoDeOutroSite(req);
   if (!motivo) return null;
   const origem = req.headers.get("origin");

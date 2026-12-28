@@ -232,6 +232,12 @@ Pedido que o navegador diz ter vindo de outro site → `403 { error }`, antes de
 Body `{ email, password }` → valida hash, assina sessão. → `200 { id, name, email }` | `401` | `403` conta CANCELED.
 Grava o registro de acesso. Pedido de outro site → `403 { error }`, como no cadastro.
 
+### POST /api/auth/reset-password  ✅ (público, com o token do link)
+A senha nova pelo link de "esqueci a senha". `Authorization: Bearer <token da sessão do link>`, body `{ password(≥6) }` → `200 { ok: true }`.
+Encerra todas as entradas da pessoa (Supabase e `dz_session`) e apaga `dz_session` e `dz_impersonate` deste navegador. Não abre
+sessão nem grava registro de acesso. Recusas, sempre `{ error }`: `400` senha curta, fácil ou igual à atual (dá para tentar de novo com
+o mesmo link) · `401` sem token ou link vencido · `403` sessão que não nasceu do link, ou pedido de outro site · `429` · `503`.
+
 ### GET /api/plans  ✅ (navegador, sessão)
 → `{ id, code, name, limits, price_cents, stripe_price_id, sort_order }[]`, os ativos, por `sort_order`. `stripe_price_id` nulo = não
 se assina sozinho: é sempre o caso do G (`PERFORMANCE_MAX`). Número negativo em `limits` = sem teto (grupo, pessoa e campanha, nos três).
