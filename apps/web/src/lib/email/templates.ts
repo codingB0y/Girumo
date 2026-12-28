@@ -123,6 +123,43 @@ export function trocaDeEmailNoNovo(link: string): { subject: string; html: strin
   };
 }
 
+// --- Loja criada pelo admin ---
+/** O nome da loja é texto livre: no assunto, que não é HTML, só não pode quebrar a linha nem tomar a caixa de entrada. */
+function nomeNoAssunto(loja: string): string {
+  return Array.from(loja.replace(/[\p{Cc}\s]+/gu, " ").trim()).slice(0, 60).join("");
+}
+
+/** Para quem nunca entrou na Girumo. `loja` é a que o painel da pessoa vai abrir. */
+export function conviteDaLojaEmail(loja: string, link: string): { subject: string; html: string } {
+  return {
+    subject: `Sua loja na ${BRAND.name} está pronta`,
+    html: layout(`
+      <h1 style="margin:0 0 12px;font-size:22px;color:${BRAND_COLORS.volt}">Sua loja está pronta</h1>
+      <p style="margin:0;font-size:15px;color:${BRAND_COLORS.volt};line-height:1.6">
+        A loja <strong>${escapeHtml(loja)}</strong> já está na ${BRAND.name}. Falta só criar a sua senha. O botão vale por 7 dias.
+      </p>
+      ${button("Criar minha senha", escapeHtml(link))}
+      <p style="margin:20px 0 0;font-size:13px;color:${BRAND_COLORS.volt};line-height:1.6">
+        Não esperava este e-mail? Pode ignorar: nada acontece.
+      </p>
+    `),
+  };
+}
+
+/** Para quem já tem conta, e entra com a senha de sempre. */
+export function lojaNaContaEmail(loja: string, appUrl: string): { subject: string; html: string } {
+  return {
+    subject: `A loja ${nomeNoAssunto(loja)} está na sua conta`,
+    html: layout(`
+      <h1 style="margin:0 0 12px;font-size:22px;color:${BRAND_COLORS.volt}">A loja ${escapeHtml(loja)} está na sua conta</h1>
+      <p style="margin:0;font-size:15px;color:${BRAND_COLORS.volt};line-height:1.6">
+        Entre com o e-mail e a senha de sempre.
+      </p>
+      ${button("Entrar", `${appUrl}/login`)}
+    `),
+  };
+}
+
 // --- Convite para a equipe ---
 export function inviteEmail(
   inviterName: string,

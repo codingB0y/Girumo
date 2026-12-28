@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  conviteDaLojaEmail,
+  lojaNaContaEmail,
   broadcastFailedEmail,
   nudgeConnectEmail,
   rastreioProblemaEmail,
@@ -121,4 +123,22 @@ test("troca de e-mail, no endereço novo: o botão e o prazo", () => {
   assert.match(html, new RegExp(`<a href="${link}"[^>]*>Confirmar este e-mail</a>`));
   assert.match(html, /Ele vale por 1 hora\./);
   assert.match(html, /Se não foi você, ignore este e-mail: nada muda\./);
+});
+
+test("convite da loja: o botão, o prazo, e o nome da loja escapado", () => {
+  const link = "https://app.x/accept-invite#codigo=abc.def";
+  const { subject, html } = conviteDaLojaEmail("Loja Exemplo", link);
+  assert.equal(subject, "Sua loja na Girumo está pronta");
+  assert.match(html, /A loja <strong>Loja Exemplo<\/strong> já está na Girumo\. Falta só criar a sua senha\. O botão vale por 7 dias\./);
+  assert.match(html, new RegExp(`<a href="${link}"[^>]*>Criar minha senha</a>`));
+  assert.match(html, /Não esperava este e-mail\? Pode ignorar: nada acontece\./);
+  assert.doesNotMatch(conviteDaLojaEmail(NOME_DE_GRUPO_MALICIOSO, link).html, /<a href="https:\/\/golpe\.x"/);
+});
+
+test("loja nova de quem já tem conta: leva ao login, com o nome escapado no corpo e em uma linha no assunto", () => {
+  const { subject, html } = lojaNaContaEmail("Loja\r\nBcc: x  &  Cia", "https://app.x");
+  assert.equal(subject, "A loja Loja Bcc: x & Cia está na sua conta");
+  assert.match(html, /Entre com o e-mail e a senha de sempre\./);
+  assert.match(html, /<a href="https:\/\/app\.x\/login"[^>]*>Entrar<\/a>/);
+  assert.doesNotMatch(lojaNaContaEmail(NOME_DE_GRUPO_MALICIOSO, "https://app.x").html, /<a href="https:\/\/golpe\.x"/);
 });

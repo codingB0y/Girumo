@@ -126,6 +126,7 @@ export const AUTH_PAGES: readonly string[] = [
   "/forgot-password",
   "/reset-password",
   "/confirm-email",
+  "/accept-invite",
   "/auth/callback",
 ];
 

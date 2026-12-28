@@ -13,6 +13,8 @@ export type EmailKind =
   | "senha_nova"
   | "troca_de_email_atual"
   | "troca_de_email_novo"
+  | "convite_da_loja"
+  | "loja_na_conta"
   | "nudge_connect"
   | "activation"
   | "disconnect"

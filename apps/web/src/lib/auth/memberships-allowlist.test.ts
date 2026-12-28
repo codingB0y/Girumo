@@ -22,6 +22,7 @@ const PERMITIDOS: ReadonlyArray<{ caminho: string; motivo: string }> = [
   { caminho: "app/api/auth/account/", motivo: "conta apagada pelo dono (loja e papel já vêm de getTenantContext): sobrou outro dono na loja?" },
   { caminho: "app/api/auth/signup/", motivo: "cadastro: cria a membership de dono" },
   { caminho: "lib/auth/link-de-recuperacao.ts", motivo: "esqueci a senha e troca de e-mail, sem sessão: a loja que leva o registro do e-mail" },
+  { caminho: "lib/auth/convite-da-loja.ts", motivo: "convite de quem ganhou a loja pelo admin, sem sessão: as lojas da pessoa e o dono da loja" },
   { caminho: "app/api/auth/oauth-complete/", motivo: "login Google: acha ou cria a membership" },
   { caminho: "app/api/cron/emails/", motivo: "cron (CRON_SECRET): acha o dono de cada loja, sem sessão" },
   { caminho: "lib/email/cron-link-parado.ts", motivo: "Job 8 do cron de e-mails (CRON_SECRET, sem sessão): acha o dono da loja do link parado" },
