@@ -61,6 +61,8 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   if (!banco) return;
   await certo("limpar platform_admins", banco.from("platform_admins").delete().in("auth_user_id", [ADMIN, ADMIN_SEM_LOJA].map((a) => a.id).filter(Boolean)));
+  // Sem chave estrangeira: o corte do Sair não some com a conta.
+  await certo("limpar cortes", banco.from("session_revocations").delete().in("auth_user_id", [ADMIN, ADMIN_SEM_LOJA, DONA].map((c) => c.id).filter(Boolean)));
   await certo("limpar lojas", banco.from("organizations").delete().in("id", [DO_ADMIN, PRIMEIRA, SEGUNDA].map((l) => l.id)));
   for (const c of [ADMIN, ADMIN_SEM_LOJA, DONA]) if (c.id) await certo("limpar conta", banco.auth.admin.deleteUser(c.id));
 });
@@ -195,9 +197,9 @@ test("outra pessoa entra no mesmo navegador: não vê o aviso, não volta ao adm
 
   // Mesmo que o cookie da troca sobre.
   await context.addCookies(daTroca);
-  const status = page.waitForResponse((r) => r.url().endsWith("/api/admin/impersonate/status"));
+  expect(await (await context.request.get("/api/admin/impersonate/status")).json()).toEqual({ impersonating: false });
   await page.reload();
-  expect(await (await status).json()).toEqual({ impersonating: false });
+  await expect(page.getByTestId("painel-root")).toBeVisible();
   await expect(page.getByText(/Impersonando/)).toHaveCount(0);
   expect((await context.request.delete("/api/admin/impersonate")).status()).toBe(403);
   expect((await context.cookies()).some((c) => c.name === "dz_impersonate")).toBe(false);
