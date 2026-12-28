@@ -111,6 +111,11 @@ function mundo(
       w.passos.push(`trocar ${tabela}`);
       w.trocas.push({ tabela, conta, de, ate, linhas });
     },
+    aprenderNomes: async (tenantId) => {
+      assert.equal(tenantId, LOJA);
+      w.passos.push("aprender");
+      return 0;
+    },
   };
   return w;
 }
@@ -150,6 +155,27 @@ test("rodada comum: primeiro o que o banco já sabe, depois ontem, hoje e a fati
   ]);
   assert.deepEqual(w.estado, EM_DIA);
   assert.deepEqual([w.marcas, logs], [[], []]);
+});
+
+test("os nomes das campanhas: uma vez, depois de tudo o que foi lido, também quando um passo falha ou o prazo acaba", async () => {
+  const vezes = (w: ReturnType<typeof mundo>) => w.passos.filter((p) => p === "aprender").length;
+  const w = mundo();
+  await w.rodar();
+  assert.deepEqual([w.passos.at(-1), vezes(w)], ["aprender", 1]);
+
+  const recusado = mundo(({ consulta }) => (consulta === "termos" ? erro(400, "UNRECOGNIZED_FIELD") : undefined));
+  await assert.rejects(recusado.rodar());
+  assert.deepEqual([recusado.passos.at(-1), vezes(recusado)], ["aprender", 1]);
+  const semPrazo = mundo();
+  await semPrazo.rodar(() => true);
+  assert.deepEqual([semPrazo.passos.at(-1), vezes(semPrazo)], ["aprender", 1]);
+
+  // Login perdido e cota param a rodada na hora.
+  for (const resposta of [() => erro(401, "OAUTH_TOKEN_REVOKED"), () => erro(429, "RESOURCE_EXHAUSTED")]) {
+    const parado = mundo(resposta);
+    await parado.rodar().catch(() => {});
+    assert.equal(vezes(parado), 0);
+  }
 });
 
 test("Performance Max: clique só com gclid e dia", async () => {

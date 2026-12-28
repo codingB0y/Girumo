@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 
+import { dayBR } from "@/lib/date-br";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
+import { aprenderNomes } from "./jornada-gasto";
 import { cliquesSabidos, gravarCliques, motivosSemPalavra, preencherPalavras, trocarDias } from "./jornada-palavras";
 import { creditarVendas } from "./jornada-vendas";
 
@@ -122,4 +124,29 @@ test("trocarDias não apaga a outra conta da loja", { skip: PULAR }, async () =>
   const linhas = await ler("search_terms_daily", "term, cost", id.lojaA, "term");
   assert.deepEqual(linhas.map((l) => [l.term, Number(l.cost)]), [["blusa", 1.5], ["saia", 1.5], ["vestido", 9]]);
   assert.deepEqual(await ler("search_terms_daily", "term", id.lojaB, "term"), []);
+});
+
+test("a campanha do Google aprende o texto do link pelo clique, e só a da loja do clique", { skip: PULAR }, async () => {
+  // Um dia que o banco ainda conte como recente, seja quando for que o teste rode. A loja B não tem outro clique.
+  const ontem = new Date(Date.now() - 86_400_000);
+  const gclid = `${GCLID}-nome`;
+  for (const loja of [id.lojaA, id.lojaB]) {
+    await inserir("ad_accounts", [{ tenant_id: loja, platform: "google", account_id: "1000000009", currency: "BRL", timezone: "America/Sao_Paulo" }]);
+    await inserir("ad_entities", [{ tenant_id: loja, platform: "google", kind: "campanha", external_id: "99", account_id: "1000000009", name: "Campanha Exemplo" }]);
+  }
+  await inserir("journey_visits", [{
+    tenant_id: id.lojaB, visitor_id: id.daB, visit_key: chave("d"), started_at: ontem.toISOString(), surface: "site", kind: "pago",
+    channel: "Google", campaign: " Nome-do-Link ", did: ["pagina"], origin: "etiqueta", gclid,
+  }]);
+  await gravarCliques(id.lojaB, [
+    { gclid, dia: dayBR(ontem), campanhaId: "99", conjuntoId: null, anuncioId: null, palavra: null, correspondencia: null },
+  ]);
+
+  await aprenderNomes(id.lojaA);
+  assert.equal(await aprenderNomes(id.lojaB), 1);
+  const campanha = async (loja: string) =>
+    (await ler("ad_entities", "external_id, picks, click_names", loja, "external_id")).filter((c) => c.external_id === "99");
+  assert.deepEqual(await campanha(id.lojaB), [{ external_id: "99", picks: ["nome-do-link"], click_names: ["nome-do-link"] }]);
+  assert.deepEqual(await campanha(id.lojaA), [{ external_id: "99", picks: [], click_names: [] }]);
+  assert.equal(await aprenderNomes(id.lojaB), 0);
 });
