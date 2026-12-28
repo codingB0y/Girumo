@@ -17,7 +17,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { log } from "./log.js";
 
 export type HousekeepingSummary = {
-  /** Comandos cujo lease venceu e voltaram para a fila. */
+  /** Comandos cujo lease venceu e voltaram para a fila (mensagem não volta: fecha como "sem confirmação"). */
   requeued: number;
   /** Broadcasts cujo progresso (sent/status) foi reescrito. */
   reconciled: number;
@@ -74,8 +74,8 @@ async function rpcInt(
 
 /**
  * Um ciclo de manutenção. As etapas são independentes; a ordem só reflete
- * causalidade: requeue devolve comandos à fila ANTES do reconciliador contar
- * pendentes (senão um lease vencido apareceria momentaneamente como "acabou").
+ * causalidade: requeue resolve os leases vencidos ANTES do reconciliador contar
+ * pendentes (senão o post ficaria mais um ciclo como "saindo").
  * O aviso ao lotar vem depois das etapas da fila e antes da poda: um erro nele
  * (que sobe, como nas outras etapas) não segura a fila, e pula a poda só neste ciclo
  * — o index avança lastPruneAt apenas quando este ciclo retorna.

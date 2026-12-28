@@ -13,6 +13,9 @@ import { log } from "./log.js";
 import { sendFromCommand, type EngineCommandRow, type SendDeps } from "./send-command.js";
 import { storageSignedUrls } from "./signed-url-cache.js";
 
+/** Esperas entre as tentativas de gravar o desfecho. Pouco, para caber no que sobra do lease depois do envio. */
+const COMPLETE_RETRY_MS = [1_000, 3_000];
+
 /** Deps reais (Supabase + Evolution). Testes usam deps fake. */
 export function makeSendDeps(supabase: SupabaseClient, sender: EvolutionSender): SendDeps {
   // provider_instance_id é estável por instância → cacheia os não-nulos por
@@ -73,13 +76,19 @@ export function makeSendDeps(supabase: SupabaseClient, sender: EvolutionSender):
       if (error) throw new Error(`record_send_failure: ${error.message}`);
     },
 
+    // Sem desfecho gravado o post fecha como "sem confirmação", então vale insistir. Repetir é seguro:
+    // o banco só aceita falha de comando que ainda está em `processing`.
     async completeCommand(commandId, success, errorMessage) {
-      const { error } = await supabase.rpc("complete_engine_command", {
-        target_command_id: commandId,
-        success,
-        error_message: errorMessage ?? null,
-      });
-      if (error) throw new Error(`complete_engine_command: ${error.message}`);
+      for (const waitMs of [...COMPLETE_RETRY_MS, null]) {
+        const { error } = await supabase.rpc("complete_engine_command", {
+          target_command_id: commandId,
+          success,
+          error_message: errorMessage ?? null,
+        });
+        if (!error) return;
+        if (waitMs === null) throw new Error(`complete_engine_command: ${error.message}`);
+        await new Promise((r) => setTimeout(r, waitMs));
+      }
     },
   };
 }
@@ -92,8 +101,8 @@ export type SendTickSummary = {
 
 /**
  * Um ciclo de envio. Lança só se o claim (nível banco) falhar — erro por comando
- * é isolado: falha de negócio fecha o comando; falha de infra no meio (record/
- * complete) deixa o lease expirar e requeue_expired_commands recupera no próximo.
+ * é isolado: falha de negócio fecha o comando; banco fora na hora de gravar o
+ * desfecho deixa o lease expirar e requeue_expired_commands o fecha sem reenviar.
  */
 export async function runSendTick(
   supabase: SupabaseClient,
@@ -120,8 +129,8 @@ export async function runSendTick(
       if (r.status === "fulfilled") {
         log.warn("comando de envio falhou", { command_id: row.command_id, reason: r.value.reason });
       } else {
-        // Infra fora no meio (record/complete): não fecha o comando → lease expira →
-        // requeue no próximo ciclo.
+        // Banco fora: na contagem, o desfecho já ficou gravado; no desfecho, o lease expira e o
+        // comando fecha como "sem confirmação" (a mensagem pode ter saído).
         log.error("envio falhou (infra)", {
           command_id: row.command_id,
           error: r.reason instanceof Error ? r.reason.message : "erro desconhecido",

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import test, { type TestContext } from "node:test";
 
-import { createEvolutionSender, EvolutionSendError } from "./evolution-sender.js";
+import { createEvolutionSender, EvolutionSendError, SEND_TIMEOUT_MS } from "./evolution-sender.js";
 
 type Captured = { url: string; init: RequestInit };
 
@@ -114,4 +116,103 @@ test("sendAudio: POST /message/sendWhatsAppAudio/{instance} com encoding pra sai
     audio: "https://signed.example/a.mp3",
     encoding: true,
   });
+});
+
+// --- saiu ou não saiu? (só quem tem certeza de que não saiu pode tentar de novo) ---
+
+/** Servidor local de verdade: o nome do erro de uma conexão que cai é o do Node, não um inventado aqui. */
+async function withServer(
+  handler: http.RequestListener,
+  run: (baseUrl: string) => Promise<void>,
+): Promise<void> {
+  const server = http.createServer(handler);
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    await run(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+  }
+}
+
+async function sendErrorOf(config: Partial<Parameters<typeof createEvolutionSender>[0]>): Promise<EvolutionSendError> {
+  const sender = createEvolutionSender({ baseUrl: "http://127.0.0.1:1", apiKey: "k", ...config });
+  try {
+    await sender.sendMedia("gr_abc", "12036@g.us", { media: "https://signed.example/v.mp4", mediatype: "video" });
+  } catch (err) {
+    assert.ok(err instanceof EvolutionSendError);
+    return err;
+  }
+  throw new Error("o envio deveria ter falhado");
+}
+
+test("a Evolution não respondeu no prazo: sem confirmação, pode ter saído", async () => {
+  await withServer(
+    () => {}, // recebe o pedido e nunca responde
+    async (baseUrl) => {
+      const err = await sendErrorOf({ baseUrl, timeoutMs: 50 });
+      assert.equal(err.status, 0);
+      assert.equal(err.unconfirmed, true);
+      assert.match(err.message, /TimeoutError/);
+    },
+  );
+});
+
+test("a conexão caiu depois de a Evolution receber o pedido: sem confirmação", async () => {
+  await withServer(
+    (req) => req.resume().on("end", () => req.socket.destroy()),
+    async (baseUrl) => {
+      const err = await sendErrorOf({ baseUrl });
+      assert.equal(err.status, 0);
+      assert.equal(err.unconfirmed, true);
+    },
+  );
+});
+
+test("a Evolution nem estava no ar (porta fechada, nome que não resolve): não saiu, dá para tentar de novo", async () => {
+  let closedUrl = "";
+  await withServer(() => {}, async (baseUrl) => {
+    closedUrl = baseUrl;
+  });
+  const refused = await sendErrorOf({ baseUrl: closedUrl });
+  assert.equal(refused.unconfirmed, false);
+  assert.match(refused.message, /ECONNREFUSED/);
+
+  const noDns = await sendErrorOf({ baseUrl: "http://evolution.invalid" });
+  assert.equal(noDns.unconfirmed, false);
+});
+
+/** Resposta de erro que chega depois de `ms` (relógio falso: o teste não espera de verdade). */
+function respondsAfter(t: TestContext, ms: number, status: number): () => Promise<Response> {
+  return async () => {
+    t.mock.timers.setTime(Date.now() + ms);
+    return new Response("boom", { status });
+  };
+}
+
+test("a Evolution respondeu com erro, na hora ou depois de um minuto: não saiu, dá para tentar de novo", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  for (const status of [400, 429, 500]) {
+    for (const ms of [40, 60_000]) {
+      const err = await sendErrorOf({ fetchImpl: respondsAfter(t, ms, status) });
+      assert.equal(err.status, status);
+      assert.equal(err.unconfirmed, false, `${status} depois de ${ms} ms`);
+    }
+  }
+});
+
+test("502/504 do gateway: na hora é a Evolution reiniciando (tenta de novo); depois de segundos, ela caiu no meio", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  for (const status of [502, 504]) {
+    assert.equal((await sendErrorOf({ fetchImpl: respondsAfter(t, 40, status) })).unconfirmed, false, `${status} na hora`);
+    assert.equal((await sendErrorOf({ fetchImpl: respondsAfter(t, 9_300, status) })).unconfirmed, true, `${status} tarde`);
+  }
+});
+
+test("o prazo padrão do envio passa dos 60 s do Baileys e cabe nos 2 min do lease, com folga para gravar o desfecho", async (t) => {
+  assert.ok(SEND_TIMEOUT_MS > 60_000);
+  assert.ok(SEND_TIMEOUT_MS <= 100_000);
+  const prazo = t.mock.method(AbortSignal, "timeout");
+  await sendErrorOf({ fetchImpl: fakeFetch(new Response("boom", { status: 500 })) });
+  assert.deepEqual(prazo.mock.calls.map((c) => c.arguments), [[SEND_TIMEOUT_MS]]);
 });

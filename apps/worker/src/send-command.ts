@@ -160,14 +160,17 @@ export function isRateLimited(error: unknown): boolean {
 
 /**
  * Processa UM comando de envio. Nunca lança por erro de negócio: cada caminho
- * fecha o comando (completeCommand) e devolve o resultado. Só erros de infra
- * (banco fora no meio) propagam — aí o send-loop deixa o lease expirar e o
- * comando é reenfileirado.
+ * fecha o comando (completeCommand) e devolve o resultado, menos dois, em que não
+ * se sabe se a mensagem saiu: a Evolution não respondeu (`unconfirmed`), e banco
+ * fora na hora de gravar o desfecho, que propaga. Neles o comando fica sem desfecho,
+ * o lease vence e requeue_expired_commands o fecha com aviso, sem mandar de novo:
+ * post faltando dá para postar outra vez, post repetido no grupo não dá para tirar.
+ *
+ * Quando se sabe, o desfecho é gravado mesmo que a contagem (recordSend,
+ * recordSendFailure) falhe; o erro dela propaga depois, para o log.
  *
  * Ordem no caminho feliz: sendText → recordSend (conta/estica o gate) →
- * completeCommand(true). Se completeCommand falhar após o envio, o lease expira e
- * o comando volta à fila: risco de reenvio (at-least-once), aceito e igual ao
- * loop de eventos. record_send antes do complete garante que a janela já contou.
+ * completeCommand(true). record_send antes do complete garante que a janela já contou.
  */
 export async function sendFromCommand(row: EngineCommandRow, deps: SendDeps): Promise<SendOutcome> {
   // claim_send_commands já filtra type e prontidão; estas checagens são defensivas.
@@ -232,7 +235,14 @@ export async function sendFromCommand(row: EngineCommandRow, deps: SendDeps): Pr
     return { status: "failed", reason: "bad-payload" };
   }
 
-  const instanceName = await deps.instanceName(row.instance_id);
+  let instanceName: string | null;
+  try {
+    instanceName = await deps.instanceName(row.instance_id);
+  } catch (err) {
+    // Banco fora antes do envio: nada saiu, então volta para a fila.
+    await deps.completeCommand(row.command_id, false, errMessage(err));
+    return { status: "failed", reason: "instance-lookup" };
+  }
   if (!instanceName) {
     await deps.completeCommand(row.command_id, false, "instância sem provider_instance_id");
     return { status: "failed", reason: "no-provider-name" };
@@ -241,13 +251,17 @@ export async function sendFromCommand(row: EngineCommandRow, deps: SendDeps): Pr
   try {
     await send(instanceName);
   } catch (err) {
-    // Falha de envio real → alimenta o breaker do número + retry/backoff do comando.
+    // O retry/backoff é só de quem não saiu. A falha de envio alimenta o breaker do número nos dois casos.
+    const unconfirmed = err instanceof EvolutionSendError && err.unconfirmed;
+    if (!unconfirmed) await deps.completeCommand(row.command_id, false, errMessage(err));
     await deps.recordSendFailure(row.instance_id, row.tenant_id, isRateLimited(err));
-    await deps.completeCommand(row.command_id, false, errMessage(err));
-    return { status: "failed", reason: "send-error" };
+    return { status: "failed", reason: unconfirmed ? "unconfirmed" : "send-error" };
   }
 
-  await deps.recordSend(row.instance_id, row.tenant_id);
-  await deps.completeCommand(row.command_id, true);
+  try {
+    await deps.recordSend(row.instance_id, row.tenant_id);
+  } finally {
+    await deps.completeCommand(row.command_id, true);
+  }
   return { status: "sent" };
 }

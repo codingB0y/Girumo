@@ -34,6 +34,8 @@ function fakeDeps(
     instanceName?: string | null;
     sendThrows?: Error;
     signedUrl?: string | null;
+    /** Banco falhando só na contagem (record_send / record_send_failure). */
+    recordThrows?: Error;
   } = {},
 ) {
   const calls: Call[] = [];
@@ -64,9 +66,11 @@ function fakeDeps(
     },
     async recordSend(instanceId, tenantId) {
       calls.push({ m: "recordSend", args: [instanceId, tenantId] });
+      if (overrides.recordThrows) throw overrides.recordThrows;
     },
     async recordSendFailure(instanceId, tenantId, rateLimited) {
       calls.push({ m: "recordSendFailure", args: [instanceId, tenantId, rateLimited] });
+      if (overrides.recordThrows) throw overrides.recordThrows;
     },
     async completeCommand(commandId, success, errorMessage) {
       calls.push({ m: "completeCommand", args: [commandId, success, errorMessage] });
@@ -131,12 +135,12 @@ test("envio OK: sendText → recordSend → completeCommand(true)", async () => 
   assert.equal(complete.args[1], true);
 });
 
-test("falha de envio: recordSendFailure (breaker) + completeCommand(false), sem recordSend", async () => {
+test("falha de envio: completeCommand(false) + recordSendFailure (breaker), sem recordSend", async () => {
   const f = fakeDeps({ sendThrows: new Error("Evolution sendText falhou (500)") });
   const out = await sendFromCommand(cmd({ jid: "5511999990002@s.whatsapp.net", text: "oi" }), f.deps);
   assert.equal(out.status, "failed");
   assert.equal(out.reason, "send-error");
-  assert.deepEqual(f.names(), ["instanceName", "sendText", "recordSendFailure", "completeCommand"]);
+  assert.deepEqual(f.names(), ["instanceName", "sendText", "completeCommand", "recordSendFailure"]);
   assert.equal(f.calls.find((c) => c.m === "completeCommand")!.args[1], false);
   assert.equal(f.calls.some((c) => c.m === "recordSend"), false);
 });
@@ -153,6 +157,37 @@ test("falha comum registra rateLimited=false", async () => {
   const out = await sendFromCommand(cmd({ jid: "5511999990002@s.whatsapp.net", text: "oi" }), f.deps);
   assert.equal(out.status, "failed");
   assert.deepEqual(f.calls.find((c) => c.m === "recordSendFailure")!.args, [INSTANCE, TENANT, false]);
+});
+
+test("sem confirmação: alimenta o breaker e não fecha o comando — fechar com falha mandaria o post de novo", async () => {
+  const f = fakeDeps({ sendThrows: new EvolutionSendError(0, "TimeoutError", true) });
+  const out = await sendFromCommand(cmd({ jid: "12036@g.us", text: "oferta" }), f.deps);
+  assert.deepEqual(out, { status: "failed", reason: "unconfirmed" });
+  assert.deepEqual(f.names(), ["instanceName", "sendText", "recordSendFailure"]);
+});
+
+// Sem desfecho gravado, o banco fecha o post como "sem confirmação". O que já se sabe tem que ficar gravado
+// mesmo quando a contagem (janela do anti-ban, breaker) falha.
+for (const [caso, sendThrows, desfecho] of [
+  ["não saiu", new EvolutionSendError(500, "boom"), false],
+  ["saiu", undefined, true],
+] as const) {
+  test(`banco falha só na contagem: fica gravado que ${caso}, uma vez`, async () => {
+    const f = fakeDeps({ sendThrows, recordThrows: new Error("record_send: fetch failed") });
+    await assert.rejects(sendFromCommand(cmd({ jid: "12036@g.us", text: "oferta" }), f.deps), /record_send/);
+    const desfechos = f.calls.filter((c) => c.m === "completeCommand").map((c) => c.args[1]);
+    assert.deepEqual(desfechos, [desfecho]);
+  });
+}
+
+test("banco fora ANTES do envio: nada saiu, então volta para a fila", async () => {
+  const f = fakeDeps();
+  f.deps.instanceName = async () => {
+    throw new Error("instanceName: fetch failed");
+  };
+  const out = await sendFromCommand(cmd({ jid: "12036@g.us", text: "oferta" }), f.deps);
+  assert.deepEqual(out, { status: "failed", reason: "instance-lookup" });
+  assert.deepEqual(f.calls, [{ m: "completeCommand", args: ["cmd-1", false, "instanceName: fetch failed"] }]);
 });
 
 test("isRateLimited: só EvolutionSendError com 429 ou detalhe rate-overlimit", () => {
