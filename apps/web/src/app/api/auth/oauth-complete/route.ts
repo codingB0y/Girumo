@@ -1,10 +1,9 @@
 import { cookies } from "next/headers";
 import { after } from "next/server";
-import { SESSION_COOKIE, signSession, sessionCookieOptions } from "@/lib/auth";
+import { abrirSessao } from "@/lib/auth/abrir-sessao";
 import { buildTenantSlug, resolveDisplayName } from "@/lib/auth/oauth-account";
 import { acceptPendingInvite } from "@/lib/auth/accept-pending-invite";
 import { googleOwnershipProof } from "@/lib/auth/pending-invite";
-import { registrarEntrada } from "@/lib/auth/registro-de-acesso";
 import { getAppUrl } from "@/lib/environment";
 import { getSupabaseAdmin, getSupabaseServerAnon } from "@/lib/supabase/server";
 import { provisionEntrySubscription } from "@/lib/billing/entry-subscription";
@@ -241,11 +240,4 @@ export async function POST(req: Request) {
     { id: authUser.id, name, email, tenantId, role: "owner", created: true },
     { status: 201 },
   );
-}
-
-/** O cookie e o registro de acesso da entrada: as três saídas com sessão passam por aqui. */
-async function abrirSessao(req: Request, authUserId: string, tenantId: string): Promise<void> {
-  const token = await signSession(authUserId);
-  (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions);
-  await registrarEntrada({ authUserId, tenantId, headers: req.headers });
 }

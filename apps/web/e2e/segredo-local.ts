@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -34,4 +35,22 @@ export function segredoDoEnvLocal(nome: string): string | null {
     return null;
   }
   return null;
+}
+
+/**
+ * Réplica do esquema de `lib/auth.ts`: base64url(JSON) + "." + HMAC-SHA256 hex.
+ *
+ * Reimplementado em vez de importado porque `lib/auth.ts` lê AUTH_SECRET no topo
+ * do módulo e o import seria içado para antes de qualquer setup de env. Se o
+ * esquema mudar, os testes que dependem de assinatura válida caem para 400 e
+ * falham aqui — falha ruidosa, que é o que se quer.
+ */
+export function assinar(dados: Record<string, unknown>, segredo: string): string {
+  const payload = Buffer.from(JSON.stringify(dados), "utf8")
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  const sig = createHmac("sha256", segredo).update(payload).digest("hex");
+  return `${payload}.${sig}`;
 }

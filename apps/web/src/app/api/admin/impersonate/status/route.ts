@@ -1,18 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { IMPERSONATE_COOKIE, verifyImpersonate } from "@/lib/auth";
-
-type ImpersonateData = { adminEmail?: string; tenantName?: string; tenantId?: string; startedAt?: string };
+import { currentImpersonation } from "@/lib/admin/current-impersonation";
 
 /**
  * GET — verifica se a sessão atual é uma impersonation
  * Retorna dados do admin ou { impersonating: false }
  */
 export async function GET(req: NextRequest) {
-  const cookie = req.cookies.get(IMPERSONATE_COOKIE)?.value;
-
-  // Só confia no cookie se a assinatura HMAC bater (senão é forjado).
-  const data = await verifyImpersonate<ImpersonateData>(cookie);
-  if (!data) {
+  const data = await currentImpersonation(req.cookies);
+  if (typeof data === "string") {
     return NextResponse.json({ impersonating: false });
   }
 

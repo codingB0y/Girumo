@@ -1,4 +1,4 @@
-/** Validade do cookie de impersonation — o mesmo prazo que o `maxAge` promete ao navegador. */
+/** Validade da troca: os dois cookies dela, no navegador e no servidor. */
 export const IMPERSONATE_MAX_AGE_MS = 2 * 60 * 60 * 1000;
 
 /**

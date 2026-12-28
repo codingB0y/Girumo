@@ -4,6 +4,9 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { ehBancoDeTeste } from "./banco-de-teste";
+import { BASE_URL } from "./caminhos";
+import { assinar, segredoDoEnvLocal } from "./segredo-local";
+import { entrar } from "./sessao-helpers";
 
 /**
  * O admin da Girumo no lugar de uma loja, contra as rotas de verdade: o painel lê e grava a loja da troca, e a do admin fica
@@ -143,4 +146,72 @@ test("admin sem loja, na segunda loja de quem tem duas: a tela é a da segunda",
   const [res] = await Promise.all([salvou(page), resumo(page).click()]);
   expect(res.status()).toBe(200);
   expect((await gravado()).slice(1)).toEqual([true, true]);
+});
+
+const SEGREDO = segredoDoEnvLocal("AUTH_SECRET");
+
+/** Os cookies de uma troca que este admin começou há tantos minutos, na primeira loja da dona. */
+async function comTroca(context: BrowserContext, admin: { id: string }, minutos: number) {
+  const inicio = Date.now() - minutos * 60_000;
+  const valores = {
+    dz_session: { sub: DONA.id, iat: inicio, imp: admin.id, ten: PRIMEIRA.id },
+    dz_impersonate: { adminAuthUserId: admin.id, tenantId: PRIMEIRA.id, tenantName: PRIMEIRA.nome, startedAt: new Date(inicio).toISOString() },
+  };
+  await context.addCookies(Object.entries(valores).map(([name, dados]) => ({ name, value: assinar(dados, SEGREDO as string), url: BASE_URL })));
+}
+const quemSou = async (context: BrowserContext) => {
+  const res = await context.request.get("/api/auth/me");
+  return res.ok() ? (await res.json()).userId : res.status();
+};
+
+test("a troca vale 2 horas, na página e na API", async ({ page, context }) => {
+  test.skip(!SEGREDO, "AUTH_SECRET ausente: sem ele não dá para assinar um cookie que o servidor aceite.");
+  await comTroca(context, ADMIN, 119);
+  expect(await quemSou(context)).toBe(DONA.id);
+  await comTroca(context, ADMIN, 121);
+  expect(await quemSou(context)).toBe(401);
+  await comTroca(context, ADMIN, 121);
+  await page.goto("/painel");
+  await expect(page).toHaveURL(/\/login/);
+});
+
+test("quem deixou de ser admin no meio cai na próxima chamada", async ({ context }) => {
+  test.skip(!SEGREDO, "AUTH_SECRET ausente.");
+  await comTroca(context, ADMIN_SEM_LOJA, 1);
+  expect(await quemSou(context)).toBe(DONA.id);
+  await certo("tirar", banco.from("platform_admins").delete().eq("auth_user_id", ADMIN_SEM_LOJA.id));
+  expect(await quemSou(context)).not.toBe(DONA.id);
+  expect((await context.cookies()).filter((c) => c.name.startsWith("dz_"))).toEqual([]);
+  await certo("devolver", banco.from("platform_admins").insert({ auth_user_id: ADMIN_SEM_LOJA.id, email: ADMIN_SEM_LOJA.email, note: "e2e" }));
+});
+
+test("outra pessoa entra no mesmo navegador: não vê o aviso, não volta ao admin e continua dentro", async ({ page, context }) => {
+  test.skip(!SEGREDO, "AUTH_SECRET ausente.");
+  test.setTimeout(90_000);
+  await comTroca(context, ADMIN, 1);
+  const daTroca = (await context.cookies()).filter((c) => c.name === "dz_impersonate");
+  await entrar(page, { email: DONA.email, senha: SENHA });
+  expect((await context.cookies()).some((c) => c.name === "dz_impersonate")).toBe(false);
+
+  // Mesmo que o cookie da troca sobre.
+  await context.addCookies(daTroca);
+  const status = page.waitForResponse((r) => r.url().endsWith("/api/admin/impersonate/status"));
+  await page.reload();
+  expect(await (await status).json()).toEqual({ impersonating: false });
+  await expect(page.getByText(/Impersonando/)).toHaveCount(0);
+  expect((await context.request.delete("/api/admin/impersonate")).status()).toBe(403);
+  expect((await context.cookies()).some((c) => c.name === "dz_impersonate")).toBe(false);
+  expect(await quemSou(context)).toBe(DONA.id);
+});
+
+/** Por último: encerra as sessões do admin. */
+test("sair no lugar da loja encerra a troca, e não a sessão da pessoa", async ({ context, request }) => {
+  test.skip(!SEGREDO, "AUTH_SECRET ausente.");
+  await comTroca(context, ADMIN, 1);
+  const troca = (await context.cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
+  const daPessoa = `dz_session=${assinar({ sub: DONA.id, iat: Date.now() - 60_000 }, SEGREDO as string)}`;
+  const usar = async (cookie: string) => (await request.get("/api/auth/me", { headers: { cookie } })).status();
+  expect([await usar(troca), await usar(daPessoa)]).toEqual([200, 200]);
+  expect((await request.post("/api/auth/logout", { headers: { cookie: troca } })).status()).toBe(200);
+  expect([await usar(troca), await usar(daPessoa)]).toEqual([401, 200]);
 });

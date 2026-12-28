@@ -1,4 +1,5 @@
 import "server-only";
+import { isPlatformAdmin } from "@/lib/admin/is-platform-admin";
 import type { SessionClaims } from "@/lib/auth";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { isSessionRevoked } from "./session-revocation";
@@ -52,9 +53,11 @@ export async function isRevoked(authUserId: string, issuedAt: number): Promise<b
 /**
  * A sessão deste cookie foi encerrada? Todo leitor do `dz_session` com banco passa por aqui.
  *
- * No lugar de outra pessoa ela é dos dois: cai quando a pessoa encerra as sessões dela e quando o admin encerra as dele.
+ * No lugar de outra pessoa ela é dos dois: cai quando a pessoa encerra as sessões dela e quando o admin encerra as dele. Cai
+ * também quando ele deixa de ser admin, e aqui erro de banco recusa: a troca abre a loja de outra pessoa.
  */
 export async function isSessionEnded({ authUserId, impersonatedBy, issuedAt }: SessionClaims): Promise<boolean> {
-  const donos = impersonatedBy ? [authUserId, impersonatedBy] : [authUserId];
-  return (await Promise.all(donos.map((dono) => isRevoked(dono, issuedAt)))).includes(true);
+  if (!impersonatedBy) return isRevoked(authUserId, issuedAt);
+  const [daPessoa, doAdmin, segueAdmin] = await Promise.all([isRevoked(authUserId, issuedAt), isRevoked(impersonatedBy, issuedAt), isPlatformAdmin(impersonatedBy)]);
+  return daPessoa || doAdmin || !segueAdmin;
 }

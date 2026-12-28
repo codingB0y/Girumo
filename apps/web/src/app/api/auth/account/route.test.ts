@@ -98,6 +98,7 @@ async function atender(req: IncomingMessage, responde: (status: number, dados?: 
   if (url.pathname === "/rest/v1/users") {
     return metodo === "GET" ? responde(200, [{ name: "Dono", email: EMAIL }]) : responde(204);
   }
+  if (url.pathname === "/rest/v1/platform_admins") return responde(200, [{ auth_user_id: "o-admin" }]);
   if (url.pathname === "/rest/v1/session_revocations") return responde(201);
   responde(500, { message: `inesperado: ${metodo} ${url.pathname}` });
 }

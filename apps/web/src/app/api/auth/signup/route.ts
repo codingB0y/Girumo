@@ -1,10 +1,9 @@
 import { cookies } from "next/headers";
 import { after } from "next/server";
 import { FIRST_TOUCH_COOKIE, parseFirstTouch } from "@/lib/analytics/first-touch";
-import { SESSION_COOKIE, signSession, sessionCookieOptions } from "@/lib/auth";
+import { abrirSessao } from "@/lib/auth/abrir-sessao";
 import { acceptPendingInvite, listPendingInvites } from "@/lib/auth/accept-pending-invite";
 import { requiresInviteLink } from "@/lib/auth/pending-invite";
-import { registrarEntrada } from "@/lib/auth/registro-de-acesso";
 import { recusarOutroSite } from "@/lib/security/outro-site";
 import { createSupabaseAnonClient, getSupabaseAdmin } from "@/lib/supabase/server";
 import { provisionEntrySubscription } from "@/lib/billing/entry-subscription";
@@ -149,9 +148,7 @@ export async function POST(req: Request) {
 
     if (acceptanceError) return Response.json({ error: acceptanceError }, { status: 500 });
 
-    const token = await signSession(authUserId);
-    (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions);
-    await registrarEntrada({ authUserId, tenantId: invited.tenant_id, headers: req.headers });
+    await abrirSessao(req, authUserId, invited.tenant_id);
     trackFunnelEvent({
       tenantId: invited.tenant_id,
       userId: authUserId,
@@ -239,9 +236,7 @@ export async function POST(req: Request) {
   // Login num cliente descartável: o cliente admin é compartilhado entre requisições e não
   // pode guardar sessão de usuário (ver getSupabaseAdmin).
   const { data: sessionData } = await createSupabaseAnonClient().auth.signInWithPassword({ email, password });
-  const token = await signSession(authUserId);
-  (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions);
-  await registrarEntrada({ authUserId, tenantId, headers: req.headers });
+  await abrirSessao(req, authUserId, tenantId);
 
   // Funil e e-mail de boas-vindas nao seguram a resposta: a conta ja existe e o
   // usuario ja tem sessao. `after()` roda depois da resposta mas ainda dentro da
