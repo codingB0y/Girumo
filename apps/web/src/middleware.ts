@@ -40,6 +40,8 @@ const RATE_LIMITS: Record<string, number> = {
   "/api/auth/forgot-password": 5,
   // Senha nova pelo link do e-mail: também autentica pelo Bearer no handler. Sobra para errar a senha algumas vezes.
   "/api/auth/reset-password": 10,
+  // Os dois links da troca de e-mail, também sem sessão: o código assinado vai no Bearer, e o teto de envios fica no handler.
+  "/api/auth/confirm-email": 10,
   // Webhook da Evolution: o teto só pega quem NÃO manda o secret certo
   // (`webhookSkipsIpLimit`). Com Upstash o balde é global e a Evolution manda as
   // lojas todas de um IP, então contar o tráfego autenticado aqui fazia dos 300
@@ -364,7 +366,7 @@ export const config = {
   // as que terminam em 404. surfaceForPath as tira do fluxo de auth logo na
   // primeira linha do middleware, antes de qualquer verificação de sessão.
   matcher: [
-    "/((?!login|signup|forgot-password|reset-password|auth/callback|api/p/|lp|_next/static|_next/image|favicon.ico|.*\\.).*)",
+    "/((?!login|signup|forgot-password|reset-password|confirm-email|auth/callback|api/p/|lp|_next/static|_next/image|favicon.ico|.*\\.).*)",
     "/p/:path*",
     "/r/:path*",
     "/c/:path*",

@@ -11,6 +11,8 @@ export type EmailKind =
   | "welcome"
   | "invite"
   | "senha_nova"
+  | "troca_de_email_atual"
+  | "troca_de_email_novo"
   | "nudge_connect"
   | "activation"
   | "disconnect"

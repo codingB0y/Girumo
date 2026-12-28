@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
+import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, test } from "node:test";
+
+import { lerCodigo } from "@/lib/auth/codigo-da-troca-de-email";
 
 /**
  * A rota de verdade — getTenantContext, supabase-js, revogação — contra um
  * Supabase falso em 127.0.0.1 (molde de `api/members/members.test.ts`). O falso
  * responde Auth e PostgREST e registra cada chamada: é isso que prova que a
- * troca de e-mail/senha só acontece depois da senha atual conferida, e nunca
- * pela API de admin.
+ * senha só muda depois da atual conferida, e que o pedido de trocar o e-mail
+ * só manda o link, sem trocar nada.
  */
 
 type Rota = typeof import("./route");
@@ -23,6 +26,14 @@ const chamadas: Chamada[] = [];
 let identidades: Array<{ provider: string }> = [];
 let falhaDoToken: { status: number; code: string } | null = null;
 let falhaDoUpdate: { status: number; code: string } | null = null;
+let falhaDoPedidoDeEmail: { status: number; code: string } | null = null;
+let resendRecusa = false;
+/** Cada teste é uma pessoa: o teto de pedidos por hora mora na memória do processo. */
+let dono = DONO;
+const emails: { to: string; subject: string; html: string }[] = [];
+const logs: string[] = [];
+const fetchOriginal = globalThis.fetch;
+const erroOriginal = console.error;
 let rota: Rota;
 let auth: typeof import("@/lib/auth");
 let revogacao: typeof import("@/lib/auth/session-revocation");
@@ -37,7 +48,7 @@ function lerCorpo(req: IncomingMessage): Promise<Record<string, unknown> | undef
 
 function usuario(extra: Record<string, unknown> = {}) {
   return {
-    id: DONO,
+    id: dono,
     aud: "authenticated",
     email: EMAIL,
     app_metadata: {},
@@ -69,7 +80,11 @@ async function atender(req: IncomingMessage, responde: (status: number, dados?: 
     responde(falha.status, { code: falha.status, error_code: falha.code, msg: `falha ${falha.code}` });
 
   if (url.pathname === "/auth/v1/user" && metodo === "GET") return responde(200, usuario());
-  if (url.pathname === `/auth/v1/admin/users/${DONO}`) return responde(200, usuario());
+  if (url.pathname === `/auth/v1/admin/users/${dono}`) return responde(200, usuario());
+  if (url.pathname === "/auth/v1/admin/generate_link") {
+    if (falhaDoPedidoDeEmail) return erro(falhaDoPedidoDeEmail);
+    return responde(200, usuario({ new_email: corpo?.new_email, action_link: "https://nao-usar.test", hashed_token: "nao-usar", verification_type: "email_change_new" }));
+  }
   if (url.pathname === "/auth/v1/token") {
     if (falhaDoToken) return erro(falhaDoToken);
     if (corpo?.email !== EMAIL || corpo?.password !== SENHA_ATUAL) {
@@ -90,8 +105,7 @@ async function atender(req: IncomingMessage, responde: (status: number, dados?: 
       return erro({ status: 400, code: corpo.current_password ? "current_password_invalid" : "current_password_required" });
     }
     if (falhaDoUpdate) return erro(falhaDoUpdate);
-    // Troca de e-mail segura: o endereço novo fica pendente até o link ser clicado.
-    return responde(200, usuario(corpo?.email ? { new_email: corpo.email } : {}));
+    return responde(200, usuario());
   }
   if (url.pathname === "/auth/v1/logout") return responde(204);
   if (url.pathname === "/rest/v1/memberships") return responde(200, [{ tenant_id: LOJA, role: "owner", modules: [] }]);
@@ -99,7 +113,7 @@ async function atender(req: IncomingMessage, responde: (status: number, dados?: 
     return metodo === "GET" ? responde(200, [{ name: "Dono", email: EMAIL }]) : responde(204);
   }
   if (url.pathname === "/rest/v1/platform_admins") return responde(200, [{ auth_user_id: "o-admin" }]);
-  if (url.pathname === "/rest/v1/session_revocations") return responde(201);
+  if (url.pathname === "/rest/v1/session_revocations" || url.pathname === "/rest/v1/logs") return responde(201);
   responde(500, { message: `inesperado: ${metodo} ${url.pathname}` });
 }
 
@@ -116,6 +130,7 @@ const em = (caminho: string, metodo?: string) =>
 
 /** Nenhuma credencial mudou: nem pelo fluxo do usuário, nem pela API de admin. */
 function nadaMudouNoAuth() {
+  assert.deepEqual(emails, []);
   assert.deepEqual(em("/auth/v1/user", "PUT"), []);
   assert.deepEqual(chamadas.filter((c) => c.caminho.startsWith("/auth/v1/admin/") && c.metodo !== "GET"), []);
   assert.deepEqual(em("/rest/v1/session_revocations"), []);
@@ -128,17 +143,33 @@ before(async () => {
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-do-falso";
   process.env.SUPABASE_ANON_KEY = "anon-do-falso";
   process.env.AUTH_SECRET ??= "segredo-do-teste";
+  process.env.RESEND_API_KEY = "re_chave_falsa";
+  process.env.NEXT_PUBLIC_APP_URL = "https://app.exemplo.test";
+  globalThis.fetch = (async (entrada: RequestInfo | URL, init?: RequestInit) => {
+    const url = entrada instanceof Request ? entrada.url : String(entrada);
+    if (!url.startsWith("https://api.resend.com/")) return fetchOriginal(entrada, init);
+    emails.push(JSON.parse(String(init?.body)));
+    return resendRecusa
+      ? new Response(JSON.stringify({ name: "validation_error", message: "recusado" }), { status: 422 })
+      : new Response(JSON.stringify({ id: "e-1" }), { status: 200 });
+  }) as typeof fetch;
+  console.error = (...partes: unknown[]) => void logs.push(partes.map(String).join(" "));
   rota = await import("./route");
   auth = await import("@/lib/auth");
   revogacao = await import("@/lib/auth/session-revocation");
 });
 
 after(() => {
+  globalThis.fetch = fetchOriginal;
+  console.error = erroOriginal;
   supabase.close();
 });
 
 beforeEach(() => {
-  chamadas.length = 0;
+  chamadas.length = emails.length = logs.length = 0;
+  dono = DONO;
+  resendRecusa = false;
+  falhaDoPedidoDeEmail = null;
   identidades = [{ provider: "email" }];
   falhaDoToken = null;
   falhaDoUpdate = null;
@@ -195,24 +226,71 @@ test("PATCH barrado pelo limite do Supabase ao conferir a senha: 429, não 'senh
   nadaMudouNoAuth();
 });
 
-test("PATCH e-mail com a senha certa: troca pelo fluxo com confirmação, nunca pela API de admin", async () => {
-  const res = await rota.PATCH(pedido("PATCH", { email: " Novo@Loja.test ", currentPassword: SENHA_ATUAL }));
-  assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { ok: true, emailPendente: true });
+const pedirEmail = (email: string) => rota.PATCH(pedido("PATCH", { email, currentPassword: SENHA_ATUAL }));
 
-  const [troca] = em("/auth/v1/user", "PUT");
-  // (o supabase-js junta `code_challenge` nulo ao corpo; o que importa são as credenciais)
-  assert.equal(troca.corpo?.email, "novo@loja.test");
-  assert.equal(troca.corpo?.password, undefined);
-  assert.equal(troca.bearer, "token-descartavel");
-  assert.deepEqual(chamadas.filter((c) => c.caminho.startsWith("/auth/v1/admin/") && c.metodo !== "GET"), []);
-  // Trocar e-mail não derruba ninguém, mas a sessão aberta só para conferir a senha é encerrada
+test("PATCH e-mail com a senha certa: manda o link para o endereço ATUAL, e nada muda ainda", async () => {
+  dono = randomUUID();
+  const res = await pedirEmail(" Novo@Loja.test ");
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true });
+
+  // O Auth fica sabendo qual foi o último endereço pedido, e não troca nem manda nada.
+  const [noAuth] = em("/auth/v1/admin/generate_link");
+  assert.deepEqual([noAuth.corpo?.type, noAuth.corpo?.email, noAuth.corpo?.new_email], ["email_change_new", EMAIL, "novo@loja.test"]);
+  assert.deepEqual(em("/auth/v1/user", "PUT"), []);
+  assert.deepEqual(chamadas.filter((c) => c.metodo === "PUT" || (c.caminho === "/rest/v1/users" && c.metodo !== "GET")), []);
+
+  assert.equal(emails.length, 1);
+  assert.equal(emails[0].to, EMAIL);
+  assert.match(emails[0].html, /novo@loja\.test/);
+  const codigo = /href="https:\/\/app\.exemplo\.test\/confirm-email#codigo=([^"]+)"/.exec(emails[0].html)?.[1];
+  const lido = lerCodigo(decodeURIComponent(codigo ?? ""), process.env.AUTH_SECRET!);
+  assert.deepEqual([lido?.authUserId, lido?.novo, lido?.etapa, lido?.saiDe(EMAIL)], [dono, "novo@loja.test", "atual", true]);
+  assert.doesNotMatch(JSON.stringify(em("/rest/v1/logs").map((c) => c.corpo)) + logs.join(), new RegExp(`${codigo}|${EMAIL}|novo@loja`));
+
+  // Pedir não derruba ninguém, mas a sessão aberta só para conferir a senha é encerrada
   // — só ela (`local`): `global` derrubaria também a sessão deste aparelho.
   assert.deepEqual(em("/rest/v1/session_revocations"), []);
   const [saida] = em("/auth/v1/logout");
   assert.equal(saida?.bearer, "token-descartavel");
   assert.equal(saida?.url.searchParams.get("scope"), "local");
   assert.equal(res.headers.get("set-cookie"), null);
+});
+
+test("PATCH e-mail igual ao atual, de outra conta, inválido ou com o Auth fora: o texto certo, e nenhum e-mail sai", async () => {
+  for (const [novo, falha, status, texto] of [
+    [EMAIL.toUpperCase(), null, 400, "Este já é o e-mail da sua conta."],
+    ["outra@loja.test", { status: 422, code: "email_exists" }, 400, "Este e-mail já é usado por outra conta."],
+    ["ruim<a@loja.test>", { status: 400, code: "validation_failed" }, 400, "E-mail inválido."],
+    ["novo@loja.test", { status: 500, code: "unexpected_failure" }, 503, "Não foi possível trocar o e-mail. Tente de novo."],
+  ] as const) {
+    dono = randomUUID();
+    falhaDoPedidoDeEmail = falha;
+    const res = await pedirEmail(novo);
+    assert.equal(res.status, status, texto);
+    assert.deepEqual(await res.json(), { error: texto });
+  }
+  assert.equal((await pedirEmail(`${"a".repeat(250)}@b.co`)).status, 400);
+  assert.equal(emails.length, 0);
+  assert.doesNotMatch(logs.join("\n"), /@loja/);
+});
+
+test("PATCH e-mail quando o envio falha: erro na tela, nunca 'mandamos'", async () => {
+  dono = randomUUID();
+  resendRecusa = true;
+  const res = await pedirEmail("novo@loja.test");
+  assert.equal(res.status, 503);
+  assert.match(((await res.json()) as { error: string }).error, /não saiu/i);
+});
+
+test("PATCH e-mail: até 3 pedidos por pessoa por hora; outra pessoa segue podendo", async () => {
+  dono = randomUUID();
+  const respostas = [];
+  for (const n of [1, 2, 3, 4]) respostas.push((await pedirEmail(`novo${n}@loja.test`)).status);
+  assert.deepEqual(respostas, [200, 200, 200, 429]);
+  assert.equal(emails.length, 3);
+  dono = randomUUID();
+  assert.equal((await pedirEmail("novo@loja.test")).status, 200);
 });
 
 test("PATCH senha com a senha certa: troca, derruba as outras sessões e mantém este aparelho", async () => {

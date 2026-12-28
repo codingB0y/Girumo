@@ -7,6 +7,7 @@ import { Check, Loader2, Trash2 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/toast";
+import { FalarComAGirumo } from "@/components/painel/plano-com-a-gente";
 import { useRole } from "@/components/painel/role-provider";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/legal";
 import {
@@ -37,6 +38,7 @@ export function ContaVitrine() {
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
   const [emailSalvo, setEmailSalvo] = useState("");
+  const [emailPedido, setEmailPedido] = useState(false);
   const [senha, setSenha] = useState("");
   const [senhaAtual, setSenhaAtual] = useState("");
   const [soGoogle, setSoGoogle] = useState(false);
@@ -66,6 +68,7 @@ export function ContaVitrine() {
     if (comSenhaAtual && !senhaAtual) return;
 
     setSalvando(campo);
+    if (campo === "email") setEmailPedido(false);
     try {
       const res = await fetch("/api/auth/account", {
         method: "PATCH",
@@ -77,13 +80,14 @@ export function ContaVitrine() {
         toast(d.error || "Erro ao salvar.", "error");
         return;
       }
-      toast(mensagemDeSucesso(campo, d.emailPendente === true));
       if (limpaDepoisDeSalvar(campo)) setSenha("");
       if (comSenhaAtual) setSenhaAtual("");
-      // Troca pendente: o e-mail de entrada ainda é o antigo até o link ser clicado.
       if (campo === "email") {
-        if (d.emailPendente === true) setEmail(emailSalvo);
-        else setEmailSalvo(valor.trim().toLowerCase());
+        // O e-mail de entrada ainda é o atual. O aviso fica na tela: diz o que fazer, e o toast some.
+        setEmail(emailSalvo);
+        setEmailPedido(true);
+      } else {
+        toast(mensagemDeSucesso(campo));
       }
     } catch {
       toast("Erro de conexão.", "error");
@@ -145,17 +149,26 @@ export function ContaVitrine() {
         </p>
       </div>
 
-      <Linha
-        campo="email"
-        rotulo="E-mail"
-        tipo="email"
-        autoComplete="email"
-        valor={email}
-        aoMudar={setEmail}
-        faltaSenhaAtual={!senhaAtual}
-        salvando={salvando === "email"}
-        aoSalvar={salvar}
-      />
+      <div>
+        <Linha
+          campo="email"
+          rotulo="E-mail"
+          tipo="email"
+          autoComplete="email"
+          valor={email}
+          aoMudar={setEmail}
+          faltaSenhaAtual={!senhaAtual}
+          salvando={salvando === "email"}
+          aoSalvar={salvar}
+        />
+        <p role="status" className={emailPedido ? "mt-2 text-15 text-volt-950" : "sr-only"}>
+          {emailPedido && mensagemDeSucesso("email")}
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p className="text-13 text-slate-600">Não abre mais o e-mail atual?</p>
+          <FalarComAGirumo sobre="a troca de e-mail" mensagem="Olá! Não abro mais o e-mail da minha conta e preciso trocar." />
+        </div>
+      </div>
       <Linha
         campo="password"
         rotulo="Nova senha"

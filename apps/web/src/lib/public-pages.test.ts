@@ -123,7 +123,7 @@ test("o alias nao redireciona a propria pagina nem rota que nao e publica", () =
 });
 
 test("as telas de autenticacao sao reconhecidas", () => {
-  for (const rota of ["/login", "/signup", "/forgot-password", "/reset-password", "/auth/callback"]) {
+  for (const rota of ["/login", "/signup", "/forgot-password", "/reset-password", "/confirm-email", "/auth/callback"]) {
     assert.ok(isAuthPage(rota), `${rota} precisa ser tela de autenticacao`);
   }
 });

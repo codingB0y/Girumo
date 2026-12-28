@@ -34,6 +34,7 @@ test("nova senha: erros do Supabase saem em português", () => {
 
 test("novo e-mail: endereço de outra conta e limite de envio saem em português", () => {
   assert.equal(mensagemDoNovoEmail({ status: 422, code: "email_exists" }), "Este e-mail já é usado por outra conta.");
+  assert.equal(mensagemDoNovoEmail({ status: 400, code: "validation_failed" }), "E-mail inválido.");
   // Teto de envio de e-mail do Supabase (429): não é culpa do endereço digitado.
   assert.equal(mensagemDoNovoEmail({ status: 429, code: "over_email_send_rate_limit" }), MENSAGEM_DE_LIMITE);
   assert.equal(mensagemDoNovoEmail({ status: 500 }), "Não foi possível trocar o e-mail. Tente de novo.");

@@ -41,6 +41,7 @@ test("paths that merely start with the same letters are not matched", () => {
   assert.equal(surfaceForPath("/painel"), null);
   assert.equal(surfaceForPath("/posts/og"), null);
   assert.equal(surfaceForPath("/reset-password"), null);
+  assert.equal(surfaceForPath("/confirm-email"), null);
   assert.equal(surfaceForPath("/api/p/lead"), null);
 });
 

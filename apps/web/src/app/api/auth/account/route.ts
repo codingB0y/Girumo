@@ -11,9 +11,9 @@ import { SESSION_COOKIE, sessionCookieOptions, signSession } from "@/lib/auth";
 import {
   MENSAGEM_DE_LIMITE,
   mensagemDaNovaSenha,
-  mensagemDoNovoEmail,
   tipoDaFalhaDeLogin,
 } from "@/lib/auth/erros-do-auth";
+import { pedirTrocaDeEmail } from "@/lib/auth/troca-de-email";
 import { revokeSessions } from "@/lib/auth/session-revocation-store";
 import { clientIpFromHeaders } from "@/lib/legal-acceptance";
 import { MINIMO_DA_SENHA, MINIMO_DO_NOME } from "@/lib/painel/conta";
@@ -22,6 +22,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const EMAIL_VALIDO = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+/** O maior endereço que um servidor de e-mail aceita. */
+const MAIOR_EMAIL = 254;
 
 /** No lugar da pessoa, o admin da Girumo não mexe no login dela. O nome pode. */
 const recusaNaTroca = () =>
@@ -89,7 +91,7 @@ async function lerPedido(req: Request): Promise<PedidoDaConta | NextResponse> {
   if (name !== undefined && name.length < MINIMO_DO_NOME) {
     return NextResponse.json({ error: "Nome precisa ter pelo menos 2 caracteres." }, { status: 400 });
   }
-  if (email !== undefined && !EMAIL_VALIDO.test(email)) {
+  if (email !== undefined && (email.length > MAIOR_EMAIL || !EMAIL_VALIDO.test(email))) {
     return NextResponse.json({ error: "E-mail inválido." }, { status: 400 });
   }
   if (password !== undefined && password.length < MINIMO_DA_SENHA) {
@@ -103,12 +105,9 @@ async function lerPedido(req: Request): Promise<PedidoDaConta | NextResponse> {
 
 /**
  * Confere a senha atual abrindo uma sessão num cliente anon descartável — e
- * devolve esse cliente, porque a troca é feita por ele.
+ * devolve esse cliente, porque a troca de senha é feita por ele.
  *
- * Trocar pela API de admin (como era) aplicava o e-mail novo na hora, sem link
- * de confirmação, e não pedia prova nenhuma: quem pegasse uma sessão aberta
- * tomava a conta. O `updateUser` do próprio usuário passa pela "troca segura de
- * e-mail" do Supabase. O cliente é novo por request: o singleton anon guardaria
+ * Sem ela, quem pegasse uma sessão aberta tomava a conta. O cliente é novo por request: o singleton anon guardaria
  * esta sessão e a próxima requisição trocaria a credencial da conta errada.
  */
 async function conferirSenhaAtual(ctx: TenantContext, senha: string): Promise<SupabaseClient | NextResponse> {
@@ -143,14 +142,14 @@ async function conferirSenhaAtual(ctx: TenantContext, senha: string): Promise<Su
  * `session_revocations` derruba todos, e este aparelho ganha um cookie novo,
  * emitido depois do corte.
  */
-async function respostaDaSenhaTrocada({ authUserId }: TenantContext, extra: Record<string, unknown>): Promise<NextResponse> {
+async function respostaDaSenhaTrocada({ authUserId }: TenantContext): Promise<NextResponse> {
   try {
     await revokeSessions(authUserId);
   } catch (error) {
     // Mesmo trato do logout: a senha já mudou e não há como desfazer; o erro fica no log.
     console.error("[account] senha trocada, mas a revogação das sessões falhou:", error);
   }
-  const res = NextResponse.json({ ok: true, ...extra });
+  const res = NextResponse.json({ ok: true });
   res.cookies.set(SESSION_COOKIE, await signSession(authUserId), sessionCookieOptions);
   return res;
 }
@@ -165,14 +164,10 @@ async function aplicarMudancas(ctx: TenantContext, pedido: PedidoDaConta, sessao
     if (error) return NextResponse.json({ error: "Erro ao atualizar nome." }, { status: 500 });
   }
 
-  const extra: Record<string, unknown> = {};
-  if (pedido.email !== undefined && sessao) {
-    const { data, error } = await sessao.auth.updateUser({ email: pedido.email });
-    if (error) {
-      return NextResponse.json({ error: mensagemDoNovoEmail(error) }, { status: error.status === 429 ? 429 : 400 });
-    }
-    // Com a troca segura ligada, o endereço novo fica em `new_email` até o link ser clicado.
-    extra.emailPendente = Boolean(data.user?.new_email);
+  // Só manda o primeiro link: o e-mail de entrada muda no segundo, em `/api/auth/confirm-email`.
+  if (pedido.email !== undefined && sessao && ctx.email) {
+    const falha = await pedirTrocaDeEmail({ authUserId: ctx.authUserId, email: ctx.email, tenantId: ctx.tenantId }, pedido.email);
+    if (falha) return NextResponse.json({ error: falha.error }, { status: falha.status });
   }
 
   if (pedido.password !== undefined && sessao) {
@@ -181,10 +176,10 @@ async function aplicarMudancas(ctx: TenantContext, pedido: PedidoDaConta, sessao
     if (error) {
       return NextResponse.json({ error: mensagemDaNovaSenha(error) }, { status: error.status === 429 ? 429 : 400 });
     }
-    return respostaDaSenhaTrocada(ctx, extra);
+    return respostaDaSenhaTrocada(ctx);
   }
 
-  return NextResponse.json({ ok: true, ...extra });
+  return NextResponse.json({ ok: true });
 }
 
 export async function PATCH(req: Request) {
