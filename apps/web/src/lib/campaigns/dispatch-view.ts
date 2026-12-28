@@ -14,6 +14,12 @@ export type DispatchStatus = "draft" | "scheduled" | "queued" | "running" | "sen
 export type DispatchType = "text" | "image" | "video" | "audio" | "file" | "poll";
 export type DispatchRecurrence = "none" | "daily" | "weekly";
 
+/**
+ * O motivo do post que ninguém confirmou: o comando ficou sem desfecho e pode ter chegado.
+ * Gravado por `app.reconcile_broadcast_progress`; o teste compara com a migração.
+ */
+export const SEM_CONFIRMACAO = "O WhatsApp não confirmou se o post chegou. Olhe no grupo antes de postar de novo.";
+
 export type BroadcastRow = {
   id: string;
   campaign_group_id: string | null;

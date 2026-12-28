@@ -83,6 +83,8 @@ type Mundo = {
   campanhasParadas?: Record<string, string[]>;
   /** Job 9: lojas cujo grupo `g1@g.us` (o das campanhas acima) está com `invite_check = 'broken'`. */
   convitesQuebrados?: string[];
+  /** Job 5: posts `failed` nas últimas 24 h. */
+  postsFalhos?: Array<{ tenant_id: string; name: string; error: string | null }>;
 };
 
 function filtro(url: URL, coluna: string): string | null {
@@ -139,7 +141,7 @@ function mundo(m: Mundo): (chamada: Chamada) => Resposta {
     if (metodo === "GET" && url.pathname.startsWith("/auth/v1/admin/users/")) {
       return { status: 200, corpo: { id: url.pathname.split("/").pop(), email: "dono@loja.test", user_metadata: { name: "Ana" } } };
     }
-    if (rota === "GET /rest/v1/broadcasts") return { status: 200, corpo: [] };
+    if (rota === "GET /rest/v1/broadcasts") return { status: 200, corpo: m.postsFalhos ?? [] };
     if (rota === "GET /rest/v1/campaign_groups") {
       const slugs = m.campanhasParadas?.[filtro(url, "tenant_id") ?? ""] ?? [];
       return { status: 200, corpo: slugs.map((slug) => ({ id: `id-${slug}`, name: slug, slug, group_ids: ["g1@g.us"], metadata: {} })) };
@@ -250,6 +252,20 @@ test("Job 3: número do atendimento caído avisa à parte, só com o Recuperar o
   });
   assert.deepEqual(tentativas("disconnect_privado"), ["com-addon"]);
   assert.deepEqual(tentativas("disconnect"), []);
+});
+
+test("Job 5: post falho gera um e-mail por loja, e a leitura traz o motivo para separar o que não foi confirmado", async () => {
+  // Os textos estão em lib/email/broadcast-failed-copy.test.ts; aqui, a fiação.
+  await rodarCron({
+    postsFalhos: [
+      { tenant_id: "loja-a", name: "Promo", error: null },
+      { tenant_id: "loja-a", name: "Oferta", error: "O WhatsApp não confirmou se o post chegou. Olhe no grupo antes de postar de novo." },
+      { tenant_id: "loja-b", name: "Vídeo", error: null },
+    ],
+  });
+  assert.deepEqual(tentativas("broadcast_failed"), ["loja-a", "loja-b"]);
+  const leitura = chamadas.find((c) => c.metodo === "GET" && c.url.pathname === "/rest/v1/broadcasts");
+  assert.ok(leitura?.url.searchParams.get("select")?.split(",").includes("error"));
 });
 
 test("Job 8: link de campanha parado entra no cron, só para loja com plano valendo", async () => {
