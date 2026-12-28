@@ -5,6 +5,7 @@ import { emitirCodigo, lerCodigo, type CodigoLido, type Etapa, type PedidoDeTroc
 import { mensagemDoNovoEmail, tipoDaFalhaDeLogin } from "@/lib/auth/erros-do-auth";
 import { lojaDoRegistro } from "@/lib/auth/link-de-recuperacao";
 import { sessionsRevokedAt } from "@/lib/auth/session-revocation-store";
+import { levarEmailParaCobranca } from "@/lib/billing/email-da-cobranca";
 import { sendEmail } from "@/lib/email/send";
 import { trocaDeEmailNoAtual, trocaDeEmailNoNovo } from "@/lib/email/templates";
 import { getAppUrl } from "@/lib/environment";
@@ -69,8 +70,11 @@ export async function pedirTrocaDeEmail(
   return saiu ? null : NAO_SAIU;
 }
 
-/** O botão da página: o link do endereço atual manda o segundo; o do novo troca. */
-export async function confirmarTrocaDeEmail(codigo: string | null): Promise<{ etapa: Etapa; email: string } | FalhaDaTroca> {
+/**
+ * O botão da página: o link do endereço atual manda o segundo; o do novo troca.
+ * `depois` recebe o que não deve segurar a resposta: o Stripe pode demorar.
+ */
+export async function confirmarTrocaDeEmail(codigo: string | null, depois: (tarefa: () => Promise<void>) => void): Promise<{ etapa: Etapa; email: string } | FalhaDaTroca> {
   const lido = lerCodigo(codigo, segredo());
   if (!lido) return VENCIDO;
 
@@ -82,7 +86,8 @@ export async function confirmarTrocaDeEmail(codigo: string | null): Promise<{ et
   const atual = data.user?.email;
   // Já trocou, e a resposta se perdeu ou o link foi aberto de novo: "vencido" mandaria pedir uma troca que já aconteceu.
   if (lido.etapa === "novo" && atual?.toLowerCase() === lido.novo) {
-    await atualizarCopia(lido);
+    await atualizarCopias(lido);
+    depois(() => levarEmailParaCobranca(lido));
     return { etapa: "novo", email: lido.novo };
   }
   if (!atual || !lido.saiDe(atual) || data.user?.new_email?.toLowerCase() !== lido.novo) return VENCIDO;
@@ -101,7 +106,9 @@ export async function confirmarTrocaDeEmail(codigo: string | null): Promise<{ et
   if (corte !== null && lido.emitidoEm <= corte) return VENCIDO;
 
   const falha = lido.etapa === "atual" ? await mandarSegundoLink(lido, atual) : await trocar(lido, atual);
-  return falha ?? { etapa: lido.etapa, email: lido.novo };
+  if (falha) return falha;
+  if (lido.etapa === "novo") depois(() => levarEmailParaCobranca(lido));
+  return { etapa: lido.etapa, email: lido.novo };
 }
 
 async function mandarSegundoLink({ authUserId, novo }: CodigoLido, atual: string): Promise<FalhaDaTroca | null> {
@@ -123,12 +130,25 @@ async function trocar({ authUserId, novo }: CodigoLido, atual: string): Promise<
     return NAO_TROCOU;
   }
 
-  await atualizarCopia({ authUserId, novo });
+  await atualizarCopias({ authUserId, novo });
   return null;
 }
 
-/** A cópia que o admin e o convite da equipe leem, em todas as lojas da pessoa: por isso sem `tenant_id`. Falhar não desfaz a troca. */
-async function atualizarCopia({ authUserId, novo }: Pick<CodigoLido, "authUserId" | "novo">): Promise<void> {
-  const copia = await getSupabaseAdmin().from("users").update({ email: novo }).eq("auth_user_id", authUserId);
-  if (copia.error) console.error(`[auth] troca de e-mail: o login de ${authUserId} trocou, mas a cópia em users não:`, copia.error.code);
+/**
+ * O endereço novo onde o banco guarda o da pessoa, em todas as lojas dela: por isso sem `tenant_id`. Sempre pela pessoa, nunca
+ * pelo endereço: o convite pendente para o antigo é da loja que o escreveu, e fica. Uma que falha não desfaz a troca nem
+ * impede as outras; o mesmo link, aberto de novo, refaz as três.
+ */
+async function atualizarCopias({ authUserId, novo }: Pick<CodigoLido, "authUserId" | "novo">): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  const copias = await Promise.all([
+    supabase.from("users").update({ email: novo }).eq("auth_user_id", authUserId),
+    // O que a lista da equipe mostra. Quem entrou sem convite não tem, e continua sem.
+    supabase.from("memberships").update({ invited_email: novo }).eq("user_id", authUserId).not("invited_email", "is", null),
+    supabase.from("platform_admins").update({ email: novo }).eq("auth_user_id", authUserId),
+  ]);
+  for (const [i, tabela] of ["users", "memberships", "platform_admins"].entries()) {
+    const { error } = copias[i];
+    if (error) console.error(`[auth] troca de e-mail: o login de ${authUserId} trocou, mas a cópia em ${tabela} não:`, error.code);
+  }
 }

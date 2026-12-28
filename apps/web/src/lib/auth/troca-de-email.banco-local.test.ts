@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 
+import { comDepois } from "@/test/depois-da-resposta";
 import { createSupabaseAnonClient, getSupabaseAdmin } from "@/lib/supabase/server";
 
 /**
@@ -17,6 +18,8 @@ const NO_GOOGLE = `google-${LOJA}`;
 const email = (quem: string) => `${quem}-${LOJA.slice(0, 8)}@troca-de-email.invalid`;
 const [ATUAL, NOVO] = [email("atual"), email("novo")];
 let id = "";
+/** Outra pessoa da mesma loja, com o endereço antigo escrito nas linhas dela: a troca não pode achar ninguém pelo endereço. */
+let outra = "";
 const emails: { to: string; html: string }[] = [];
 const fetchOriginal = globalThis.fetch;
 
@@ -44,8 +47,14 @@ before(async () => {
     values ('${NO_GOOGLE}', '${id}', 'google', '{"sub":"${NO_GOOGLE}","email":"${ATUAL}","email_verified":true}', now(), now(), now())`);
   assert.ifError((await banco.auth.admin.updateUserById(id, { password: senha })).error);
   assert.ifError((await banco.from("organizations").insert({ id: LOJA, tenant_id: LOJA, name: "Loja Exemplo", slug: `troca-${LOJA.slice(0, 8)}` })).error);
-  assert.ifError((await banco.from("memberships").insert({ tenant_id: LOJA, user_id: id, role: "owner", accepted_at: new Date().toISOString() })).error);
+  assert.ifError((await banco.from("memberships").insert({ tenant_id: LOJA, user_id: id, role: "owner", invited_email: ATUAL, accepted_at: new Date().toISOString() })).error);
   assert.ifError((await banco.from("users").insert({ tenant_id: LOJA, auth_user_id: id, name: "Pessoa do teste", email: ATUAL })).error);
+  const segunda = await banco.auth.admin.createUser({ email: email("outra"), email_confirm: true });
+  assert.ifError(segunda.error);
+  outra = segunda.data.user!.id;
+  assert.ifError((await banco.from("memberships").insert({ tenant_id: LOJA, user_id: outra, role: "admin", invited_email: ATUAL, accepted_at: new Date().toISOString() })).error);
+  assert.ifError((await banco.from("memberships").insert({ tenant_id: LOJA, role: "admin", invited_email: ATUAL })).error);
+  assert.ifError((await banco.from("platform_admins").insert([{ auth_user_id: id, email: ATUAL }, { auth_user_id: outra, email: ATUAL }])).error);
 });
 
 after(async () => {
@@ -54,13 +63,17 @@ after(async () => {
   const banco = getSupabaseAdmin();
   await banco.from("access_records").delete().eq("auth_user_id", id);
   await banco.from("organizations").delete().eq("id", LOJA);
-  if (id) await banco.auth.admin.deleteUser(id);
+  // A linha de admin cai junto, pela FK.
+  for (const pessoa of [id, outra]) if (pessoa) await banco.auth.admin.deleteUser(pessoa);
 });
 
 async function confirmarOUltimo(ultimo = emails.at(-1)!) {
   const codigo = decodeURIComponent(/#codigo=([^"]+)"/.exec(ultimo.html)![1]);
   const { POST } = await import("@/app/api/auth/confirm-email/route");
-  const res = await POST(new Request("http://girumo.test/api/auth/confirm-email", { method: "POST", headers: { authorization: `Bearer ${codigo}` } }));
+  const { resposta: res, depois } = await comDepois(() =>
+    POST(new Request("http://girumo.test/api/auth/confirm-email", { method: "POST", headers: { authorization: `Bearer ${codigo}` } })));
+  // A loja do teste não tem cliente no Stripe: roda até aí, sem chamar ninguém.
+  for (const tarefa of depois) await tarefa();
   return [res.status, await res.json()];
 }
 
@@ -97,6 +110,11 @@ test("conta do Google com senha: troca pelos dois links, e o Google segue ligado
   assert.equal(sql(`select user_id from auth.identities where provider = 'google' and provider_id = '${NO_GOOGLE}'`), id);
   assert.equal(sql(`select email from auth.users where id = '${id}'`), NOVO);
   assert.equal(sql(`select email from public.users where auth_user_id = '${id}'`), NOVO);
+  const adesoes = `select coalesce(user_id::text, 'convite') || ' ' || invited_email from public.memberships where tenant_id = '${LOJA}'`;
+  assert.deepEqual(sql(adesoes).split("\n").sort(), [`${id} ${NOVO}`, `${outra} ${ATUAL}`, `convite ${ATUAL}`].sort());
+  const admins = `select auth_user_id || ' ' || email from public.platform_admins where auth_user_id in ('${id}', '${outra}')`;
+  assert.deepEqual(sql(admins).split("\n").sort(), [`${id} ${NOVO}`, `${outra} ${ATUAL}`].sort());
+  assert.equal(sql(`select count(*) from public.logs where tenant_id = '${LOJA}' and event like 'billing.customer_email.%'`), "0");
   const comONovo = await createSupabaseAnonClient().auth.signInWithPassword({ email: NOVO, password: senha });
   assert.equal(comONovo.data.user?.id, id);
   assert.equal((await createSupabaseAnonClient().auth.signInWithPassword({ email: ATUAL, password: senha })).error?.code, "invalid_credentials");
