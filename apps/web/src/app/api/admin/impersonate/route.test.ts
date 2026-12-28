@@ -79,7 +79,8 @@ test("se a sessão deste navegador não é a da troca, não há aviso nem volta,
   const { signSession } = await import("@/lib/auth");
   const [, daTroca] = doisCookies(await iniciar({ tenantId: LOJA }));
   const deOutroAdmin = { impersonatedBy: CONVIDADA, tenantId: LOJA };
-  for (const outra of [await signSession(CONVIDADA), await signSession(DONA), await signSession(DONA, deOutroAdmin), undefined]) {
+  const emOutraLoja = { impersonatedBy: ADMIN.id, tenantId: OUTRA_LOJA };
+  for (const outra of [await signSession(CONVIDADA), await signSession(DONA), await signSession(DONA, deOutroAdmin), await signSession(DONA, emOutraLoja), undefined]) {
     const { aviso, volta, gravados } = await noNavegador(outra, daTroca);
     assert.equal(aviso, false);
     assert.equal(volta.status, 403);

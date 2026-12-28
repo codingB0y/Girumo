@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, mock, test } from "node:test";
 
+import { MODELOS } from "@/lib/chat/modelos";
 import { noPedido } from "@/test/pedido-do-next";
 import { filtrar, type Linha } from "@/test/postgrest-filtrante";
 
@@ -23,6 +24,11 @@ const HOJE = new Date().toISOString();
 const membro = (user_id: string, tenant_id: string): Linha => ({ id: user_id, user_id, tenant_id, role: "owner", modules: [], accepted_at: ANTES, created_at: ANTES });
 const INSTANCIA = { id: ID, tenant_id: LOJA, name: "Número 1", phone: "5511999990000", purpose: "grupos", status: "connected", provider: "evolution", provider_instance_id: "gr_1", metadata: {}, created_at: ANTES };
 const PEDIDO = { id: ID, tenant_id: LOJA, source: "manual", created_by: DONA, created_at: HOJE, value: 10, phone: "5511999990001", lead_id: null };
+
+const CHAT = {
+  id: ID, tenant_id: LOJA, public_id: "gw_abcdefgh12345678", name: "Chat Exemplo", status: "draft", draft: MODELOS[1].roteiro, published_version: null, appearance: {},
+  settings: { destino: { tipo: "whatsapp", numero: "+5511900000000" } }, allowed_domains: ["loja-exemplo.com.br"], campaign_id: null, rev: 7, created_at: ANTES, updated_at: ANTES,
+};
 
 let tabelas: Record<string, Linha[]> = {};
 const inicial = (): Record<string, Linha[]> => ({
@@ -69,6 +75,7 @@ const servidor = createServer((req, res) => {
     if (onde.startsWith("rpc/")) {
       escritas.push({ onde, corpo: corpo as Linha });
       if (onde === "rpc/create_order_with_items") return responder(PEDIDO);
+      if (onde === "rpc/chat_publicar") return responder(1);
       return responder(onde === "rpc/record_access" ? null : [], 200);
     }
     const linhas = (tabelas[onde] ??= []);
@@ -174,6 +181,7 @@ const SO_REGISTRA: Caso[] = [
   { nome: "criar código de anúncio", rota: () => import("./jornada/codigos-de-anuncio/route"), metodo: "POST", caminho: "/api/jornada/codigos-de-anuncio", corpo: () => ({ plataforma: "meta", campanha: "Campanha Exemplo" }), colunas: [["journey_ad_codes", "created_by"]] },
   { nome: "marcar a origem da venda", rota: () => import("./vendas/[id]/origem/route"), metodo: "POST", caminho: `/api/vendas/${ID}/origem`, corpo: () => ({ declarada: "indicacao" }), colunas: [["journey_sales", "declared_by"]] },
   { nome: "criar chat do site", rota: () => import("./chat-do-site/route"), metodo: "POST", caminho: "/api/chat-do-site", corpo: () => ({ modelo: "simples" }), colunas: [["chat_flows", "created_by"]] },
+  { nome: "publicar chat do site", rota: () => import("./chat-do-site/[id]/publicar/route"), metodo: "POST", caminho: `/api/chat-do-site/${ID}/publicar`, corpo: () => ({ rev: 7 }), banco: (t) => void (t.chat_flows = [CHAT]), colunas: [["rpc/chat_publicar", "p_por"]] },
   { nome: "enviar mídia", rota: () => import("./media/route"), metodo: "POST", caminho: "/api/media", corpo: midia, colunas: [["uploads", "created_by"]] },
   { nome: "declarar a lista de clientes", rota: () => import("./jornada/ajustes/route"), metodo: "PATCH", caminho: "/api/jornada/ajustes", corpo: () => ({ aviso: { lista: true, termosDoGoogle: true } }), banco: (t) => void (t.journey_sites[0].consent = {}), colunas: [["journey_sites", "consent.declarado_por"], ["journey_sites", "consent.termos_google_por"]] },
   { nome: "ligar um público", rota: () => import("./jornada/publicos/route"), metodo: "PATCH", caminho: "/api/jornada/publicos", corpo: () => ({ id: ID, plataforma: "google", ligado: true }), colunas: [["audience_syncs", "enabled_by"]] },

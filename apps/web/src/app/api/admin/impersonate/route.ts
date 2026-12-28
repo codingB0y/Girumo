@@ -219,12 +219,14 @@ export async function DELETE(req: NextRequest) {
     // Derruba as duas pontas: sem isto o acesso revogado seguiria como o lojista.
     // `isPlatformAdmin` também falha fechada em erro do Supabase, então um blip de
     // rede custa um novo login — barato num caminho raro como este.
+    // A dona da loja lê esta linha: o motivo é assunto da Girumo e fica no log do servidor.
+    console.warn(`[admin/impersonate] volta recusada: ${recusa.motivo}`);
     await registrarFim({
       tenant_id: adminData.tenantId ?? LOJA_DA_PLATAFORMA,
       actor_user_id: adminData.adminAuthUserId,
       level: "warn",
       event: "admin.impersonate.revoked",
-      message: `Encerramento de impersonation recusado: ${recusa.motivo}`,
+      message: "Encerramento de impersonation recusado",
       metadata: { admin_user_id: adminData.adminAuthUserId },
     });
 

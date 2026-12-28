@@ -880,7 +880,8 @@ resposta mudou: sem registro, a rota responde igual e o motivo vai para o log.
   `lib/auth/autoria-com-actor.test.ts` reprova leitura nova de `authUserId` sem motivo.
 - `POST /api/admin/impersonate` com `userId` de quem não tem adesão aceita na loja responde `404`. O começo é gravado em `logs` antes
   de qualquer cookie: se não gravar, responde `503 { error }` e a troca não abre.
-- O começo (`admin.impersonate.start`), o fim (`…end`) e a recusa (`…revoked`) ficam em `logs` na loja da troca. O fim que não grava
+- O começo (`admin.impersonate.start`), o fim (`…end`) e a recusa (`…revoked`) ficam em `logs` na loja da troca; o motivo
+  da recusa vai só para o log do servidor. O fim que não grava
   não prende o admin: ele volta do mesmo jeito.
 - Na troca, `POST /api/testimonials` responde `403 { error }`: o depoimento é da pessoa.
 - Na troca, `PATCH /api/auth/account` com e-mail ou senha e `DELETE /api/auth/account` respondem `403 { error }`. O nome pode.
