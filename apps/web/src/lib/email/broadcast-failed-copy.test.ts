@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SEM_CONFIRMACAO } from "@/lib/campaigns/dispatch-view";
-import { broadcastFailedCopy, broadcastFailedNotice, falhasPorLoja } from "./broadcast-failed-copy";
+import { broadcastFailedCopy, broadcastFailedNotice, falhasParaAvisar, falhasPorLoja } from "./broadcast-failed-copy";
 
 test("um envio falho fala no singular", () => {
   const c = broadcastFailedCopy("Igor Toledo", ["Promo de sexta"]);
@@ -83,15 +83,23 @@ test("as duas coisas no mesmo dia: conta cada uma na sua lista", () => {
   assert.match(broadcastFailedNotice(3, 1).body, /Outra ficou sem confirmação: olhe no grupo/);
 });
 
+const post = (tenant_id: string, name: string | null, error: string | null, updated_at = "2026-12-28T13:51:55.12+00:00") => ({ tenant_id, name, error, updated_at });
+
 test("separa, por loja, o que falhou do que o WhatsApp não confirmou", () => {
-  const post = (tenant_id: string, name: string | null, error: string | null) => ({ tenant_id, name, error });
   const lojas = falhasPorLoja([
     post("a", "Promo", "Nenhuma mensagem foi entregue."),
     post("a", "Oferta", SEM_CONFIRMACAO),
     post("b", null, null),
   ]);
-  assert.deepEqual([...lojas], [
+  assert.deepEqual([...lojas].map(([loja, posts]) => [loja, falhasParaAvisar(posts)]), [
     ["a", { falharam: ["Promo"], semConfirmacao: ["Oferta"] }],
     ["b", { falharam: ["mensagem sem nome"], semConfirmacao: [] }],
   ]);
+});
+
+test("o que o último aviso já contou fica de fora do próximo", () => {
+  const posts = [post("a", "Manhã", null), post("a", "Tarde", null, "2026-12-28T18:10:00+00:00")];
+  // O PostgREST responde com "+00:00" e o aviso é gravado com "Z": a comparação é de hora, não de texto.
+  assert.deepEqual(falhasParaAvisar(posts, "2026-12-28T14:07:35.300Z").falharam, ["Tarde"]);
+  assert.deepEqual(falhasParaAvisar(posts, "2026-12-28T18:10:00.000Z").falharam, []);
 });
