@@ -10,6 +10,7 @@ import type {
   ConversasNoPeriodo, Corte, LinhaDoCorte, ModeloDeCredito, RelatorioDaJornada, RespostaDoRelatorio,
   RespostaDosCortes, TipoNoRelatorio,
 } from "./relatorio";
+import { notaDoGasto, retornoDosAnuncios } from "./retorno";
 import type { ChaveDoFunil } from "./tipos";
 
 // ── URL ────────────────────────────────────────────────────────────────────
@@ -207,16 +208,10 @@ export function numerosDaLoja(r: RelatorioDaJornada): CartaoDeNumero[] {
       tom: "neutro",
     },
   ];
-  if (r.gasto === null) return cartoes;
-  const pago = r.tipos.find((t) => t.tipo === "pago")?.valor ?? 0;
-  cartoes.push({
-    nome: "Gasto em anúncio",
-    valor: dinheiro(r.gasto),
-    nota: r.gasto > 0
-      ? `Voltou ${(pago / r.gasto).toLocaleString("pt-BR", UMA_CASA)} vezes nas vendas que vieram de anúncio`
-      : "Nenhum gasto lançado",
-    tom: "neutro",
-  });
+  const retorno = retornoDosAnuncios(r);
+  if (retorno && r.gasto !== null) {
+    cartoes.push({ nome: "Gasto em anúncio", valor: dinheiro(r.gasto), nota: notaDoGasto(retorno), tom: "neutro" });
+  }
   return cartoes;
 }
 

@@ -8,6 +8,7 @@ import { contagem, dinheiro, inteiro, HREF_INTEGRACAO_DO_SITE } from "@/lib/resu
 import { somarDias, type Periodo } from "@/lib/resultados/periodo-anuncios";
 
 import type { LinhaDoCorte, RelatorioDaJornada } from "./relatorio";
+import { resumoDoGasto, retornoDosAnuncios } from "./retorno";
 import { enderecoDeQuemParou, enderecoDosSemOrigem } from "./tela-clientes";
 import { NOME_DO_TIPO } from "./tela-funil";
 
@@ -41,8 +42,8 @@ export type ResumoDaSemana = {
   origens: { nome: string; detalhe: string | null; vendido: number }[];
   /** O passo que mais perde gente; `null` quando não há base para dizer. */
   perda: string | null;
-  /** `null` para quem não tem `ads:manage` e para quem não lançou gasto. */
-  anuncios: { gasto: number; vendido: number; vezes: number | null } | null;
+  /** Gasto, venda e retorno dos anúncios; `null` para quem não tem `ads:manage` e em semana sem gasto. */
+  anuncios: string | null;
   acao: { id: AcaoId; texto: string; rotulo: string; href: string };
 };
 
@@ -207,9 +208,7 @@ export function resumoDaSemana(semana: RelatorioDaJornada, origens: readonly Lin
     .slice(0, 3)
     .map((l) => ({ nome: l.nome, detalhe: detalheDaOrigem(l), vendido: l.vendido }));
   const perda = maiorPerda(semana.faixas);
-  const pago = semana.tipos.find((t) => t.tipo === "pago");
-  const doAnuncio = pago?.valor ?? 0;
-  const { gasto } = semana;
+  const retorno = semana.gasto ? retornoDosAnuncios(semana) : null;
 
   return {
     vendido: semana.vendido,
@@ -217,10 +216,7 @@ export function resumoDaSemana(semana: RelatorioDaJornada, origens: readonly Lin
     comparacao: comparacao(semana),
     origens: tres,
     perda: perda?.texto ?? null,
-    anuncios:
-      gasto !== null && gasto > 0
-        ? { gasto, vendido: doAnuncio, vezes: (pago?.pedidos ?? 0) >= MINIMO ? doAnuncio / gasto : null }
-        : null,
+    anuncios: retorno && resumoDoGasto(retorno, MINIMO),
     acao: escolherAcao(semana, origens, perda?.passo ?? null),
   };
 }

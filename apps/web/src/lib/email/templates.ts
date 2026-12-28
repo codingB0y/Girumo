@@ -634,8 +634,6 @@ export function weeklyReportEmail(
 
 // --- Resumo de segunda da loja com a Jornada ---
 
-const UMA_CASA = { minimumFractionDigits: 1, maximumFractionDigits: 1 } as const;
-
 function blocoDoResumo(titulo: string, conteudo: string): string {
   return `
         <tr><td style="padding:16px 0 0;border-top:1px solid ${BRAND_COLORS.line}">
@@ -690,16 +688,7 @@ export function resumoDaJornadaEmail(
 
   const perda = resumo.perda ? blocoDoResumo("O passo que mais perde gente", paragrafoDoResumo(resumo.perda)) : "";
 
-  const { anuncios } = resumo;
-  const gasto = anuncios
-    ? blocoDoResumo(
-        "Anúncios",
-        paragrafoDoResumo(
-          `Gasto em anúncio: ${dinheiro(anuncios.gasto)}. Vendas que vieram de anúncio: ${dinheiro(anuncios.vendido)}.` +
-            (anuncios.vezes === null ? "" : ` Voltou ${anuncios.vezes.toLocaleString("pt-BR", UMA_CASA)} vezes.`),
-        ),
-      )
-    : "";
+  const gasto = resumo.anuncios ? blocoDoResumo("Anúncios", paragrafoDoResumo(resumo.anuncios)) : "";
 
   const acao = blocoDoResumo(
     "O que fazer amanhã",

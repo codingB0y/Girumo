@@ -92,6 +92,17 @@ test("sem `ads:manage` o cartão do gasto não existe; gasto zero é dito", () =
   assert.equal(numerosDaLoja(relatorio({ gasto: 0 }))[3].nota, "Nenhum gasto lançado");
 });
 
+test("o cartão do gasto mostra todo o gasto, e o retorno só de quem tem conta lida", () => {
+  const anuncios = {
+    google: { conta: true, gasto: 90, vendido: 45, pedidos: 1, visitas: 10 },
+    meta: { conta: null, gasto: 0, vendido: 615, pedidos: 24, visitas: 90 },
+    outra: { conta: null, gasto: 0, vendido: 0, pedidos: 0, visitas: 0 },
+  };
+  const { valor, nota } = numerosDaLoja(relatorio({ anuncios }))[3];
+  assert.match(valor, /^R\$\s100$/);
+  assert.equal(nota, "No Google, voltou pelo menos 0,5 vez. A conta da Meta não está conectada.");
+});
+
 test("com menos de 20 pedidos a origem conhecida sai em reais", () => {
   assert.match(numerosDaLoja(relatorio({ pagos: 4 }))[2].valor, /R\$\s660/);
 });

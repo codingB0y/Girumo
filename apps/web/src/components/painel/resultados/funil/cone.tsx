@@ -3,6 +3,7 @@ import React, { useState, type ReactNode } from "react";
 import Link from "next/link";
 
 import { faixasDoFunil, type RelatorioDaJornada } from "@/lib/jornada/relatorio";
+import { gastoNoCone } from "@/lib/jornada/retorno";
 import { enderecoDeQuemParou } from "@/lib/jornada/tela-clientes";
 import {
   contaDeQuemChamou, custoPorPessoa, dicaDeQuemParou, larguraDaFaixa, passagem, ROTULO_DO_CUSTO,
@@ -93,7 +94,8 @@ export function Cone({
   children: ReactNode;
 }) {
   const [escolhida, setEscolhida] = useState(0);
-  const { faixas, doFunil, gasto, fora } = relatorio;
+  const { faixas, doFunil, fora } = relatorio;
+  const gasto = gastoNoCone(relatorio);
   const quandos = faixasDoFunil(funil).faixas.map((f) => f.quando);
   const nome = relatorio.funis.find((f) => f.chave === funil)?.nome ?? faixasDoFunil(funil).nome;
   const larguras = faixas.map((f) => larguraDaFaixa(f.pessoas, faixas[0].pessoas));
@@ -113,7 +115,7 @@ export function Cone({
         <ol className="mt-4 space-y-0.5">
           {faixas.map((f, n) => {
             const seguiram = passagem(f.pessoas, n === 0 ? null : faixas[n - 1].pessoas);
-            const custo = custoPorPessoa(doFunil.gasto, f.pessoas);
+            const custo = custoPorPessoa(gasto.porPessoa, f.pessoas);
             const conteudo = (
               <>
                 <span
@@ -170,8 +172,7 @@ export function Cone({
             </span>
             <span className="text-13 text-slate-600">
               {contagem(doFunil.pedidos, "pedido", "pedidos")}, contando os em aberto
-              {doFunil.gasto !== null && doFunil.gasto > 0 && ` · ${dinheiro(doFunil.gasto)} em anúncio`}
-              {gasto === 0 && " · sem gasto em anúncio"}
+              {gasto.pe && ` · ${gasto.pe}`}
             </span>
           </p>
         </div>

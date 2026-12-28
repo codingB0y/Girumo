@@ -150,6 +150,34 @@ test("WhatsApp 1 a 1: a tela diz qual conta vale e mostra o tempo da primeira re
   await expect(page.getByText("Chamaram no WhatsApp”")).toHaveCount(0);
 });
 
+test("conta só do Google e venda também da Meta: o retorno é o do Google, e a tela diz o que falta", async ({ page }, info) => {
+  await simular(page, true);
+  const zero = { conta: null, gasto: 0, vendido: 0, pedidos: 0, visitas: 0 };
+  const anuncios: RelatorioDaJornada["anuncios"] = {
+    google: { conta: true, gasto: 1900, vendido: 760, pedidos: 3, visitas: 90 },
+    meta: { ...zero, vendido: 7540, pedidos: 27, visitas: 900 },
+    outra: zero,
+  };
+  await page.route("**/api/jornada/relatorio?*", (r) =>
+    r.fulfill({ json: { periodo: { de: "2026-12-01", ate: "2026-12-30" }, relatorio: { ...relatorio, anuncios } } }),
+  );
+  await page.goto("/painel/resultados", { waitUntil: "load" });
+  await expect(page.getByRole("region", { name: "Resumo da loja toda" }))
+    .toContainText("No Google, voltou pelo menos 0,4 vez. A conta da Meta não está conectada.");
+  const cone = page.getByRole("region", { name: "Funil: Loja toda" });
+  await expect(cone).toContainText("em anúncio, sem o gasto da Meta");
+  await expect(cone).not.toContainText("por visitante");
+  // Três pedidos do Google na semana: o gasto e a venda saem, e a razão não.
+  const semana = page.getByRole("region", { name: "Resumo da semana" });
+  await expect(semana).toContainText("Vendas que vieram de anúncio do Google");
+  await expect(semana).not.toContainText("Voltou");
+  for (const largura of [390, 768, 1280]) {
+    await page.setViewportSize({ width: largura, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `sobra em ${largura}`).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: info.outputPath(`funil-so-google-${largura}.png`), fullPage: true });
+  }
+});
+
 test("sem visita medida, com venda pelo código do anúncio: aviso em cima, números e tabela", async ({ page }, info) => {
   await simular(page, true);
   await page.route("**/api/jornada/status", (r) => r.fulfill({ json: { enabled: true, temVisita: false } }));

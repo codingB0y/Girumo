@@ -112,12 +112,13 @@ test("maior perda: o passo em que a menor parte segue, em números", () => {
 });
 
 test("anúncios: só com gasto; o número de vezes só com 5 pedidos de anúncio", () => {
-  const tipos = [{ tipo: "pago" as const, valor: 640, pedidos: 6 }, { tipo: "organico" as const, valor: 360, pedidos: 4 }];
-  assert.equal(resumoDaSemana(relatorio({ tipos }), []).anuncios, null);
-  assert.equal(resumoDaSemana(relatorio({ tipos, gasto: 0 }), []).anuncios, null);
-  assert.deepEqual(resumoDaSemana(relatorio({ tipos, gasto: 200 }), []).anuncios, { gasto: 200, vendido: 640, vezes: 3.2 });
-  const poucas = [{ tipo: "pago" as const, valor: 640, pedidos: 1 }];
-  assert.deepEqual(resumoDaSemana(relatorio({ tipos: poucas, gasto: 200 }), []).anuncios, { gasto: 200, vendido: 640, vezes: null });
+  const tipos = (pedidos: number) => [{ tipo: "pago" as const, valor: 640, pedidos }, { tipo: "organico" as const, valor: 360, pedidos: 4 }];
+  const anuncios = (muda: Partial<RelatorioDaJornada>) => resumoDaSemana(relatorio({ tipos: tipos(5), ...muda }), []).anuncios;
+  assert.equal(anuncios({ gasto: null }), null);
+  assert.equal(anuncios({ gasto: 0 }), null);
+  const numeros = "Gasto em anúncio: R$ 200. Vendas que vieram de anúncio: R$ 640.";
+  assert.equal(limpo(anuncios({ gasto: 200 })!), `${numeros} Voltou 3,2 vezes.`);
+  assert.equal(limpo(anuncios({ gasto: 200, tipos: tipos(4) })!), numeros);
 });
 
 const acao = (muda: Partial<RelatorioDaJornada>, origens: LinhaDoCorte[] = []) =>
