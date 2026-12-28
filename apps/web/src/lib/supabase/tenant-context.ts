@@ -5,6 +5,7 @@ import { IMPERSONATE_COOKIE, SESSION_COOKIE, parseSession, readSignedSession, re
 import { MENSAGEM_BLOQUEIO, parseModulos, podeAcessar, type ModuloOpcional } from "@/lib/auth/modulos";
 import { registrarUso } from "@/lib/auth/registro-de-acesso";
 import { isSessionEnded } from "@/lib/auth/session-revocation-store";
+import { COBRANCA_TRAVADA_NA_TROCA, travaDaCobranca } from "@/lib/billing/trava-na-troca";
 import type { TenantRole } from "@/lib/permissions";
 
 export type TenantContext = {
@@ -141,13 +142,21 @@ export async function getTenantContext(req: Request): Promise<TenantContext> {
     throw new Response("Tenant nao encontrado ou sem permissao.", { status: 403 });
   }
 
+  const { pathname } = new URL(req.url);
+
+  // No lugar da loja, o admin vê a cobrança e não mexe nela, qualquer que seja o papel da pessoa. Vale para a rota de cobrança
+  // criada amanhã. Em JSON porque é o `error` que as telas mostram.
+  if (claims?.impersonatedBy && travaDaCobranca(pathname, req.method)) {
+    throw Response.json({ error: COBRANCA_TRAVADA_NA_TROCA }, { status: 403 });
+  }
+
   const modules = parseModulos(membership.modules);
 
   // Guard de módulo (spec acesso-vendedora §1). Para `seller`, rota fora do mapa
   // de `lib/auth/modulos.ts` é 403 — inclusive a criada amanhã. Os outros papéis
   // passam direto. `modules` é lido a cada request: o dono muda o acesso e vale
   // na próxima chamada dela, sem cache.
-  if (!podeAcessar({ role: membership.role, modules }, new URL(req.url).pathname, req.method)) {
+  if (!podeAcessar({ role: membership.role, modules }, pathname, req.method)) {
     throw new Response(MENSAGEM_BLOQUEIO, { status: 403 });
   }
 

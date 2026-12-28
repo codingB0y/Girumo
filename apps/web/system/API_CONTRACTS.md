@@ -872,6 +872,9 @@ resposta mudou: sem registro, a rota responde igual e o motivo vai para o log.
   (`lib/supabase/troca-no-navegador.ts`). Porta de entrada nova tira a marca (`setImpersonating(false)`).
 - `POST /api/admin/impersonate` com `userId` de quem não tem adesão aceita na loja responde `404`.
 - Na troca, `PATCH /api/auth/account` com e-mail ou senha e `DELETE /api/auth/account` respondem `403 { error }`. O nome pode.
+- Na troca, todo pedido a `/api/billing/*` que não seja `GET` ou `HEAD` responde `403 { error }`, antes do Stripe e do banco; as leituras
+  continuam. A regra mora em `getTenantContext` (`lib/billing/trava-na-troca.ts`): rota nova de cobrança que passa por ele já nasce
+  travada, e `api/billing/na-troca.test.ts` reprova a que não passar.
 - A sessão com `imp` é dos dois: cai quando a pessoa encerra as sessões dela, quando o admin encerra as dele e quando ele deixa de
   ser admin; se o banco não responder se ele é admin, cai também (`isSessionEnded`,
   em `lib/auth/session-revocation-store.ts`; leitor novo do `dz_session` passa por ele).

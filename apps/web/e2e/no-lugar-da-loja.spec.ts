@@ -63,6 +63,7 @@ test.afterAll(async () => {
   await certo("limpar platform_admins", banco.from("platform_admins").delete().in("auth_user_id", [ADMIN, ADMIN_SEM_LOJA].map((a) => a.id).filter(Boolean)));
   // Sem chave estrangeira: o corte do Sair não some com a conta.
   await certo("limpar cortes", banco.from("session_revocations").delete().in("auth_user_id", [ADMIN, ADMIN_SEM_LOJA, DONA].map((c) => c.id).filter(Boolean)));
+  await certo("limpar assinaturas", banco.from("subscriptions").delete().in("tenant_id", [DO_ADMIN, PRIMEIRA].map((l) => l.id)));
   await certo("limpar lojas", banco.from("organizations").delete().in("id", [DO_ADMIN, PRIMEIRA, SEGUNDA].map((l) => l.id)));
   for (const c of [ADMIN, ADMIN_SEM_LOJA, DONA]) if (c.id) await certo("limpar conta", banco.auth.admin.deleteUser(c.id));
 });
@@ -204,6 +205,45 @@ test("outra pessoa entra no mesmo navegador: não vê o aviso, não volta ao adm
   expect((await context.request.delete("/api/admin/impersonate")).status()).toBe(403);
   expect((await context.cookies()).some((c) => c.name === "dz_impersonate")).toBe(false);
   expect(await quemSou(context)).toBe(DONA.id);
+});
+
+const NA_TROCA = /^Você está no lugar da loja: a cobrança é da pessoa/;
+
+test("na troca, Gerenciar cobrança e cancelar só mostram o aviso; na própria loja, o botão segue adiante", async ({ page, context }) => {
+  test.skip(!SEGREDO, "AUTH_SECRET ausente.");
+  test.setTimeout(120_000);
+  const { data: plano } = await certo("plano", banco.from("plans").select("id").eq("code", "GROWTH").single());
+  await certo("assinaturas", banco.from("subscriptions").insert([DO_ADMIN, PRIMEIRA].map((l) => ({ tenant_id: l.id, plan_id: plano!.id, status: "active" }))));
+  const doPortal = () => page.waitForResponse((r) => r.url().endsWith("/api/billing/portal"));
+  const avisoDaTela = page.getByRole("alert").filter({ hasText: /\S/ });
+
+  // Pelo cookie, sem passar pela tela: o login tem teto por minuto, e este arquivo já entra quatro vezes com a do setup.
+  await comTroca(context, ADMIN, 1);
+  await page.goto("/painel/configuracoes?secao=plano");
+  const gerenciar = page.getByRole("button", { name: "Gerenciar cobrança" });
+  let [res] = await Promise.all([doPortal(), gerenciar.click()]);
+  expect(res.status()).toBe(403);
+  await expect(avisoDaTela.filter({ hasText: NA_TROCA })).toBeVisible();
+  await expect(page).toHaveURL(/\/painel\/configuracoes\?secao=plano/);
+
+  await page.goto("/painel/configuracoes/cancelar");
+  await page.getByLabel("O que podemos melhorar?").fill("Motivo de exemplo");
+  await page.getByRole("button", { name: "Quero cancelar mesmo assim" }).click();
+  [res] = await Promise.all([doPortal(), page.getByRole("button", { name: "Confirmar cancelamento" }).click()]);
+  expect(res.status()).toBe(403);
+  await expect(avisoDaTela.filter({ hasText: NA_TROCA })).toBeVisible();
+  await expect(page).toHaveURL(/\/configuracoes\/cancelar$/);
+  const { data: motivos } = await certo("motivos", banco.from("logs").select("id").eq("tenant_id", PRIMEIRA.id).eq("event", "billing.churn.reason"));
+  expect(motivos).toEqual([]);
+  expect(context.pages()).toHaveLength(1);
+
+  await page.getByRole("button", { name: "Voltar ao Admin" }).click();
+  await expect(page.locator(".admin-root")).toBeVisible({ timeout: 30_000 });
+  await page.goto("/painel/configuracoes?secao=plano");
+  [res] = await Promise.all([doPortal(), gerenciar.click()]);
+  // Esta loja não tem cliente no Stripe: a recusa é da rota, depois da trava.
+  expect(res.status()).toBe(404);
+  await expect(avisoDaTela.filter({ hasText: "Cliente Stripe nao encontrado" })).toBeVisible();
 });
 
 /** Por último: encerra as sessões do admin. */
