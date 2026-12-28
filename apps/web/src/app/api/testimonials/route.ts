@@ -10,6 +10,10 @@ export async function POST(req: Request) {
   if (!sessao) {
     return Response.json({ error: "Não autenticado." }, { status: 401 });
   }
+  // O texto e a autorização de publicar saem com o nome da pessoa: o admin da Girumo não os dá por ela.
+  if (sessao.impersonatedBy) {
+    return Response.json({ error: "Você está no lugar da loja: o depoimento é da pessoa, e só ela manda." }, { status: 403 });
+  }
 
   let body: { quote?: string; rating?: number; consentPublic?: boolean };
   try {

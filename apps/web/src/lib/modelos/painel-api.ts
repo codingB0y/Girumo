@@ -126,11 +126,12 @@ export const semModelo = (): Response => recusa("O modelo desta página não est
 /**
  * Sessão, loja e liberação das páginas prontas. A vendedora para no guard de módulo do `getTenantContext`
  * (`/api/site` não está em `lib/auth/modulos.ts`). Loja com `site_enabled` desligado recebe 404.
+ * `autor` é quem publica ou testa: na troca, o admin da Girumo.
  */
-export async function lojaDoSite(req: Request): Promise<{ tenantId: string; userId: string | null } | Response> {
+export async function lojaDoSite(req: Request): Promise<{ tenantId: string; autor: string | null } | Response> {
   try {
-    const { tenantId, authUserId } = await getRouteTenantContext(req, { allowEngine: false });
-    return (await getSiteEnabled(tenantId)) ? { tenantId, userId: authUserId } : naoAchou();
+    const { tenantId, actorUserId } = await getRouteTenantContext(req, { allowEngine: false });
+    return (await getSiteEnabled(tenantId)) ? { tenantId, autor: actorUserId } : naoAchou();
   } catch (e) {
     if (e instanceof Response) return e;
     console.error(`[api/site] sessão: ${(e as Error).message}`);
@@ -157,7 +158,7 @@ export async function pedidoDeEscrita<T>(
   id: string,
   corpo: z.ZodType<T>,
   max: number,
-): Promise<{ tenantId: string; userId: string | null; corpo: T } | Response> {
+): Promise<{ tenantId: string; autor: string | null; corpo: T } | Response> {
   const loja = await lojaDoSite(req);
   if (loja instanceof Response) return loja;
   if (!UUID_RE.test(id)) return naoAchou();

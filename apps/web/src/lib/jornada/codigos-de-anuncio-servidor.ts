@@ -67,7 +67,7 @@ const mudanca = z
 
 const ERRO_DO_CORPO = "Confira a campanha (até 200 letras) e a mensagem (até 300).";
 
-type Loja = { tenantId: string; userId: string | null };
+type Loja = { tenantId: string; autor: string | null };
 
 async function loja(req: Request): Promise<Loja | Response> {
   const ctx = await getRouteTenantContext(req, { allowEngine: false });
@@ -75,7 +75,7 @@ async function loja(req: Request): Promise<Loja | Response> {
   if (!(await getJourneyEnabled(ctx.tenantId))) return recusa(NAO_ENCONTRADO, 404);
   if (!hasPermission(ctx.role, "ads:manage")) return recusa("Sem permissão para esta ação.", 403);
   const limitado = await limiteDaLoja("jornada", ctx.tenantId, POR_MINUTO);
-  return limitado ?? { tenantId: ctx.tenantId, userId: ctx.authUserId };
+  return limitado ?? { tenantId: ctx.tenantId, autor: ctx.actorUserId };
 }
 
 async function comLoja(req: Request, onde: string, mensagem: string, faz: (l: Loja) => Promise<Response>): Promise<Response> {
@@ -109,7 +109,7 @@ export function listar(req: Request): Promise<Response> {
 }
 
 export function criar(req: Request): Promise<Response> {
-  return comLoja(req, "POST", "Não deu para criar o código.", async ({ tenantId, userId }) => {
+  return comLoja(req, "POST", "Não deu para criar o código.", async ({ tenantId, autor }) => {
     const lido = novo.safeParse(await req.json().catch(() => null));
     if (!lido.success) return recusa(ERRO_DO_CORPO);
     if ((await store.codigosDaLoja(tenantId)).length >= CODIGOS_POR_LOJA) {
@@ -120,7 +120,7 @@ export function criar(req: Request): Promise<Response> {
     for (let i = 0; i < SORTEIOS; i++) {
       const codigo = codigoCurto(novaChave((n) => randomBytes(n)));
       if (await store.codigoDeVisitante(tenantId, codigo)) continue;
-      if (await store.inserirCodigo(tenantId, codigo, dados, userId)) return resposta({ codigo }, 201);
+      if (await store.inserirCodigo(tenantId, codigo, dados, autor)) return resposta({ codigo }, 201);
     }
     throw new Error("sem código livre");
   });

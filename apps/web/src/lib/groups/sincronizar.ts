@@ -58,8 +58,10 @@ export type OpcoesDoSync = {
   somenteContagem: boolean;
   /** Instância escolhida no painel; sem ela, a primeira conectada. */
   instanceId?: string;
-  /** Quem pediu, para `logs` e funil. Nulo quando é o worker. */
+  /** Quem pediu, para `logs`: na troca, o admin da Girumo. Nulo quando é o worker. */
   actorUserId?: string | null;
+  /** De quem é o marco do funil: a pessoa da loja, também na troca. */
+  userId?: string | null;
   /**
    * Quem roda o que fica para depois da resposta (participantes e comunidades).
    * A rota não passa nada e usa o `after` do Next; só o teste passa outro,
@@ -79,6 +81,7 @@ type LinhaDoSync = GrupoDoProvedor;
 type Leitura = {
   tenantId: string;
   actorUserId: string | null;
+  userId: string | null;
   depois: (tarefa: () => Promise<void>) => void;
   instance: Instance;
   remoteGroups: EvolutionGroup[];
@@ -139,6 +142,7 @@ export async function sincronizarGrupos(tenantId: string, opts: OpcoesDoSync): P
     const leitura = await lerGrupos({
       tenantId,
       actorUserId,
+      userId: opts.userId ?? null,
       depois: opts.depois ?? after,
       instance,
       remoteGroups,
@@ -154,7 +158,7 @@ export async function sincronizarGrupos(tenantId: string, opts: OpcoesDoSync): P
 
 /** Contagem e admins de cada grupo que administramos — a parte que os dois modos gravam. */
 async function lerGrupos(
-  base: Pick<Leitura, "tenantId" | "actorUserId" | "depois" | "instance" | "remoteGroups" | "fetchMs">,
+  base: Pick<Leitura, "tenantId" | "actorUserId" | "userId" | "depois" | "instance" | "remoteGroups" | "fetchMs">,
 ): Promise<Leitura> {
   // Proteção do ativo (R1): "nosso" é qualquer número do tenant, não só o que
   // está sincronizando. Quando houver uma segunda instância, é ela que faz o
@@ -307,7 +311,7 @@ async function gravarSyncCompleto(l: Leitura): Promise<ResultadoDoSync> {
   if (synced > 0) {
     void trackFunnelEvent({
       tenantId: l.tenantId,
-      userId: l.actorUserId,
+      userId: l.userId,
       event: "first_group_synced",
       onlyFirst: true,
       metadata: { count: synced, adminCount: admin },

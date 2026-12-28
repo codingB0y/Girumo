@@ -123,7 +123,7 @@ const RECUSA_DO_INICIO: Readonly<Record<RecusaDoInicio, string>> = {
 
 export async function comecar(o: {
   tenantId: string;
-  userId: string | null;
+  autor: string | null;
   id: string;
   campo: string;
   variacoes: unknown;
@@ -144,7 +144,7 @@ export async function comecar(o: {
 
   const feito = await comecarTeste({
     tenantId, pageId: id, campo: campo.campo, parte: campo.parte, opcoes: lidas.opcoes,
-    enderecos: await enderecosDaPagina(tenantId, pagina.caminho), por: o.userId,
+    enderecos: await enderecosDaPagina(tenantId, pagina.caminho), por: o.autor,
   });
   if (!feito.ok) return recusa(RECUSA_DO_INICIO[feito.motivo], 409);
   invalidar(tenantId, [pagina.caminho]);
@@ -156,7 +156,7 @@ const JA_PARADO = "Esse teste já parou.";
 /** Parar é escolher: a `opcao` escolhida fica publicada (0 = a que já está). */
 export async function parar(o: {
   tenantId: string;
-  userId: string | null;
+  autor: string | null;
   id: string;
   teste: string;
   opcao: number;
@@ -198,7 +198,7 @@ export async function parar(o: {
   let publicou: Response | null = null;
   let erro: unknown = null;
   try {
-    publicou = await publicarAPagina({ tenantId, userId: o.userId, id, rev: salvo.rev, confirmar: [], escolhaDoTeste: true });
+    publicou = await publicarAPagina({ tenantId, autor: o.autor, id, rev: salvo.rev, confirmar: [], escolhaDoTeste: true });
   } catch (e) {
     erro = e;
   }

@@ -27,6 +27,8 @@ const SESSAO = "dz_session";
 
 /** Admin que não existe em `platform_admins` — o caso "acesso revogado". */
 const ADMIN_INEXISTENTE = "00000000-0000-4000-8000-00000000dead";
+/** Os dois cookies da troca dizem a mesma loja, como os que a rota assina. */
+const LOJA_DA_TROCA = "00000000-0000-0000-0000-000000000001";
 
 /** Recusa do middleware (antes do roteamento) × recusa do handler. */
 const ERRO_DO_MIDDLEWARE = "Nao autenticado.";
@@ -45,7 +47,7 @@ async function comCookieDeImpersonation(context: BrowserContext, valor: string, 
 
 /** A sessão da troca que o admin inexistente começou: a volta só vale ao lado dela. */
 async function comSessaoDaTroca(context: BrowserContext, baseURL?: string) {
-  const sessao = assinar({ sub: randomUUID(), iat: Date.now(), imp: ADMIN_INEXISTENTE, ten: randomUUID() }, SEGREDO as string);
+  const sessao = assinar({ sub: randomUUID(), iat: Date.now(), imp: ADMIN_INEXISTENTE, ten: LOJA_DA_TROCA }, SEGREDO as string);
   await context.addCookies([{ name: SESSAO, value: sessao, url: baseURL ?? "http://localhost:3000" }]);
 }
 
@@ -116,7 +118,7 @@ test.describe("Impersonation recusa cookie que não pode provar quem é (C1)", (
         {
           adminAuthUserId: ADMIN_INEXISTENTE,
           adminEmail: "ex-admin@exemplo.test",
-          tenantId: "00000000-0000-0000-0000-000000000001",
+          tenantId: LOJA_DA_TROCA,
           startedAt: new Date().toISOString(),
         },
         SEGREDO as string,
@@ -144,7 +146,7 @@ test.describe("Impersonation recusa cookie que não pode provar quem é (C1)", (
     await comCookieDeImpersonation(
       context,
       assinar(
-        { adminAuthUserId: ADMIN_INEXISTENTE, adminEmail: "ex-admin@exemplo.test", tenantName: "Loja Exemplo", startedAt: new Date().toISOString() },
+        { adminAuthUserId: ADMIN_INEXISTENTE, adminEmail: "ex-admin@exemplo.test", tenantId: LOJA_DA_TROCA, tenantName: "Loja Exemplo", startedAt: new Date().toISOString() },
         SEGREDO as string,
       ),
       baseURL,

@@ -184,7 +184,7 @@ export async function POST(req: Request) {
       if (dedupeError || !jaRegistrado || jaRegistrado.length === 0) {
         const { error: logError } = await supabase.from("logs").insert({
           tenant_id: ctx.tenantId,
-          actor_user_id: ctx.authUserId,
+          actor_user_id: ctx.actorUserId,
           level: "error",
           event: "instance.provision_failed",
           message: "Falha ao provisionar instancia na Evolution.",
@@ -207,7 +207,7 @@ export async function POST(req: Request) {
 
     await supabase.from("logs").insert({
       tenant_id: ctx.tenantId,
-      actor_user_id: ctx.authUserId,
+      actor_user_id: ctx.actorUserId,
       level: "info",
       event: "instance.created",
       message: `Instancia ${name} criada.`,

@@ -34,7 +34,7 @@ export class OkRecusado extends Error {
   }
 }
 
-export type QuemDaOk = { tenantId: string; authUserId: string; email: string | null };
+export type QuemDaOk = { tenantId: string; authUserId: string; actorUserId: string; email: string | null };
 export type ValorDoOk = { jeito: "checkout" | "teste" | "assinatura"; hojeCents: number; porMesCents: number; vistoEm: number } | { jeito: "paga" };
 export type ResultadoDoOk = { url: string } | { paga: true };
 
@@ -141,12 +141,12 @@ export async function darOk(stripe: Stripe, quem: QuemDaOk, visto: { hojeCents: 
   if (visto.vistoEm > segundos || visto.vistoEm < segundos - VALOR_VALE_S) throw new OkRecusado(409, "O valor de hoje mudou. Confira de novo antes do ok.");
 
   // Uma chamada por vez: dois cliques e duas abas param aqui.
-  const vez = await claimSetupOk(quem.tenantId, ordem.id, quem.authUserId, agora, new Date(agora.getTime() - OK_EM_ANDAMENTO_MS));
+  const vez = await claimSetupOk(quem.tenantId, ordem.id, quem.actorUserId, agora, new Date(agora.getTime() - OK_EM_ANDAMENTO_MS));
   if (!vez) throw new OkRecusado(409, "Seu ok já está sendo registrado. Espere um instante e atualize a página.");
   const soltar = () => releaseSetupOk(quem.tenantId, ordem.id, vez);
   try {
     const { planId, priceId, sub } = await preparar(stripe, ordem);
-    const metadata = { tenant_id: quem.tenantId, plan_id: planId, plan_code: G_PLAN.code, setup_order_id: ordem.id, ok_by: quem.authUserId };
+    const metadata = { tenant_id: quem.tenantId, plan_id: planId, plan_code: G_PLAN.code, setup_order_id: ordem.id, ok_by: quem.actorUserId };
     if (sub && jaPaga(sub, priceId)) return { paga: true };
     if (sub) {
       const item = conferirAssinatura(sub);

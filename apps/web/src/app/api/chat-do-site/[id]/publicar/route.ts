@@ -54,7 +54,7 @@ export async function POST(req: Request, { params }: Contexto): Promise<Response
   if (rev === null) return recusa("Pedido inválido.", 400, { campo: "rev" });
 
   try {
-    const r = await publicarChat(tenantId, id, rev, loja.userId);
+    const r = await publicarChat(tenantId, id, rev, loja.actorUserId);
     if (r.tipo === "nao_encontrado") return naoAchou();
     if (r.tipo === "rev") return recusa(TEXTO_DO_ERRO_DO_CHAT.rev, 409, { code: "rev" });
     if (r.tipo === "pendencias") {

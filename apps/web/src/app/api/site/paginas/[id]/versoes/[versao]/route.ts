@@ -24,7 +24,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { id, versao } = await params;
   const pedido = await pedidoDeEscrita(req, id, corpoDoPost, 1024);
   if (pedido instanceof Response) return pedido;
-  const { tenantId, userId, corpo: { rev } } = pedido;
+  const { tenantId, autor, corpo: { rev } } = pedido;
   if (!VERSAO_RE.test(versao)) return naoAchou();
   try {
     const pagina = await paginaDaLoja(tenantId, id);
@@ -43,7 +43,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       versaoDoModelo: pronto.modelo.versao,
     });
     if (!salvo.ok) return conflito();
-    return await publicarAPagina({ tenantId, userId, id, rev: salvo.rev, confirmar: [] });
+    return await publicarAPagina({ tenantId, autor, id, rev: salvo.rev, confirmar: [] });
   } catch (e) {
     return falhou("api/site/paginas/[id]/versoes/[versao] POST", tenantId, e, "Não deu pra voltar a essa versão.");
   }

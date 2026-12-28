@@ -67,7 +67,7 @@ export async function POST(req: Request): Promise<Response> {
     }
     // `MODELOS[i].roteiro` é compartilhado entre pedidos (PR 2): o rascunho é uma cópia.
     const roteiro = JSON.parse(JSON.stringify(modelo.roteiro)) as ChatFlow;
-    const { id } = await criarChat(tenantId, { nome, roteiro, criadoPor: loja.userId });
+    const { id } = await criarChat(tenantId, { nome, roteiro, criadoPor: loja.actorUserId });
     return resposta({ id } satisfies RespostaDoNovoChat, 201);
   } catch (e) {
     return falhou("api/chat-do-site POST", tenantId, e, "Não deu pra criar o chat.");

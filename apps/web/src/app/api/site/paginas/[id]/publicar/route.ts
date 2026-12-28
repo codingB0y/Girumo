@@ -20,9 +20,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params;
   const pedido = await pedidoDeEscrita(req, id, corpoDoPost, CORPO_MAX);
   if (pedido instanceof Response) return pedido;
-  const { tenantId, userId, corpo } = pedido;
+  const { tenantId, autor, corpo } = pedido;
   try {
-    return await publicarAPagina({ tenantId, userId, id, rev: corpo.rev, confirmar: corpo.confirmar ?? [] });
+    return await publicarAPagina({ tenantId, autor, id, rev: corpo.rev, confirmar: corpo.confirmar ?? [] });
   } catch (e) {
     return falhou("api/site/paginas/[id]/publicar POST", tenantId, e, "Não deu pra publicar a página.");
   }

@@ -12,7 +12,7 @@ type Espiao = { iniciados: unknown[]; desconectados: string[]; retornos: Array<{
 function montar(sobre: Partial<DepsRotas> = {}): { deps: DepsRotas; e: Espiao } {
   const e: Espiao = { iniciados: [], desconectados: [], retornos: [] };
   const deps: DepsRotas = {
-    contexto: async () => ({ tenantId: "loja-a", actor: "user", role: "owner", authUserId: "usuario-1", modules: [] }),
+    contexto: async () => ({ tenantId: "loja-a", actor: "user", role: "owner", authUserId: "usuario-1", actorUserId: "usuario-1", modules: [] }),
     lojaDoChat: async () => ({ tenantId: "loja-a", userId: "usuario-1" }),
     iniciar: async (ctx) => (e.iniciados.push(ctx), { status: 200, corpo: { url: "https://accounts.google.com/x" }, cookie: "googleads_oauth_state=abc; Path=/api/integracoes/google-ads" }),
     concluir: async (url, cookie) => (e.retornos.push({ url: url.toString(), cookie }), { motivo: "conectado", flowId: FLOW }),
@@ -34,11 +34,11 @@ const naoAutenticado = async () => {
 test("conectar: sem login 401, papel sem permissão 403, sem usuário 403", async () => {
   assert.equal((await iniciarDaRota(post(), montar({ contexto: naoAutenticado }).deps)).status, 401);
   for (const role of ["operator", "seller", null] as const) {
-    const m = montar({ contexto: async () => ({ tenantId: "loja-a", actor: "user", role, authUserId: "u", modules: [] }) });
+    const m = montar({ contexto: async () => ({ tenantId: "loja-a", actor: "user", role, authUserId: "u", actorUserId: "u", modules: [] }) });
     assert.equal((await iniciarDaRota(post(), m.deps)).status, 403, String(role));
     assert.equal(m.e.iniciados.length, 0);
   }
-  const m = montar({ contexto: async () => ({ tenantId: "loja-a", actor: "user", role: "owner", authUserId: null, modules: [] }) });
+  const m = montar({ contexto: async () => ({ tenantId: "loja-a", actor: "user", role: "owner", authUserId: null, actorUserId: null, modules: [] }) });
   assert.equal((await iniciarDaRota(post(), m.deps)).status, 403);
 });
 
@@ -167,7 +167,7 @@ test("estado: abre para quem edita, com o chat ou a Jornada; loja sem nenhum dos
 
 test("desconectar: sem login 401, sem permissão 403, ok apaga só a loja do contexto (sem guarda de chat)", async () => {
   assert.equal((await apagarConexaoDaRota(get(), montar({ contexto: naoAutenticado }).deps)).status, 401);
-  let m = montar({ contexto: async () => ({ tenantId: "loja-a", actor: "user", role: "operator", authUserId: "u", modules: [] }) });
+  let m = montar({ contexto: async () => ({ tenantId: "loja-a", actor: "user", role: "operator", authUserId: "u", actorUserId: "u", modules: [] }) });
   assert.equal((await apagarConexaoDaRota(get(), m.deps)).status, 403);
   assert.equal(m.e.desconectados.length, 0);
 

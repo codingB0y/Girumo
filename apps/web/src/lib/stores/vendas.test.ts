@@ -57,8 +57,8 @@ beforeEach(() => {
   seen.length = 0;
 });
 
-const SELLER = { tenantId: "loja-a", authUserId: "vendedora-1", role: "seller" } as const;
-const OWNER = { tenantId: "loja-a", authUserId: "dono-1", role: "owner" } as const;
+const SELLER = { tenantId: "loja-a", authUserId: "vendedora-1", actorUserId: "vendedora-1", role: "seller" } as const;
+const OWNER = { tenantId: "loja-a", authUserId: "dono-1", actorUserId: "dono-1", role: "owner" } as const;
 const NOW = new Date("2026-10-07T15:00:00.000Z");
 const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000).toISOString();
 const ITEMS = [{ name: "Saia midi", quantity: 1, unit_price: 59.9 }];
@@ -373,7 +373,7 @@ test("editável: vendedora até 24h e só a própria; os outros papéis sempre",
 });
 
 test("papel desconhecido é restrito como vendedora (falha fechado, nunca vira dono)", async () => {
-  const unknown = { tenantId: "loja-a", authUserId: "x-1", role: "estagiario" } as unknown as Store.SalesCaller;
+  const unknown = { tenantId: "loja-a", authUserId: "x-1", actorUserId: "x-1", role: "estagiario" } as unknown as Store.SalesCaller;
 
   reply = () => ({ status: 200, body: [{ id: "p1" }] });
   await store.deleteSale(unknown, "p1", NOW);

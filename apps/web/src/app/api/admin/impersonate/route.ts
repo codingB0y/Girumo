@@ -15,6 +15,35 @@ import { isRevoked } from "@/lib/auth/session-revocation-store";
 
 export const dynamic = "force-dynamic";
 
+const LOJA_DA_PLATAFORMA = "00000000-0000-0000-0000-000000000001";
+
+type LinhaDoFim = {
+  tenant_id: string;
+  actor_user_id: string | null;
+  level: "info" | "warn";
+  event: string;
+  message: string;
+  metadata: Record<string, string>;
+};
+
+/**
+ * O fim e a recusa, na loja da troca, como o começo. Falhar aqui não prende o admin: só vai para o log do servidor.
+ * 23503 = a conta ou a loja foi apagada no meio, e a chave estrangeira recusa a linha inteira. Grava sem o que sumiu, que
+ * continua no metadata.
+ */
+async function registrarFim(linha: LinhaDoFim): Promise<void> {
+  const gravar = async (l: LinhaDoFim) => (await getSupabaseAdmin().from("logs").insert(l)).error;
+  let atual = linha;
+  let error = await gravar(atual);
+  for (let i = 0; i < 2 && error?.code === "23503"; i++) {
+    atual = error.message.includes("actor_user_id")
+      ? { ...atual, actor_user_id: null }
+      : { ...atual, tenant_id: LOJA_DA_PLATAFORMA, metadata: { ...atual.metadata, tenant_id: linha.tenant_id } };
+    error = await gravar(atual);
+  }
+  if (error) console.error(`[admin/impersonate] ${linha.event} sem registro:`, error.message);
+}
+
 /**
  * POST — iniciar impersonation
  * Body: { tenantId: string, userId?: string }
@@ -109,9 +138,9 @@ export async function POST(req: NextRequest) {
   // escolhida: a pessoa pode ter mais de uma.
   const sessionToken = await signSession(targetAuthUserId, { impersonatedBy: admin.authUserId, tenantId: org.id });
 
-  // Audit log: registrar impersonation. Sem o e-mail do admin: a dona da loja lê os logs dela
+  // Audit log, antes de qualquer cookie: sem registro, a troca não abre. Sem o e-mail do admin: a dona da loja lê os logs dela
   // (policy logs_select_admin). Sem o nome da loja: é texto livre do cadastro e pode ser um e-mail.
-  await supabase.from("logs").insert({
+  const { error: semRegistro } = await supabase.from("logs").insert({
     tenant_id: org.id,
     actor_user_id: admin.authUserId,
     level: "warn",
@@ -123,6 +152,10 @@ export async function POST(req: NextRequest) {
       tenant_id: org.id,
     },
   });
+  if (semRegistro) {
+    console.error("[admin/impersonate] entrada sem registro:", semRegistro.message);
+    return NextResponse.json({ error: "Não deu para registrar a entrada, então ela não aconteceu. Tente de novo." }, { status: 503 });
+  }
 
   // Cookie de impersonation ASSINADO (HMAC) — impede forjar o adminAuthUserId.
   const impersonateData = await signImpersonate({
@@ -186,19 +219,16 @@ export async function DELETE(req: NextRequest) {
     // Derruba as duas pontas: sem isto o acesso revogado seguiria como o lojista.
     // `isPlatformAdmin` também falha fechada em erro do Supabase, então um blip de
     // rede custa um novo login — barato num caminho raro como este.
-    const supabase = getSupabaseAdmin();
-    const linha = {
-      tenant_id: "00000000-0000-0000-0000-000000000001",
+    // A dona da loja lê esta linha: o motivo é assunto da Girumo e fica no log do servidor.
+    console.warn(`[admin/impersonate] volta recusada: ${recusa.motivo}`);
+    await registrarFim({
+      tenant_id: adminData.tenantId ?? LOJA_DA_PLATAFORMA,
       actor_user_id: adminData.adminAuthUserId,
       level: "warn",
       event: "admin.impersonate.revoked",
-      message: `Encerramento de impersonation recusado: ${recusa.motivo}`,
+      message: "Encerramento de impersonation recusado",
       metadata: { admin_user_id: adminData.adminAuthUserId },
-    };
-    const { error } = await supabase.from("logs").insert(linha);
-    // 23503 = a conta foi apagada, e a FK de `actor_user_id` (auth.users) recusa a linha inteira.
-    // Grava sem o autor na coluna: ele continua no metadata.
-    if (error?.code === "23503") await supabase.from("logs").insert({ ...linha, actor_user_id: null });
+    });
 
     const denied = NextResponse.json({ error: recusa.error, redirectTo: "/login" }, { status: 403 });
     denied.cookies.delete(IMPERSONATE_COOKIE);
@@ -207,9 +237,8 @@ export async function DELETE(req: NextRequest) {
   }
 
   // Audit log: registrar fim de impersonation
-  const supabase = getSupabaseAdmin();
-  await supabase.from("logs").insert({
-    tenant_id: "00000000-0000-0000-0000-000000000001",
+  await registrarFim({
+    tenant_id: adminData.tenantId ?? LOJA_DA_PLATAFORMA,
     actor_user_id: adminData.adminAuthUserId,
     level: "info",
     event: "admin.impersonate.end",

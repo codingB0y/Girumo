@@ -28,7 +28,7 @@ export async function POST(req: Request): Promise<Response> {
     assertBillingRole(ctx);
     const corpo = ((await req.json().catch(() => null)) ?? {}) as { plano?: unknown; prorationDate?: unknown; totalCents?: unknown };
     const pedido = { alvo: normalizePlanCode(corpo.plano), prorationDate: corpo.prorationDate, totalCents: corpo.totalCents };
-    const r = await trocarPlano(ctx.tenantId, pedido, ctx.authUserId ?? null);
+    const r = await trocarPlano(ctx.tenantId, pedido, ctx.actorUserId);
     return r.ok ? Response.json(r.corpo, SEM_CACHE) : Response.json(r.recusa, { status: 409, ...SEM_CACHE });
   } catch (error) {
     if (error instanceof Response) return error;

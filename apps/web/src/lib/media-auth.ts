@@ -1,16 +1,18 @@
 import "server-only";
+import { actorOf } from "@/lib/auth";
 import { getSessionClaims } from "@/lib/session";
 import { getTenantContext } from "@/lib/supabase/tenant-context";
 import { findMembershipTenantId } from "@/lib/session-tenant";
 
-export type MediaAuth = { authUserId: string; tenantId: string };
+/** `actorUserId` é o autor do envio: na troca, o admin da Girumo. */
+export type MediaAuth = { actorUserId: string; tenantId: string };
 
 /** Resolve auth+tenant do chamador (Bearer da engine, ou sessão do painel). Compartilhado entre as rotas de upload de mídia. */
 export async function resolveMediaAuth(req: Request): Promise<MediaAuth | Response> {
   if (req.headers.get("authorization")) {
     try {
       const ctx = await getTenantContext(req);
-      return { authUserId: ctx.authUserId, tenantId: ctx.tenantId };
+      return { actorUserId: ctx.actorUserId, tenantId: ctx.tenantId };
     } catch (error) {
       if (error instanceof Response) return error;
       throw error;
@@ -23,5 +25,5 @@ export async function resolveMediaAuth(req: Request): Promise<MediaAuth | Respon
   const tenantId = await findMembershipTenantId(sessao, req);
   if (!tenantId) return Response.json({ error: "Tenant nao encontrado." }, { status: 403 });
 
-  return { authUserId: sessao.authUserId, tenantId };
+  return { actorUserId: actorOf(sessao), tenantId };
 }

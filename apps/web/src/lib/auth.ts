@@ -85,6 +85,11 @@ export async function parseSession(token: string | undefined | null): Promise<Se
   return claims;
 }
 
+/** Quem fez de verdade: o admin na troca, e a própria pessoa fora dela. É o que vai em coluna de autoria. */
+export function actorOf(claims: Pick<SessionClaims, "authUserId" | "impersonatedBy">): string {
+  return claims.impersonatedBy ?? claims.authUserId;
+}
+
 /** A loja que o pedido pede entre as da pessoa. Na troca é a dela, e o `x-tenant-id` não conta: o navegador guarda o da loja do admin. */
 export function requestedTenantId(claims: Pick<SessionClaims, "impersonatedBy" | "impersonatedTenantId"> | null, headers: Headers): string | null {
   return claims?.impersonatedBy ? claims.impersonatedTenantId : headers.get("x-tenant-id");

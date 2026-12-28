@@ -27,7 +27,7 @@ export async function POST(req: Request): Promise<Response> {
     assertPermission(ctx.role, "billing:manage");
     const corpo = corpoSchema.safeParse(await req.json().catch(() => null));
     if (!corpo.success) return Response.json({ error: "Corpo inválido." }, { status: 400 });
-    const quem = { tenantId: ctx.tenantId, authUserId: ctx.authUserId, email: ctx.email };
+    const quem = { tenantId: ctx.tenantId, authUserId: ctx.authUserId, actorUserId: ctx.actorUserId, email: ctx.email };
     if (corpo.data.etapa === "ver") return Response.json(await verOk(getStripe(), quem));
     return Response.json(await darOk(getStripe(), quem, corpo.data));
   } catch (error) {
