@@ -869,3 +869,7 @@ apps/web/supabase/migrations/20261227050000_endereco_que_fica.sql
 # [F15]
 # 27/12: o site da loja na frente das paginas da Girumo: coluna front_paths em custom_domains, com CHECK. Muda a baseline so por essa tabela (CHECK: infra/tests/jornada-dominio-check.sql).
 apps/web/supabase/migrations/20261227060000_site_na_frente.sql
+
+# [Jornada T6]
+# 28/12: journey_report ganha a chave anuncios: gasto, venda, visita e conta de cada rede de anuncio. So corpo de funcao: a baseline nao muda (conta: infra/tests/jornada-retorno-check.sql).
+apps/web/supabase/migrations/20261228130000_jornada_retorno_por_rede.sql

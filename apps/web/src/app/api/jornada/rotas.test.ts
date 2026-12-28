@@ -25,6 +25,10 @@ const RELATORIO = {
   vendido: 300.5, pagos: 3, abertos: 1, gasto: 123.45, anterior: { vendido: 0, pagos: 0 },
   certeza: { confirmada: 300.5, telefone: 0, declarada: 0, nenhuma: 0 },
   tipos: [{ tipo: "pago", valor: 300.5, pedidos: 4 }], dias: [], funis: [{ chave: "vip", nome: null, vendido: 9 }],
+  anuncios: {
+    google: { conta: true, gasto: 45.67, vendido: 0, pedidos: 0, visitas: 0 },
+    meta: { conta: null, gasto: 0, vendido: 300.5, pedidos: 4, visitas: 5 }, outra: { conta: null, gasto: 0, vendido: 0, pedidos: 0, visitas: 0 },
+  },
   doFunil: { vendido: 9, pedidos: 1, gasto: 67.89 }, faixas: [5, 4, 3, 2, 1], fora: null,
 };
 const LINHA = {
@@ -88,6 +92,7 @@ test("a loja é a da sessão, nunca a da URL, e as faixas saem do servidor", asy
   assert.deepEqual(corpo.periodo, { de: "2026-12-01", ate: "2026-12-20" });
   assert.deepEqual(corpo.relatorio.faixas[0], { nome: "abriram a página", pessoas: 5 });
   assert.equal(corpo.relatorio.gasto, 123.45);
+  assert.deepEqual(corpo.relatorio.anuncios, RELATORIO.anuncios);
 });
 
 test("operador: gasto e retorno saem nulos do servidor, na tela e na planilha", async () => {
@@ -95,7 +100,7 @@ test("operador: gasto e retorno saem nulos do servidor, na tela e na planilha", 
   for (const r of [await relatorio(pedir("relatorio?funil=vip")), await cortes(pedir("cortes?por=campanha")), await planilha(pedir("planilha?por=campanha"))]) {
     assert.equal(r.status, 200);
     const texto = await r.text();
-    assert.doesNotMatch(texto, /123[.,]45|67[.,]89|Gasto|Retorno/);
+    assert.doesNotMatch(texto, /123[.,]45|67[.,]89|45[.,]67|"conta"|Gasto|Retorno/);
     assert.match(texto, /vendido|Vendido/);
   }
 });
