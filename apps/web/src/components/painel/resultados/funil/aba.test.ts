@@ -89,11 +89,22 @@ test("o cone diz em texto o que desenha, e o desenho fica fora do leitor de tela
   assert.match(html, />200<\/span><span[^>]*>visitaram</);
   assert.match(html, /25% seguiram/);
   assert.match(html, /R\$\s0,50 por visitante/);
+  assert.match(html, / · R\$\s100 em anúncio</);
   assert.match(html, /aria-hidden="true" class="block h-full min-h-\[76px\]"/);
   assert.match(html, /Quem parou em “visitaram”/);
   assert.match(html, />150<\/span> <!-- -->pessoas não passaram|>150<\/span> pessoas não passaram/);
   assert.match(html, /Sem visita medida/);
   assert.match(html, /VISAO GERAL/);
+});
+
+test("com rede sem conta: o cone não divide o gasto por pessoa, e diz de quem ele falta", () => {
+  const zero = { conta: null, gasto: 0, vendido: 0, pedidos: 0, visitas: 0 };
+  const anuncios = { google: { conta: true, gasto: 100, vendido: 60, pedidos: 2, visitas: 20 }, meta: { ...zero, pedidos: 23, visitas: 80 }, outra: zero };
+  const html = aba({ dados: { ...base.dados!, relatorio: { ...relatorio, anuncios } } });
+  assert.match(html, /25% seguiram/);
+  assert.doesNotMatch(html, /por visitante|por contato/);
+  assert.match(html, /R\$\s100 em anúncio, sem o gasto da Meta/);
+  assert.match(html, /No Google, voltou pelo menos 0,6 vez\. A conta da Meta não está conectada\./);
 });
 
 test("Funil, Clientes, Anúncios, Palavras, Públicos e Rastreamento; só as abas com tela pronta", () => {

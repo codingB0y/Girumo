@@ -12,7 +12,7 @@ const resumo: ResumoDaSemana = {
   comparacao: { texto: "23% a mais que na semana anterior.", tom: "alta" },
   origens: [{ nome: "Instagram", detalhe: "link da bio", vendido: 594 }],
   perda: "De 40 pessoas que deixaram contato, 26 não fizeram pedido.",
-  anuncios: { gasto: 200, vendido: 640, vezes: 3.2 },
+  anuncios: "Gasto em anúncio: R$ 200. Voltou 3,2 vezes.",
   acao: { id: "falam_nao_compram", texto: "Amanhã, chame no WhatsApp.", rotulo: "Ver o funil", href: "/painel/resultados" },
 };
 

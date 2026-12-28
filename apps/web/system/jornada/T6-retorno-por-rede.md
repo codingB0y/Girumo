@@ -21,6 +21,19 @@ em qualquer funil. Cada uma traz:
   mais de uma conta na rede, basta uma: a que a loja trocou continua na tabela.
 - Sem `ads:manage`, `anuncios` é `null`. Também enquanto o banco não tem a função nova.
 
+## Nas telas
+
+A regra mora em `lib/jornada/retorno.ts` (puro). O cartão "Gasto em anúncio", o cone, o cartão da semana e o e-mail de segunda
+leem dela; nenhum refaz a conta.
+
+- **Quais redes entram:** as que têm gasto lido e a conta em dia. Loja sem conta nenhuma fica como antes: todo o vendido de
+  anúncio pelo gasto lançado à mão.
+- **Quem falta:** rede sem conta em dia que trouxe pedido, ou 5% ou mais das visitas de anúncio. Visita solta não muda a conta.
+- **Gasto lançado à mão:** vale pela rede que não tem conta para conectar (TikTok). Com a Meta ou o Google faltando, só conta se
+  for o único gasto que há.
+- **"Pelo menos":** quando alguma venda do período não tem origem certa. Ela pode ser de um desses anúncios.
+- **No cone:** faltando o gasto de uma rede, sai o custo por pessoa, porque quem ela trouxe está nas faixas.
+
 ## Passagem
 
 - `infra/tests/jornada-retorno-check.sql` confere os números. A baseline não muda: a assinatura do banco não olha corpo de função.

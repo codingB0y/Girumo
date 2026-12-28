@@ -16,7 +16,7 @@ const APP_URL = "https://loja-exemplo.com.br";
 const SEGUNDA = new Date("2026-12-21T12:07:00Z");
 
 type Email = { to: string; subject: string; html: string };
-type Loja = { jornada?: boolean; semOptIn?: boolean; relatorio?: "erro" | "lento"; papel?: string };
+type Loja = { jornada?: boolean; semOptIn?: boolean; relatorio?: "erro" | "lento"; papel?: string; anuncios?: object };
 
 let lojas: Record<string, Loja> = {};
 const enviados: (Email & { loja: string })[] = [];
@@ -71,7 +71,7 @@ const servidor = createServer((req, res) => {
       rpcs.push({ funcao, corpo: pedido });
       const caso = lojas[pedido.p_tenant as string]?.relatorio;
       if (caso === "erro") return responder({ code: "57014", message: "canceling statement" }, 500);
-      const dados = funcao === "journey_report" ? RELATORIO : CORTES;
+      const dados = funcao === "journey_report" ? { ...RELATORIO, anuncios: lojas[pedido.p_tenant as string]?.anuncios } : CORTES;
       if (caso === "lento") return void setTimeout(() => responder(dados), 400);
       return responder(dados);
     }
@@ -197,12 +197,27 @@ test("loja com a Jornada recebe o resumo da semana fechada, com os números do r
   }
 });
 
+/** Conta do Google em dia, e a Meta vendendo sem conta. */
+const SO_O_GOOGLE = {
+  google: { conta: true, gasto: 200, vendido: 90, pedidos: 1, visitas: 9 },
+  meta: { conta: null, gasto: 0, vendido: 550, pedidos: 5, visitas: 80 },
+  outra: { conta: null, gasto: 0, vendido: 0, pedidos: 0, visitas: 0 },
+};
+
+test("rede sem conta: o e-mail não divide a venda dela pelo gasto da outra", async () => {
+  lojas = { [uuid(22)]: { jornada: true, anuncios: SO_O_GOOGLE } };
+  await rodar();
+  const html = limpo(de(uuid(22))[0].html);
+  assert.match(html, /Gasto em anúncio no Google: R\$ 200\. Vendas que vieram de anúncio do Google: R\$ 90\. A conta da Meta não está conectada\.</);
+  assert.doesNotMatch(html, /Voltou/);
+});
+
 test("destinatário sem ads:manage não recebe gasto", async () => {
-  lojas = { [uuid(21)]: { jornada: true, papel: "operator" } };
+  lojas = { [uuid(21)]: { jornada: true, papel: "operator", anuncios: SO_O_GOOGLE } };
   await rodar();
   const [email] = de(uuid(21));
   assert.match(email.subject, /vendidos/);
-  assert.doesNotMatch(email.html, /Gasto|Voltou/);
+  assert.doesNotMatch(email.html, /Gasto|Voltou|conectada/);
 });
 
 test("relatório que falha manda o e-mail de hoje, e as outras lojas seguem", async () => {

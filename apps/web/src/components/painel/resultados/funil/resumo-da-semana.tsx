@@ -20,7 +20,6 @@ export type PropsDoCartaoDoResumo = {
 };
 
 const TOM = { alta: "text-success-700", queda: "text-danger-700", neutro: "text-slate-600" } as const;
-const UMA_CASA = { minimumFractionDigits: 1, maximumFractionDigits: 1 } as const;
 const SUBTITULO = "text-13 font-semibold text-slate-600";
 
 /** Só desenha. */
@@ -58,12 +57,7 @@ function Pronto({ resumo }: { resumo: ResumoDaSemana }) {
           <p className="text-15 font-semibold text-volt-950">Nenhuma venda paga nesta semana.</p>
         )}
         <p className={cn("text-13", TOM[resumo.comparacao.tom])}>{resumo.comparacao.texto}</p>
-        {anuncios && (
-          <p className="text-13 text-slate-600">
-            Gasto em anúncio: {dinheiro(anuncios.gasto)}. Vendas de anúncio: {dinheiro(anuncios.vendido)}.
-            {anuncios.vezes !== null && ` Voltou ${anuncios.vezes.toLocaleString("pt-BR", UMA_CASA)} vezes.`}
-          </p>
-        )}
+        {anuncios && <p className="text-13 text-slate-600">{anuncios}</p>}
       </div>
 
       {(origens.length > 0 || resumo.perda) && (
