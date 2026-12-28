@@ -10,13 +10,19 @@
  */
 
 export class EvolutionSendError extends Error {
-  /** 0 = não chegou na Evolution (timeout/rede); senão o HTTP status. */
+  /** 0 = sem resposta da Evolution; senão o HTTP status. */
   readonly status: number;
+  /**
+   * true = a mensagem PODE ter saído: a Evolution segue com o envio depois que a gente para de
+   * esperar. Só tenta de novo quem sabe que não saiu (false), senão o grupo recebe o post repetido.
+   */
+  readonly unconfirmed: boolean;
 
-  constructor(status: number, detail?: string) {
-    super(`Evolution sendText falhou (${status})${detail ? `: ${detail}` : ""}`);
+  constructor(status: number, detail?: string, unconfirmed = false) {
+    super(`Envio pela Evolution falhou (${status})${detail ? `: ${detail}` : ""}`);
     this.name = "EvolutionSendError";
     this.status = status;
+    this.unconfirmed = unconfirmed;
   }
 }
 
@@ -64,7 +70,34 @@ export type EvolutionSenderConfig = {
   fetchImpl?: FetchLike;
 };
 
-const DEFAULT_TIMEOUT_MS = 15_000;
+/**
+ * Acima dos 60 s em que o Baileys desiste de uma consulta ao WhatsApp: assim o envio travado volta
+ * como erro da Evolution, que dá para tentar de novo. Abaixo dos 2 min do lease (claim_send_commands).
+ * Eram 15 s, e o vídeo encosta nisso: mediana 6 s, 1 em cada 100 acima de 14,9 s (out a dez/2026).
+ *
+ * ponytail: enquanto um número trava, o loop de envio espera por ele e os outros esperam junto.
+ * Com muitas lojas postando ao mesmo tempo, dar um loop por número.
+ */
+export const SEND_TIMEOUT_MS = 90_000;
+
+/** A conexão nem abriu: a Evolution não recebeu o pedido. */
+const NEVER_REACHED = new Set([
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
+
+/** 502/504 do gateway na hora = Evolution fora do ar (reiniciando). Depois disto, ela caiu com o pedido na mão. */
+const GATEWAY_REFUSAL_MS = 5_000;
+
+/**
+ * A Evolution manda e só depois grava no banco dela. Se gravar falha, ela responde 400 com o nome do erro
+ * do Prisma, e o post já está no grupo. Banco fora ANTES de mandar volta 500, sem esse nome.
+ */
+const SENT_BUT_NOT_SAVED = /"PrismaClient\w+Error/;
 
 /**
  * Extrai uma mensagem curta do corpo de erro sem despejar o corpo inteiro
@@ -77,10 +110,11 @@ function safeDetail(body: string): string {
 export function createEvolutionSender(config: EvolutionSenderConfig): EvolutionSender {
   const baseUrl = config.baseUrl.replace(/\/+$/, "");
   const doFetch: FetchLike = config.fetchImpl ?? ((input, init) => fetch(input, init));
-  const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const timeoutMs = config.timeoutMs ?? SEND_TIMEOUT_MS;
 
-  /** POST comum a todos os envios: erro de rede vira status 0; !ok vira o status HTTP. */
+  /** POST comum a todos os envios: sem resposta vira status 0; !ok vira o status HTTP. */
   async function post(path: string, body: unknown): Promise<void> {
+    const startedAt = Date.now();
     let response: Response;
     try {
       response = await doFetch(`${baseUrl}${path}`, {
@@ -93,13 +127,19 @@ export function createEvolutionSender(config: EvolutionSenderConfig): EvolutionS
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
-      const reason = error instanceof Error ? error.name : "erro de rede";
-      throw new EvolutionSendError(0, reason);
+      const { name, cause } = error as { name?: string; cause?: { code?: string } };
+      const code = cause?.code ?? "";
+      throw new EvolutionSendError(0, code || name, !NEVER_REACHED.has(code));
     }
 
     if (!response.ok) {
       const detail = await response.text().catch(() => "");
-      throw new EvolutionSendError(response.status, safeDetail(detail));
+      const droppedMidway = [502, 504].includes(response.status) && Date.now() - startedAt > GATEWAY_REFUSAL_MS;
+      throw new EvolutionSendError(
+        response.status,
+        safeDetail(detail),
+        droppedMidway || SENT_BUT_NOT_SAVED.test(detail),
+      );
     }
   }
 
