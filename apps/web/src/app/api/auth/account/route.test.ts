@@ -85,6 +85,10 @@ async function atender(req: IncomingMessage, responde: (status: number, dados?: 
     });
   }
   if (url.pathname === "/auth/v1/user" && metodo === "PUT") {
+    // Como em produção ("Require current password when updating"): senha nova só com a atual junto.
+    if (corpo?.password !== undefined && corpo.current_password !== SENHA_ATUAL) {
+      return erro({ status: 400, code: corpo.current_password ? "current_password_invalid" : "current_password_required" });
+    }
     if (falhaDoUpdate) return erro(falhaDoUpdate);
     // Troca de e-mail segura: o endereço novo fica pendente até o link ser clicado.
     return responde(200, usuario(corpo?.email ? { new_email: corpo.email } : {}));
@@ -216,6 +220,7 @@ test("PATCH senha com a senha certa: troca, derruba as outras sessões e mantém
 
   const [troca] = em("/auth/v1/user", "PUT");
   assert.equal(troca.corpo?.password, "senha-nova-456");
+  assert.equal(troca.corpo?.current_password, SENHA_ATUAL);
   assert.equal(troca.bearer, "token-descartavel");
   // Sessões do Supabase: logout global a partir da sessão descartável.
   assert.equal(em("/auth/v1/logout")[0].url.searchParams.get("scope"), "global");
