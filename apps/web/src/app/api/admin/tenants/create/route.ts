@@ -1,15 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { getAdminContext } from "@/lib/admin-guard";
+import { criarOuAcharLogin } from "@/lib/auth/criar-ou-achar-login";
+import { avisarLojaNova, type AvisoDaLojaNova } from "@/lib/auth/convite-da-loja";
 import { applyPlanById } from "@/lib/billing/apply-plan";
 import { provisionEntrySubscription } from "@/lib/billing/entry-subscription";
 import { liberarPaginasDaLojaNova } from "@/lib/stores/tenant-settings";
 
 export const dynamic = "force-dynamic";
 
+const FRASE_DO_AVISO: Record<AvisoDaLojaNova, string> = {
+  convite: "Loja criada. O convite foi para o e-mail da pessoa.",
+  convite_falhou: "Loja criada, mas o convite não saiu. Mande de novo na página da loja.",
+  convite_nao_pedido: "Loja criada, sem convite. Quando quiser, mande na página da loja.",
+  tem_conta: "Loja criada. A pessoa já tem conta: mandamos um e-mail para ela entrar.",
+  tem_conta_falhou: "Loja criada, mas o e-mail não saiu. A pessoa já tem conta: avise que é só entrar.",
+  tem_conta_nao_pedido: "Loja criada, sem e-mail. A pessoa já tem conta: é só entrar.",
+  outra_loja: "Loja criada. Esta pessoa já tem outra loja, e o painel dela abre a mais antiga.",
+};
+
 /**
  * POST — criar novo tenant manualmente pelo admin
- * Body: { name, slug, ownerEmail, planId? }
+ * Body: { name, slug, ownerEmail, planId?, sendInvite? }. O convite só sai com `sendInvite: true`.
  */
 export async function POST(req: NextRequest) {
   const admin = await getAdminContext();
@@ -18,18 +30,24 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json();
-  const { name, slug, ownerEmail, planId } = body as {
+  const { name, slug, planId, sendInvite } = body as {
     name: string;
     slug: string;
     ownerEmail: string;
     planId?: string;
+    sendInvite?: boolean;
   };
+  const ownerEmail = String(body.ownerEmail ?? "").trim().toLowerCase();
 
   if (!name?.trim() || !slug || !ownerEmail) {
     return NextResponse.json(
       { error: "name, slug, and ownerEmail are required" },
       { status: 400 },
     );
+  }
+
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ownerEmail)) {
+    return NextResponse.json({ error: "E-mail inválido." }, { status: 400 });
   }
 
   // Validar slug (kebab-case)
@@ -53,31 +71,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Slug already exists" }, { status: 409 });
   }
 
-  // Verificar se owner existe no auth
-  const { data: authUsers } = await supabase.auth.admin.listUsers();
-  const ownerAuth = authUsers?.users?.find(
-    (u) => u.email?.toLowerCase() === ownerEmail.toLowerCase(),
-  );
-
-  let ownerAuthId: string;
-
-  if (ownerAuth) {
-    ownerAuthId = ownerAuth.id;
-  } else {
-    // Criar user no Supabase Auth (invite)
-    const { data: newUser, error: createErr } = await supabase.auth.admin.createUser({
-      email: ownerEmail,
-      email_confirm: false, // Vai receber email de confirmação
-    });
-
-    if (createErr || !newUser.user) {
-      return NextResponse.json(
-        { error: `Failed to create user: ${createErr?.message ?? "unknown"}` },
-        { status: 500 },
-      );
-    }
-    ownerAuthId = newUser.user.id;
+  // O login nasce agora, e não quando a pessoa chegar: é com ele que o admin entra no lugar da loja e monta tudo antes.
+  const dono = await criarOuAcharLogin(ownerEmail);
+  if ("error" in dono) {
+    return NextResponse.json({ error: `Failed to create user: ${dono.error}` }, { status: 500 });
   }
+  const ownerAuthId = dono.id;
 
   // Criar organização
   const { data: org, error: orgErr } = await supabase
@@ -98,24 +97,27 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Garantir que o user existe na tabela users
-  await supabase.from("users").upsert(
+  // A chave única é por loja: a mesma pessoa tem uma ficha em cada uma.
+  const nome = dono.user_metadata?.name;
+  const { error: fichaErr } = await supabase.from("users").upsert(
     {
       auth_user_id: ownerAuthId,
-      email: ownerEmail.toLowerCase(),
-      name: ownerEmail.split("@")[0],
+      email: ownerEmail,
+      name: typeof nome === "string" && nome.trim() ? nome.trim() : ownerEmail.split("@")[0],
       tenant_id: org.id,
     },
-    { onConflict: "auth_user_id" },
+    { onConflict: "tenant_id,auth_user_id" },
   );
+  if (fichaErr) console.error(`[admin/tenants/create] a ficha do dono da loja ${org.id} não gravou:`, fichaErr.code);
 
   // Criar membership (owner)
-  await supabase.from("memberships").insert({
+  const { error: adesaoErr } = await supabase.from("memberships").insert({
     tenant_id: org.id,
     user_id: ownerAuthId,
     role: "owner",
     accepted_at: new Date().toISOString(),
   });
+  if (adesaoErr) console.error(`[admin/tenants/create] a adesão do dono da loja ${org.id} não gravou:`, adesaoErr.code);
 
   // Estado de cobranca da conta nova. A busca do plano, a divergencia de caixa
   // (`free` x `FREE`) e o desfecho de "nao achei" vivem em
@@ -145,19 +147,29 @@ export async function POST(req: NextRequest) {
     tenant_id: org.id,
   });
 
+  // Sem a adesão, o convite levaria a pessoa a um painel sem loja.
+  const aviso = adesaoErr ? null : await avisarLojaNova(dono, { id: String(org.id), nome: name.trim() }, sendInvite === true);
+
   // O desfecho da cobranca vai na resposta, e nao so no log. O admin acabou de
   // escolher um plano na tela; descobrir semanas depois que o tenant nasceu sem
   // assinatura — porque um insert falhou em silencio — e a forma exata do bug
   // que este PR fecha.
+  const problemas = [
+    fichaErr && aviso ? "O nome e o e-mail da pessoa não foram gravados na loja." : null,
+    billing.kind === "subscribed" ? null : `A loja está SEM assinatura (${billing.reason}): nasce bloqueada na tela de planos.`,
+    planApplied ? null : "As funções do plano não ligaram: conceda o plano de novo na página da loja.",
+  ].filter((p): p is string => p !== null);
+
   return NextResponse.json({
     success: true,
     tenantId: org.id,
     billing,
-    message:
-      billing.kind === "subscribed"
-        ? planApplied
-          ? `Tenant "${name}" criado com sucesso.`
-          : `Tenant "${name}" criado, mas as funções do plano não ligaram: conceda o plano de novo na página dele.`
-        : `Tenant "${name}" criado, mas SEM assinatura (${billing.reason}): ele nasce bloqueado no paywall.`,
+    aviso,
+    // A tela só fecha sozinha quando não há nada para ler com calma.
+    attention: problemas.length > 0 || (aviso !== "convite" && aviso !== "tem_conta"),
+    message: [
+      aviso ? FRASE_DO_AVISO[aviso] : "Loja criada, mas a pessoa ficou sem acesso a ela, e o convite não saiu. Apague esta loja e crie de novo.",
+      ...problemas,
+    ].join(" "),
   });
 }

@@ -881,3 +881,7 @@ apps/web/supabase/migrations/20261228160000_jornada_nomes_dos_cliques.sql
 # [Fila de envio]
 # 28/12: mensagem que ficou sem resposta (Evolution muda, worker reiniciado no meio) fecha com aviso e nao volta para a fila: o grupo recebia o post repetido. So corpo de funcao: a baseline nao muda (conta: infra/tests/envio-sem-confirmacao-check.sql).
 apps/web/supabase/migrations/20261228150000_envio_sem_confirmacao.sql
+
+# [Convite da loja]
+# 28/12: a ficha em public.users de quem ganhou a loja pelo admin, que nunca nascia. So insert do que falta: a baseline nao muda (conta: infra/tests/ficha-de-quem-ganhou-a-loja-check.sql).
+apps/web/supabase/migrations/20261228220000_ficha_de_quem_ganhou_a_loja.sql

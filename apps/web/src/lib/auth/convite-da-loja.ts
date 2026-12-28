@@ -87,6 +87,28 @@ export async function avisarLojaNaConta(pessoa: Pick<User, "email">, loja: { id:
   return sendEmail({ to: pessoa.email, ...lojaNaContaEmail(loja.nome, getAppUrl()), tenantId: loja.id, kind: "loja_na_conta" });
 }
 
+/** O que a pessoa recebeu quando a loja nasceu. */
+export type AvisoDaLojaNova = "convite" | "convite_falhou" | "convite_nao_pedido" | "tem_conta" | "tem_conta_falhou" | "tem_conta_nao_pedido" | "outra_loja";
+
+/**
+ * A loja acabou de nascer. Quem já tem outra não recebe nada, porque o painel abre a mais antiga: quem criou é que precisa saber.
+ * Não lança: a loja já existe, e o que falhou vai na resposta.
+ */
+export async function avisarLojaNova(pessoa: User, loja: { id: string; nome: string }, mandar: boolean): Promise<AvisoDaLojaNova> {
+  try {
+    if ((await lojasDaPessoa(pessoa.id)).some((id) => id !== loja.id)) return "outra_loja";
+    if (await jaEntrou(pessoa)) {
+      if (!mandar) return "tem_conta_nao_pedido";
+      return (await avisarLojaNaConta(pessoa, loja)) ? "tem_conta" : "tem_conta_falhou";
+    }
+    if (!mandar) return "convite_nao_pedido";
+    return (await mandarConvite(pessoa, loja)) ? "convite" : "convite_falhou";
+  } catch (erro) {
+    console.error(`[auth] convite da loja ${loja.id} não saiu:`, erro instanceof Error ? erro.message : "erro");
+    return "convite_falhou";
+  }
+}
+
 export type ConviteAberto = { authUserId: string; email: string; lojas: string[] };
 
 /** O convite ainda vale? Só lê. */

@@ -4,6 +4,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { notFound } from "next/navigation";
 import { TenantActions } from "@/components/admin/tenant-actions";
 import { TenantInstagramInvite } from "@/components/admin/tenant-instagram-invite";
+import { TenantOwnerInvite } from "@/components/admin/tenant-owner-invite";
 import { TenantRastreio } from "@/components/admin/tenant-rastreio";
 import { TenantChat } from "@/components/admin/tenant-chat";
 import { TenantJornada } from "@/components/admin/tenant-jornada";
@@ -14,6 +15,7 @@ import { TenantMontagem } from "@/components/admin/tenant-montagem";
 import { TenantPlanGrant } from "@/components/admin/tenant-plan-grant";
 import { TenantRecuperar } from "@/components/admin/tenant-recuperar";
 import { requireAdmin } from "@/lib/admin-guard";
+import { donoQueNuncaEntrou } from "@/lib/auth/convite-da-loja";
 import { assinaturaViva } from "@/lib/billing/courtesy";
 import { precoCobrado, soDadoAMao } from "@/lib/billing/preco-cobrado";
 import { situacaoDoReprocesso } from "@/lib/jornada/reprocessar-admin";
@@ -132,6 +134,13 @@ export default async function AdminTenantDetailPage({ params }: Props) {
     console.error(`[admin/tenants/${id}] falha ao carregar o Recuperar:`, error instanceof Error ? error.message : error);
   }
 
+  let donoSemEntrar: boolean | null = null;
+  try {
+    donoSemEntrar = (await donoQueNuncaEntrou(id)) !== null;
+  } catch (error) {
+    console.error(`[admin/tenants/${id}] falha ao ver se quem é dono já entrou:`, error instanceof Error ? error.message : error);
+  }
+
   // Cada seção sinaliza a própria falha em vez de renderizar como se estivesse
   // vazia: "sem membros" e "não consegui ler os membros" são coisas diferentes.
   const falhas = [
@@ -139,6 +148,7 @@ export default async function AdminTenantDetailPage({ params }: Props) {
     subsError || plansError ? "assinatura" : null,
     instancesError ? "instâncias" : null,
     recuperar ? null : "Recuperar",
+    donoSemEntrar === null ? "convite" : null,
   ].filter((v): v is string => v !== null);
 
   // Cancelada também volta por "Reativar".
@@ -228,6 +238,7 @@ export default async function AdminTenantDetailPage({ params }: Props) {
               <p className="px-5 py-6 text-center text-sm text-aco/50">Nenhum membro.</p>
             )}
           </div>
+          {donoSemEntrar && <TenantOwnerInvite tenantId={org.id} />}
         </section>
 
         {/* Subscription */}
