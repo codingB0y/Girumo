@@ -6,7 +6,14 @@ import { useRouter } from "next/navigation";
 import { AuthShellVitrine as AuthShell } from "@/components/auth/auth-shell-vitrine";
 import { LEGAL_VERSION } from "@/lib/legal";
 import { safeNextPath } from "@/lib/auth/oauth-account";
-import { getSupabaseBrowserClient, googleReturnExpected, setActiveTenantId, takeOAuthNext } from "@/lib/supabase/client";
+import {
+  getSupabaseBrowserClient,
+  googleReturnExpected,
+  persistSupabaseSession,
+  setActiveTenantId,
+  takeOAuthNext,
+  tirarSessaoSupabase,
+} from "@/lib/supabase/client";
 import { setImpersonating } from "@/lib/supabase/troca-no-navegador";
 import { CLASSES_DA_PORTA } from "@/lib/painel/auth-classes";
 
@@ -23,6 +30,8 @@ export default function OAuthCallbackPage() {
   const c = CLASSES_DA_PORTA;
   const router = useRouter();
   const [error, setError] = useState("");
+  /** Para onde a pessoa ia, enquanto lê o aviso de que a senha antiga caiu. `null`: não há aviso. */
+  const [destinoDepoisDoAviso, setDestinoDepoisDoAviso] = useState<string | null>(null);
   const startedRef = useRef(false);
 
   useEffect(() => {
@@ -78,11 +87,22 @@ export default function OAuthCallbackPage() {
 
       if (!response.ok) {
         const payload = await response.json().catch(() => ({}));
+        // Parou no meio do cancelamento da senha antiga: a sessao que veio do Google pode ja ter caido.
+        if (response.status === 503) tirarSessaoSupabase(window.localStorage);
         setError(payload.error || "Nao foi possivel concluir seu acesso.");
         return;
       }
 
       const payload = await response.json().catch(() => ({}));
+
+      // A troca da senha encerrou a sessao que veio do Google. Sem a nova, o cookie basta.
+      if (payload.passwordCancelled) {
+        tirarSessaoSupabase(window.localStorage);
+        await persistSupabaseSession(payload);
+        setDestinoDepoisDoAviso(safeNextPath(takeOAuthNext()));
+        return;
+      }
+
       setActiveTenantId(payload.tenantId);
       setImpersonating(false);
 
@@ -93,6 +113,35 @@ export default function OAuthCallbackPage() {
     // A ida vale uma volta so, com sucesso ou com erro.
     void complete().finally(takeOAuthNext);
   }, [router]);
+
+  if (destinoDepoisDoAviso !== null) {
+    return (
+      <AuthShell title="Sua senha antiga não vale mais" subtitle="Seu acesso continua pelo Google">
+        <div className="space-y-4">
+          <p className={c.texto}>
+            Esta conta foi aberta com senha, e o cadastro não confere de quem é o e-mail. O Google confirmou que ele é seu. Por
+            segurança, cancelamos a senha antiga e a conta saiu dos outros aparelhos.
+          </p>
+          <p className={c.texto}>
+            Quer voltar a entrar com senha? Crie uma nova em “Esqueci a senha”, na tela de entrada.
+          </p>
+          <p className={c.texto}>
+            Não foi você que abriu esta conta? Em Configurações, na aba Equipe, confira quem tem acesso à loja.
+          </p>
+          <button
+            type="button"
+            className={c.primario}
+            onClick={() => {
+              router.replace(destinoDepoisDoAviso);
+              router.refresh();
+            }}
+          >
+            Ir para o painel
+          </button>
+        </div>
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell
