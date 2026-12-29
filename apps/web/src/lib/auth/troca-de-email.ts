@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { emitirCodigo, lerCodigo, type CodigoLido, type Etapa, type PedidoDeTroca } from "@/lib/auth/codigo-da-troca-de-email";
-import { marcaDoEmail } from "@/lib/auth/email-provado";
+import { marcaDoEmail, podeMarcar } from "@/lib/auth/email-provado";
 import { mensagemDoNovoEmail, tipoDaFalhaDeLogin } from "@/lib/auth/erros-do-auth";
 import { lojaDoRegistro } from "@/lib/auth/link-de-recuperacao";
 import { sessionsRevokedAt } from "@/lib/auth/session-revocation-store";
@@ -106,7 +106,7 @@ export async function confirmarTrocaDeEmail(codigo: string | null, depois: (tare
   }
   if (corte !== null && lido.emitidoEm <= corte) return VENCIDO;
 
-  const falha = lido.etapa === "atual" ? await mandarSegundoLink(lido, atual) : await trocar(lido, atual);
+  const falha = lido.etapa === "atual" ? await mandarSegundoLink(lido, atual) : await trocar(lido, atual, podeMarcar(data.user));
   if (falha) return falha;
   if (lido.etapa === "novo") depois(() => levarEmailParaCobranca(lido));
   return { etapa: lido.etapa, email: lido.novo };
@@ -121,9 +121,9 @@ async function mandarSegundoLink({ authUserId, novo }: CodigoLido, atual: string
   return (await sendEmail({ to: novo, ...trocaDeEmailNoNovo(link), tenantId, kind: "troca_de_email_novo" })) ? null : NAO_SAIU;
 }
 
-async function trocar({ authUserId, novo }: CodigoLido, atual: string): Promise<FalhaDaTroca | null> {
+async function trocar({ authUserId, novo }: CodigoLido, atual: string, marcar: boolean): Promise<FalhaDaTroca | null> {
   const supabase = getSupabaseAdmin();
-  const { error } = await supabase.auth.admin.updateUserById(authUserId, { email: novo, email_confirm: true, app_metadata: marcaDoEmail(novo) });
+  const { error } = await supabase.auth.admin.updateUserById(authUserId, { email: novo, email_confirm: true, ...(marcar && { app_metadata: marcaDoEmail(novo) }) });
   if (error) {
     // Endereço que outra conta tomou no meio do caminho: a troca responde 500 sem código, e o pedido diz o motivo.
     if ((await registrarNoAuth(atual, novo))?.code === "email_exists") return { error: mensagemDoNovoEmail({ code: "email_exists", status: 422 }), status: 409 };

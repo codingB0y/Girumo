@@ -103,8 +103,6 @@ test("a senha antiga, as entradas antigas e a sessão do Google caem; a nova val
   const conta = await abrirConta("aberta");
   juntarGoogle(conta.id, conta.email);
   assert.equal(await encerrada(conta.cookie), false);
-  // O corte tem 1 s de folga para o relógio.
-  await new Promise((r) => setTimeout(r, 1_200));
 
   const google = await sessaoDoGoogle(conta.id, conta.email);
   const res = await chamar("oauth-complete", {}, google);
@@ -173,7 +171,6 @@ test("falhou no meio: sem cookie e sem marca, e a próxima volta refaz", opcoes,
   }
   assert.deepEqual([res.status, res.cookie, metadados(conta.id).email_provado], [503, undefined, undefined]);
 
-  await new Promise((r) => setTimeout(r, 1_200));
   const depois = await voltarDoGoogle(conta.id, conta.email);
   assert.deepEqual([depois.status, depois.corpo.passwordCancelled, await encerrada(conta.cookie), await encerrada(depois.cookie)], [200, true, true, false]);
 });
@@ -189,4 +186,38 @@ test("duas voltas ao mesmo tempo: a senha antiga cai, e a pessoa consegue entrar
   assert.equal((await entrar(conta.email, conta.senha)).error?.code, "invalid_credentials");
   const depois = await voltarDoGoogle(conta.id, conta.email);
   assert.deepEqual([depois.status, depois.corpo.passwordCancelled, await encerrada(depois.cookie)], [200, undefined, false]);
+});
+
+test("e-mail mudado direto no Auth depois da junção: a volta do Google desfaz, e a senha antiga cai", opcoes, async () => {
+  const conta = await abrirConta("mudou-por-fora");
+  juntarGoogle(conta.id, conta.email);
+  const google = await sessaoDoGoogle(conta.id, conta.email);
+  const outro = `outro-${RODADA}@senha-antiga.invalid`;
+  sql(`update auth.users set email = '${outro}' where id = '${conta.id}';
+    update auth.identities set identity_data = identity_data || '{"email":"${outro}"}' where user_id = '${conta.id}' and provider = 'email'`);
+  assert.equal((await entrar(outro, conta.senha)).error, null);
+
+  const res = await chamar("oauth-complete", {}, google);
+  assert.deepEqual([res.status, res.corpo.passwordCancelled, res.corpo.email], [200, true, conta.email]);
+  for (const email of [outro, conta.email]) assert.equal((await entrar(email, conta.senha)).error?.code, "invalid_credentials");
+  assert.equal(sql(`select string_agg(distinct identity_data->>'email', ',') from auth.identities where user_id = '${conta.id}'`), conta.email);
+  assert.equal(metadados(conta.id).email_provado, conta.email);
+});
+
+test("o que estava em andamento na hora do corte cai junto", opcoes, async () => {
+  const conta = await abrirConta("em-andamento");
+  juntarGoogle(conta.id, conta.email);
+  const volta = chamar("oauth-complete", {}, await sessaoDoGoogle(conta.id, conta.email));
+  // Uma entrada que o Auth aceitou antes do corte e só termina depois, e uma senha gravada por cima da sorteada.
+  await new Promise((r) => setTimeout(r, 1_000));
+  const atrasado = await auth.signSession(conta.id);
+  assert.ifError((await getSupabaseAdmin().auth.admin.updateUserById(conta.id, { password: conta.senha })).error);
+  const nativa = await entrar(conta.email, conta.senha);
+  assert.ifError(nativa.error);
+
+  const res = await volta;
+  assert.equal(res.corpo.passwordCancelled, true);
+  assert.equal((await entrar(conta.email, conta.senha)).error?.code, "invalid_credentials");
+  assert.ok((await createSupabaseAnonClient().auth.refreshSession({ refresh_token: nativa.data.session!.refresh_token })).error);
+  assert.deepEqual([await encerrada(atrasado), await encerrada(conta.cookie), await encerrada(res.cookie)], [true, true, false]);
 });

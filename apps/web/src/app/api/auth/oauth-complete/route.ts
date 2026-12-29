@@ -66,7 +66,6 @@ async function completar(req: Request): Promise<Response> {
   }
 
   const authUser = userData.user;
-  const email = authUser.email ?? null;
   const supabase = getSupabaseAdmin();
 
   const { data: membership, error: membershipLookupError } = await supabase
@@ -88,11 +87,12 @@ async function completar(req: Request): Promise<Response> {
   // Conta ja provisionada: renova o cookie de compatibilidade.
   if (membership?.tenant_id) {
     const tenantId = String(membership.tenant_id);
-    const cancelada = await (await cancelarSenhaAntiga(accessToken, authUser))?.(tenantId);
+    const cancelamento = await cancelarSenhaAntiga(accessToken, authUser);
+    const cancelada = await cancelamento?.terminar(tenantId);
     await abrirSessao(req, authUser.id, tenantId);
     return Response.json({
       id: authUser.id,
-      email,
+      email: cancelamento?.email ?? authUser.email ?? null,
       tenantId,
       role: membership.role ?? null,
       created: false,
@@ -115,7 +115,8 @@ async function completar(req: Request): Promise<Response> {
   }
 
   // Antes de a pessoa ganhar uma loja: a senha antiga não pode abrir a loja de quem a convidou.
-  const terminar = await cancelarSenhaAntiga(accessToken, authUser);
+  const cancelamento = await cancelarSenhaAntiga(accessToken, authUser);
+  const email = cancelamento?.email ?? authUser.email ?? null;
 
   const acceptanceIp = clientIpFromHeaders(req.headers);
   const acceptanceUserAgent = userAgentFromHeaders(req.headers);
@@ -152,7 +153,7 @@ async function completar(req: Request): Promise<Response> {
         return Response.json({ error: acceptanceError }, { status: 500 });
       }
 
-      const cancelada = await terminar?.(invite.tenant_id);
+      const cancelada = await cancelamento?.terminar(invite.tenant_id);
       await abrirSessao(req, authUser.id, invite.tenant_id);
       return Response.json({
         id: authUser.id,
@@ -232,7 +233,7 @@ async function completar(req: Request): Promise<Response> {
   await provisionEntrySubscription(supabase, tenantId, "google_oauth");
   await liberarPaginasDaLojaNova(tenantId);
 
-  const cancelada = await terminar?.(tenantId);
+  const cancelada = await cancelamento?.terminar(tenantId);
   await abrirSessao(req, authUser.id, tenantId);
 
   // Mesmo funil do cadastro por e-mail: sem isto, signup via Google fica

@@ -60,7 +60,7 @@ export async function POST(req: Request) {
   }
 
   // Só com a senha nova gravada: a de antes pode ser de outra pessoa.
-  await marcarEmailProvado(data.user.id, data.user.email);
+  await marcarEmailProvado(data.user);
   try {
     await revokeSessions(data.user.id);
   } catch (erro) {

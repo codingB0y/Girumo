@@ -11,7 +11,7 @@
  */
 
 /** Margem para relógios não perfeitamente sincronizados entre app e banco. */
-const CLOCK_SKEW_MS = 1_000;
+export const CLOCK_SKEW_MS = 1_000;
 
 /**
  * O token está revogado?

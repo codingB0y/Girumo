@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
+import { syncBuiltinESMExports } from "node:module";
 import type { AddressInfo } from "node:net";
-import { after, before, beforeEach, test } from "node:test";
+import { after, before, beforeEach, mock, test } from "node:test";
+import timers from "node:timers/promises";
 
 import { LEGAL_VERSION } from "@/lib/legal";
 import { noPedido } from "@/test/pedido-do-next";
@@ -47,7 +49,7 @@ const supabase = createServer((req, res) => {
     const usuario = () => ({ id: PESSOA, aud: "authenticated", user_metadata: { full_name: "Pessoa Exemplo" }, created_at: "2026-01-01T00:00:00Z", ...login });
     if (caminho === "/auth/v1/user") return responde(200, usuario());
     if (caminho === `/auth/v1/admin/users/${PESSOA}`) {
-      login = { ...login, app_metadata: { ...login.app_metadata, ...(corpo?.app_metadata as object) } };
+      login = { ...login, ...(corpo?.email !== undefined && { email: String(corpo.email) }), app_metadata: { ...login.app_metadata, ...(corpo?.app_metadata as object) } };
       return responde(200, usuario());
     }
     if (caminho === "/auth/v1/token") return responde(200, { access_token: "acesso-novo", refresh_token: "renova-novo", token_type: "bearer", expires_in: 3600, user: usuario() });
@@ -56,6 +58,11 @@ const supabase = createServer((req, res) => {
     responde(201, [{ ...corpo, id: caminho === "/rest/v1/organizations" ? LOJA_NOVA : randomUUID() }]);
   });
 });
+
+/** A espera entre os dois cortes, sem esperar. */
+const esperas: (number | undefined)[] = [];
+mock.method(timers, "setTimeout", async (ms?: number) => void esperas.push(ms));
+syncBuiltinESMExports();
 
 const consoleOriginal = { error: console.error, warn: console.warn };
 let POST: (req: Request) => Promise<Response>;
@@ -73,7 +80,7 @@ after(() => {
   supabase.close();
 });
 beforeEach(() => {
-  chamadas.length = logs.length = 0;
+  chamadas.length = logs.length = esperas.length = 0;
   login = { email: EMAIL, identities: NOS_DOIS, app_metadata: { provider: "email", providers: ["email", "google"] } };
   adesoes = [adesao];
   falha = () => null;
@@ -108,17 +115,22 @@ test("conta aberta com senha: a senha cai, as entradas caem, a marca vem depois,
   assert.deepEqual([res.status, res.corpo], [200, { ...DA_LOJA, ...COM_SESSAO_NOVA }]);
   assert.ok(res.cookie);
 
-  const [senha] = senhas();
+  // Dois cortes, com senhas diferentes: a segunda pega o que estava em andamento na primeira.
+  const [primeira, senha] = senhas();
+  assert.notEqual(primeira, senha);
+  assert.deepEqual(esperas, [2_000]);
   const passos = chamadas.filter((c) => c.metodo !== "GET").map((c) => [c.caminho, c.corpo]);
-  assert.deepEqual(passos.slice(0, 5).map(([caminho]) => caminho), [
+  assert.deepEqual(passos.slice(0, 7).map(([caminho]) => caminho), [
+    `/auth/v1/admin/users/${PESSOA}`,
+    "/rest/v1/session_revocations",
     `/auth/v1/admin/users/${PESSOA}`,
     "/rest/v1/session_revocations",
     `/auth/v1/admin/users/${PESSOA}`,
     "/rest/v1/logs",
     "/auth/v1/token",
   ]);
-  assert.deepEqual(passos[0][1], { password: senha });
-  assert.deepEqual(passos[2][1], { app_metadata: { email_provado: EMAIL } });
+  assert.deepEqual(passos[2][1], { password: senha, email: EMAIL, email_confirm: true });
+  assert.deepEqual(passos[4][1], { app_metadata: { email_provado: EMAIL } });
   assert.deepEqual(chamadas.find((c) => c.caminho === "/auth/v1/token")?.corpo?.password, senha);
 
   assert.equal(registros().length, 1);
@@ -133,7 +145,7 @@ test("a senha sorteada passa na política de produção, cabe no bcrypt e nunca 
     login.app_metadata = {};
     await voltar();
   }
-  assert.equal(new Set(senhas()).size, 5);
+  assert.equal(new Set(senhas()).size, 10);
   for (const senha of senhas()) {
     for (const tipo of [/[a-z]/, /[A-Z]/, /[0-9]/, /[^a-zA-Z0-9]/]) assert.match(senha, tipo);
     assert.ok(senha.length >= 32 && Buffer.byteLength(senha) <= 72);
@@ -149,12 +161,12 @@ test("a segunda volta não muda nada", async () => {
   senhaFicou();
 });
 
-test("quem já provou o e-mail, só tem Google, entrou por senha ou veio com o Google de outro endereço: nada muda", async () => {
+test("quem já provou o e-mail, só tem Google, entrou por senha ou por link: nada muda", async () => {
   const casos: [string, () => void, string?][] = [
     ["marca", () => (login.app_metadata = { email_provado: EMAIL })],
     ["marca e maiúsculas", () => ((login.email = "Pessoa@Loja.test"), (login.app_metadata = { email_provado: EMAIL }))],
     ["só Google", () => (login.identities = [identidade("google")])],
-    ["Google de outro endereço", () => (login.identities = [identidade("email"), identidade("google", "outra@loja.test")])],
+    ["trocou o e-mail pelo app", () => ((login.identities = [identidade("email"), identidade("google", "antes@loja.test")]), (login.app_metadata = { email_provado: EMAIL }))],
     ["sessão por senha", () => undefined, "password"],
     ["sessão por link", () => undefined, "otp"],
   ];
@@ -173,6 +185,23 @@ test("marca de outro endereço, ou que não é texto, não vale", async () => {
     login.app_metadata = { email_provado: marca };
     assert.equal((await voltar()).corpo.passwordCancelled, true, String(marca));
   }
+});
+
+test("e-mail da conta mudado por fora do app: a senha cai, e o e-mail volta a ser o do Google", async () => {
+  login.email = "mudou@loja.test";
+  login.app_metadata = { email_provado: EMAIL };
+  const res = await voltar();
+  assert.deepEqual([res.status, res.corpo], [200, { ...DA_LOJA, ...COM_SESSAO_NOVA }]);
+  assert.deepEqual([login.email, login.app_metadata.email_provado], [EMAIL, EMAIL]);
+  assert.equal(chamadas.find((c) => c.caminho === "/auth/v1/token")?.corpo?.email, EMAIL);
+});
+
+test("dois Googles, e nenhum é o da conta: não abre, e nada muda", async () => {
+  login.identities = [identidade("email"), identidade("google", "uma@loja.test"), identidade("google", "outra@loja.test")];
+  const res = await voltar();
+  assert.deepEqual([res.status, res.cookie], [503, undefined]);
+  assert.doesNotMatch(logs.join(), /@loja/);
+  senhaFicou();
 });
 
 test("falhou no meio: 503, sem cookie nem sessão, e a próxima tentativa refaz tudo", async () => {
@@ -196,7 +225,7 @@ test("falhou no meio: 503, sem cookie nem sessão, e a próxima tentativa refaz 
     falha = () => null;
     const antes = senhas().length;
     assert.equal((await voltar()).corpo.passwordCancelled, true, nome);
-    assert.equal(senhas().length, antes + 1, nome);
+    assert.equal(senhas().length, antes + 2, nome);
   }
 });
 

@@ -18,6 +18,7 @@ let falhaDoToken: Falha | null = null;
 let falhaDoUpdate: Falha | null = null;
 let falhaDoCorte = false;
 let falhaDaMarca = false;
+let identidades: unknown[] = [];
 
 function lerCorpo(req: IncomingMessage): Promise<Record<string, unknown> | undefined> {
   return new Promise((pronto) => {
@@ -37,7 +38,7 @@ const supabase = createServer(async (req, res) => {
     res.end(dados === undefined ? "" : JSON.stringify(dados));
   };
   const erro = (f: Falha) => responde(f.status, { code: f.status, error_code: f.code, msg: `falha ${f.code}` });
-  const usuario = { id: DONO, aud: "authenticated", email: "dono@loja.test", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00.000Z" };
+  const usuario = { id: DONO, aud: "authenticated", email: "dono@loja.test", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00.000Z", identities: identidades };
   if (url.pathname === "/auth/v1/user" && metodo === "GET") return falhaDoToken ? erro(falhaDoToken) : responde(200, usuario);
   if (url.pathname === "/auth/v1/user" && metodo === "PUT") return falhaDoUpdate ? erro(falhaDoUpdate) : responde(200, usuario);
   if (url.pathname === MARCA) return falhaDaMarca ? erro({ status: 500, code: "unexpected_failure" }) : responde(200, usuario);
@@ -92,6 +93,7 @@ beforeEach(() => {
   chamadas.length = logs.length = 0;
   falhaDoToken = falhaDoUpdate = null;
   falhaDoCorte = falhaDaMarca = false;
+  identidades = [];
 });
 
 test("de outro site: 403, sem falar com o Supabase", async () => {
@@ -202,4 +204,10 @@ test("a marca do e-mail provado falhou: a senha nova vale do mesmo jeito, e as e
   assert.deepEqual([em("/rest/v1/session_revocations", "POST").length, em("/auth/v1/logout").length], [1, 1]);
   assert.match(logs.join("\n"), /a marca não gravou/);
   assert.doesNotMatch(logs.join("\n"), /@loja|senha-nova|eyJ/);
+});
+
+test("conta com o Google de outro endereço, sem marca: a senha muda, e o e-mail não conta como provado", async () => {
+  identidades = [{ provider: "google", identity_data: { email: "outro@loja.test" } }];
+  assert.equal((await comLink()).status, 200);
+  assert.deepEqual(em(MARCA), []);
 });

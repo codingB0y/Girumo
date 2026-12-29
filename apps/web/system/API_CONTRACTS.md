@@ -254,7 +254,7 @@ Fecha a entrada com Google. `Authorization: Bearer <access token do Supabase>`, 
 `200 { id, email, tenantId, role, created: false, joinedViaInvite? }`, ou `201` com `name` e `created: true` no primeiro acesso. Grava o `dz_session` e o registro de acesso.
 Conta aberta com senha, com o e-mail que ninguém tinha provado: a senha antiga deixa de valer, todas as entradas da pessoa caem (Supabase, inclusive a do token
 enviado, e `dz_session`), `public.logs` guarda `auth.password.cancelled`, e a resposta leva também `passwordCancelled: true, accessToken, refreshToken`. O navegador
-troca a sessão guardada por esta; `null` nos dois: apaga a guardada, e o cookie basta. Acontece uma vez por endereço. Só com sessão nascida no Google (`amr` `oauth`) do mesmo e-mail da conta.
+troca a sessão guardada por esta; `null` nos dois: apaga a guardada, e o cookie basta. O e-mail da conta passa a ser o do Google, se era outro. Leva uns 2 s a mais. Acontece uma vez por endereço, e só com sessão nascida no Google (`amr` `oauth`).
 Provam o e-mail: o link de "esqueci a senha", o convite da loja, a troca de e-mail e o Google. A marca é `app_metadata.email_provado`, com o endereço
 (`lib/auth/email-provado.ts`); o cadastro não grava. Recusas, sempre `{ error }`: `401` token que não vale · `400` e `409` termos (`code`) · `429` · `500` ·
 `503` o cancelamento parou no meio: sem cookie, e a próxima volta do Google refaz.

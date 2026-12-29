@@ -2,7 +2,7 @@ import "server-only";
 import { isPlatformAdmin } from "@/lib/admin/is-platform-admin";
 import type { SessionClaims } from "@/lib/auth";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
-import { isSessionRevoked } from "./session-revocation";
+import { CLOCK_SKEW_MS, isSessionRevoked } from "./session-revocation";
 
 /**
  * Acesso a `session_revocations`. A regra de comparação vive em
@@ -14,13 +14,16 @@ import { isSessionRevoked } from "./session-revocation";
  *
  * Usado pelo logout server-side. `upsert` porque o normal é o usuário nunca ter
  * revogado antes — e revogar de novo é só empurrar o corte para frente.
+ *
+ * `semFolga`: derruba também o cookie do último segundo, que `isSessionRevoked` deixaria passar. O emitido depois continua valendo.
  */
-export async function revokeSessions(authUserId: string): Promise<void> {
+export async function revokeSessions(authUserId: string, { semFolga = false } = {}): Promise<void> {
   const now = new Date().toISOString();
+  const corte = semFolga ? new Date(Date.now() + CLOCK_SKEW_MS).toISOString() : now;
   const { error } = await getSupabaseAdmin()
     .from("session_revocations")
     .upsert(
-      { auth_user_id: authUserId, revoked_before: now, updated_at: now },
+      { auth_user_id: authUserId, revoked_before: corte, updated_at: now },
       { onConflict: "auth_user_id" },
     );
 
