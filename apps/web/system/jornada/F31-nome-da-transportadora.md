@@ -24,7 +24,9 @@ Com o Melhor Envio ligado, a Yampi grava o serviço como `ME_<nome>_<número>` (
 | `ME_EXPRESS_31` | Loggi Express |
 | `ME_STANDARD_33`, `ME_STANDARD_35` | J&T Express Standard, Total Express Standard |
 
-- Os pares saíram de pedidos pagos, comparados com a cotação do próprio Melhor Envio, e das letras do código de rastreio.
+- De onde saiu cada par: pedidos pagos comparados com a cotação do próprio Melhor Envio, as letras do código de rastreio, e a
+  tabela de agências de um app público que gera etiqueta por lá (`@cloudcommerce/app-melhor-envio`: 3 e 4 Jadlog, 12 LATAM,
+  15 e 16 Azul Cargo, 31 Loggi).
 - Código que não está na lista perde o prefixo e o número ("ME_MINI ENVIOS_17" vira "Mini Envios"). Achou um: ponha na lista.
 - Nome que não é código (a loja escreveu na Yampi) sai como veio, até em maiúsculas.
 - A tradução é na leitura: pedido já gravado aparece certo sem mexer no banco.
