@@ -53,6 +53,8 @@ const SOME: [string, string | RegExp][] = [
   ["veio de 203.0.113.7", /203/],
   ['{"cliente":{"nome":"Fulana Tal"},"ok":1}', /Fulana|Tal/],
   ['{"address":{"line1":"Rua \\"}Tal\\" 10","city":"Abacaxi"}}', /Rua|Tal|Abacaxi/],
+  ['{"shippingAddress":{"line1":"Rua Tal 10"},"homePhone":"33334444"}', /Rua|3333/],
+  ['{"cliente":{"a":"C:\\\\","b":"x } y","obs":"Fulana Tal"}}', /Fulana|Tal/],
   ['{"token":{"value":"abacaxi"}}', /abacaxi/],
   ['{"nomes":["Fulana Tal","Abacaxi"]}', /Fulana|Abacaxi/],
   ["{ text: 'oi\\n' +\n    'moro na rua Tal' }", /oi|Tal/],

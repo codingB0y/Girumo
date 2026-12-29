@@ -41,11 +41,18 @@ const ler = (padrao: RegExp, texto: string, onde: number): string => {
   return padrao.exec(texto)?.[0] ?? "";
 };
 
-/** Onde fecham as aspas abertas antes de `onde`. Sem fecho, o fim do texto. `aspas` pode vir com barras: JSON dentro de JSON. */
+/**
+ * Onde fecham as aspas abertas antes de `onde`; sem fecho, o fim do texto. `aspas` pode vir com barras (JSON dentro de JSON), e
+ * a conta das barras diz se a aspa achada fecha ou é parte do valor: `C:\\"` fecha, `\"` não.
+ */
 function fimDasAspas(texto: string, aspas: string, onde: number): number {
-  let fim = texto.indexOf(aspas, onde);
-  while (fim > 0 && texto[fim - 1] === "\\") fim = texto.indexOf(aspas, fim + 1);
-  return fim < 0 ? texto.length : fim;
+  const nivel = aspas.length - 1;
+  for (let i = texto.indexOf(aspas[nivel], onde); i >= 0; i = texto.indexOf(aspas[nivel], i + 1)) {
+    let barras = 0;
+    while (i - barras > onde && texto[i - barras - 1] === "\\") barras += 1;
+    if (barras % (2 * nivel + 2) === nivel) return i - nivel;
+  }
+  return texto.length;
 }
 
 /** Onde fecha o objeto ou a lista, pulando o que está entre aspas. */
@@ -70,7 +77,9 @@ function semValorDeCampo(texto: string): string {
   for (let achado = CAMPO.exec(texto); achado; achado = CAMPO.exec(texto)) {
     const antes = achado.index > 0 ? texto[achado.index - 1] : "";
     const [tudo, segredo, pessoa, conteudo] = achado;
-    if (!segredo && (pessoa || conteudo ? /[A-Za-z]/ : /\w/).test(antes)) {
+    // `shippingAddress` e `homePhone` contam; `context` não é `text`.
+    const camelo = /[a-z]/.test(antes) && /^[A-Z]/.test(tudo) && (pessoa || conteudo);
+    if (!segredo && !camelo && (pessoa || conteudo ? /[A-Za-z]/ : /\w/).test(antes)) {
       CAMPO.lastIndex = achado.index + 1;
       continue;
     }
