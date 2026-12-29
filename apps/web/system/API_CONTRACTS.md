@@ -902,7 +902,11 @@ resposta mudou: sem registro, a rota responde igual e o motivo vai para o log.
   de qualquer cookie: se não gravar, responde `503 { error }` e a troca não abre.
 - O começo (`admin.impersonate.start`), o fim (`…end`) e a recusa (`…revoked`) ficam em `logs` na loja da troca; o motivo
   da recusa vai só para o log do servidor. O fim que não grava
-  não prende o admin: ele volta do mesmo jeito.
+  não prende o admin: ele volta, ou sai, do mesmo jeito.
+- O fim é gravado nas duas saídas: "Voltar ao Admin" e "Sair da conta", esta com `metadata.via: "sair"`. Começo sem fim, nas primeiras
+  2 horas, pode ser uma troca ainda aberta. Depois disso, ela acabou de outro jeito: pelo prazo, pela sessão encerrada em outro
+  aparelho, porque alguém entrou por cima dela no mesmo navegador ou porque quem a começou deixou de ser admin. Se o banco recusou a
+  linha do fim, o motivo está no log do servidor.
 - Na troca, `POST /api/testimonials` responde `403 { error }`: o depoimento é da pessoa.
 - Na troca, `PATCH /api/auth/account` com e-mail ou senha e `DELETE /api/auth/account` respondem `403 { error }`. O nome pode.
 - Na troca, todo pedido a `/api/billing/*` que não seja `GET` ou `HEAD` responde `403 { error }`, antes do Stripe e do banco; as leituras
@@ -912,7 +916,8 @@ resposta mudou: sem registro, a rota responde igual e o motivo vai para o log.
   ser admin; se o banco não responder se ele é admin, cai também (`isSessionEnded`,
   em `lib/auth/session-revocation-store.ts`; leitor novo do `dz_session` passa por ele).
 - `POST /api/auth/logout` responde `200` e apaga `dz_session` e `dz_impersonate`, com ou sem sessão. Com `imp`, encerra as sessões
-  do admin, e não as da pessoa. Um cookie já encerrado só é apagado: não encerra as sessões abertas depois.
+  do admin, e não as da pessoa. Grava `admin.impersonate.end` na loja da troca, uma vez por troca; fora dela,
+  nada em `logs`. Um cookie já encerrado só é apagado: não encerra as sessões abertas depois nem grava o fim de novo.
 - O `401` de `getTenantContext` por sessão encerrada também apaga os dois cookies.
 - `DELETE /api/admin/impersonate` responde `403 { error, redirectTo: "/login" }` e apaga os dois cookies quando quem começou a troca
   não é mais admin ou encerrou as sessões dele depois do início. Se a sessão deste navegador não é a da troca que ele começou,

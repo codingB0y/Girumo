@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { after, before, beforeEach, test } from "node:test";
+import { after, before, beforeEach, test, type TestContext } from "node:test";
 
 import { noPedido } from "@/test/pedido-do-next";
 import { filtrar, type Linha } from "@/test/postgrest-filtrante";
@@ -12,7 +12,12 @@ const DONA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const ADMIN = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const LOJA = "11111111-1111-4111-8111-111111111111";
 const memberships = [{ tenant_id: LOJA, user_id: DONA, role: "owner", modules: [], accepted_at: "2026-10-01T00:00:00Z", created_at: "2026-10-01T00:00:00Z" }];
+const LOJA_DA_PLATAFORMA = "00000000-0000-0000-0000-000000000001";
 let cortes: Linha[] = [];
+/** O que `logs` aceitou, na ordem. */
+let logs: Linha[] = [];
+/** O erro com que o banco recusa a escrita nesta tabela, ou `null`. Vale até o fim do teste. */
+let recusar: (tabela: string, linha: Linha) => { code: string; message: string } | null = () => null;
 
 const supabase = createServer((req, res) => {
   let bruto = "";
@@ -26,8 +31,17 @@ const supabase = createServer((req, res) => {
     if (url.pathname === "/rest/v1/session_revocations") {
       if (req.method === "GET") return responder(200, filtrar(cortes, url));
       const linha = JSON.parse(bruto) as Linha;
+      const recusa = recusar("session_revocations", linha);
+      if (recusa) return responder(400, recusa);
       cortes = [...cortes.filter((c) => c.auth_user_id !== linha.auth_user_id), linha];
       return responder(201, [linha]);
+    }
+    if (url.pathname === "/rest/v1/logs" && req.method === "POST") {
+      const linha = JSON.parse(bruto) as Linha;
+      const recusa = recusar("logs", linha);
+      if (recusa) return responder(400, recusa);
+      logs.push(linha);
+      return responder(201, null);
     }
     if (url.pathname === "/rest/v1/memberships") return responder(200, filtrar(memberships, url));
     if (url.pathname === "/rest/v1/platform_admins") return responder(200, filtrar([{ auth_user_id: ADMIN }], url));
@@ -54,6 +68,8 @@ after(() => {
 });
 beforeEach(() => {
   cortes = [];
+  logs = [];
+  recusar = () => null;
 });
 
 /** Toca em "Sair" com estes cookies e devolve os que sobraram no navegador. */
@@ -142,4 +158,74 @@ test("a troca encerrada em outro aparelho some inteira deste navegador na próxi
     return (await cookies()).getAll();
   });
   assert.deepEqual(r, []);
+});
+
+const FIM = {
+  tenant_id: LOJA,
+  actor_user_id: ADMIN,
+  level: "info",
+  event: "admin.impersonate.end",
+  message: "Admin saiu da conta no lugar da loja",
+  metadata: { admin_user_id: ADMIN, via: "sair" },
+};
+const foraDoAr = { code: "57014", message: "canceling statement due to statement timeout" };
+
+test("sair no lugar da loja grava o fim na loja da troca, em nome do admin, uma vez só", async () => {
+  const troca = await sessaoDe(DONA, ADMIN);
+  await tocarEmSair(`dz_session=${troca}; dz_impersonate=qualquer`);
+  assert.deepEqual(logs, [FIM]);
+  // O mesmo cookie de novo: a troca já acabou.
+  await tocarEmSair(`dz_session=${troca}; dz_impersonate=qualquer`);
+  assert.deepEqual(logs, [FIM]);
+});
+
+test("fora da troca, ou com um cookie sem assinatura válida, sair não grava nada em logs", async () => {
+  const [corpo] = (await sessaoDe(DONA, ADMIN)).split(".");
+  for (const sessao of [await sessaoDe(DONA), await sessaoDe(ADMIN), `${corpo}.adulterado`, ""]) {
+    await tocarEmSair(`dz_session=${sessao}; dz_impersonate=qualquer`);
+  }
+  assert.deepEqual(logs, []);
+});
+
+test("a pessoa encerrou as sessões dela no meio: o sair do admin ainda grava o fim", async () => {
+  const troca = await sessaoDe(DONA, ADMIN);
+  cortes = [{ auth_user_id: DONA, revoked_before: new Date().toISOString() }];
+  await tocarEmSair(`dz_session=${troca}`);
+  assert.deepEqual(logs, [FIM]);
+});
+
+test("o fim que não grava não prende o admin: os cookies saem e o motivo fica no log do servidor", async (t: TestContext) => {
+  const avisos = t.mock.method(console, "error", () => {});
+  recusar = (tabela) => (tabela === "logs" ? foraDoAr : null);
+  assert.deepEqual(await tocarEmSair(`dz_session=${await sessaoDe(DONA, ADMIN)}; dz_impersonate=qualquer`), []);
+  assert.deepEqual(cortes.map((c) => c.auth_user_id), [ADMIN]);
+  assert.equal(avisos.mock.callCount(), 1);
+  assert.match(avisos.mock.calls[0].arguments.join(" "), /admin\.impersonate\.end sem registro: canceling statement/);
+});
+
+test("o cliente do banco lança em vez de devolver o erro: sair ainda responde 200 e apaga os cookies", async (t: TestContext) => {
+  const avisos = t.mock.method(console, "error", () => {});
+  const { getSupabaseAdmin } = await import("@/lib/supabase/server");
+  t.mock.method(getSupabaseAdmin(), "from", () => {
+    throw new Error("sem banco");
+  });
+  assert.deepEqual(await tocarEmSair(`dz_session=${await sessaoDe(DONA, ADMIN)}; dz_impersonate=qualquer`), []);
+  assert.match(String(avisos.mock.calls.at(-1)?.arguments.join(" ")), /admin\.impersonate\.end sem registro: .*sem banco/);
+});
+
+test("encerrar as sessões falhou: o fim é gravado do mesmo jeito", async (t: TestContext) => {
+  t.mock.method(console, "error", () => {});
+  recusar = (tabela) => (tabela === "session_revocations" ? foraDoAr : null);
+  assert.deepEqual(await tocarEmSair(`dz_session=${await sessaoDe(DONA, ADMIN)}; dz_impersonate=qualquer`), []);
+  assert.deepEqual(cortes, []);
+  assert.deepEqual(logs, [FIM]);
+});
+
+test("a loja apagada no meio da troca: o fim vai para a loja da plataforma", async () => {
+  recusar = (tabela, linha) =>
+    tabela === "logs" && linha.tenant_id === LOJA
+      ? { code: "23503", message: 'insert or update on table "logs" violates foreign key constraint "logs_tenant_id_fkey"' }
+      : null;
+  await tocarEmSair(`dz_session=${await sessaoDe(DONA, ADMIN)}`);
+  assert.deepEqual(logs, [{ ...FIM, tenant_id: LOJA_DA_PLATAFORMA, metadata: { ...FIM.metadata, tenant_id: LOJA } }]);
 });
