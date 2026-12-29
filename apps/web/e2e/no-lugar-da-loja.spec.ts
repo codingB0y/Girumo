@@ -280,6 +280,13 @@ test("sair no lugar da loja encerra a troca, e não a sessão da pessoa", async 
   const daPessoa = `dz_session=${assinar({ sub: DONA.id, iat: Date.now() - 60_000 }, SEGREDO as string)}`;
   const usar = async (cookie: string) => (await request.get("/api/auth/me", { headers: { cookie } })).status();
   expect([await usar(troca), await usar(daPessoa)]).toEqual([200, 200]);
+  // Os testes de antes também deixam o fim nesta loja: conta só o do Sair.
+  const fins = async () =>
+    (await certo("fim", banco.from("logs").select("actor_user_id, metadata").eq("tenant_id", PRIMEIRA.id).eq("event", "admin.impersonate.end").contains("metadata", { via: "sair" }))).data;
+  expect(await fins()).toEqual([]);
   expect((await request.post("/api/auth/logout", { headers: { cookie: troca } })).status()).toBe(200);
   expect([await usar(troca), await usar(daPessoa)]).toEqual([401, 200]);
+  // Com o mesmo cookie outra vez, a troca já acabou: continua uma linha só.
+  expect((await request.post("/api/auth/logout", { headers: { cookie: troca } })).status()).toBe(200);
+  expect(await fins()).toEqual([{ actor_user_id: ADMIN.id, metadata: { admin_user_id: ADMIN.id, via: "sair" } }]);
 });
