@@ -1,6 +1,7 @@
 import "server-only";
 
 import { yampiPost } from "./api";
+import { nomeDoServico } from "./nome-do-servico";
 import type { ConexaoYampi } from "./tipos";
 
 /**
@@ -46,13 +47,13 @@ function prazo(v: unknown, escrito: unknown): string | null {
 function opcao(v: unknown): OpcaoDeFrete[] {
   if (!v || typeof v !== "object") return [];
   const o = v as Record<string, unknown>;
-  const nome = texto(o.service_name, NOME_MAX);
+  const nome = nomeDoServico(texto(o.service_name, NOME_MAX));
   const gratis = o.free_shipment === true || o.free_shipment === 1 || o.free_shipment === "1" || o.free_shipment === "true";
   const preco = gratis ? 0 : numero(o.price);
   return nome && preco !== null ? [{ nome, preco: Math.round(preco * 100) / 100, prazo: prazo(o.delivery_time, o.formated_delivery_time) }] : [];
 }
 
-/** Lança `YampiErro` (0 = sem resposta no prazo). Lista vazia = a Yampi não ofereceu frete. */
+/** Da mais barata para a mais cara. Lança `YampiErro` (0 = sem resposta no prazo). Lista vazia = a Yampi não ofereceu frete. */
 export async function cotarFreteYampi(conexao: ConexaoYampi, p: PedidoDeFrete): Promise<OpcaoDeFrete[]> {
   const resposta = await yampiPost<{ data?: unknown } | null>(
     conexao,
@@ -67,5 +68,5 @@ export async function cotarFreteYampi(conexao: ConexaoYampi, p: PedidoDeFrete): 
     { prazoMs: PRAZO_MS },
   );
   const data = resposta?.data;
-  return (Array.isArray(data) ? data : [data]).flatMap(opcao).slice(0, OPCOES_MAX);
+  return (Array.isArray(data) ? data : [data]).flatMap(opcao).sort((a, b) => a.preco - b.preco).slice(0, OPCOES_MAX);
 }

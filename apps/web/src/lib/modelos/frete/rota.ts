@@ -75,13 +75,11 @@ export type DepsDoFrete = typeof DEPS & DepsDaPorta;
 
 const esquema = z.strictObject({ ...esquemaDoPedido.shape, cep: z.string().regex(/^(?!00)\d{8}$/) });
 
-/** Retirada que a própria Yampi já devolve: é ela que vale, para não haver duas. */
+/** A retirada que o pagamento da loja oferece. A escrita nos Dados da loja toma o lugar dela: é uma só, com o texto da loja. */
 const daYampi = (o: OpcaoDeFrete) => o.preco === 0 && /retir/i.test(o.nome);
 
 function comRetirada(opcoes: OpcaoDeFrete[], retirada: Marca["retirada"]) {
-  if (!retirada) return opcoes;
-  const dela = opcoes.filter(daYampi);
-  const retiradas = dela.length ? dela : [{ nome: retirada.nome, preco: 0, prazo: retirada.prazo || null }];
+  const retiradas = retirada ? [{ nome: retirada.nome, preco: 0, prazo: retirada.prazo || null }] : opcoes.filter(daYampi);
   return [...opcoes.filter((o) => !daYampi(o)), ...retiradas.map((o) => ({ ...o, retirada: true as const }))];
 }
 

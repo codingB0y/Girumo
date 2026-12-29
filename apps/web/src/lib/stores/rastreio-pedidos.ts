@@ -4,6 +4,7 @@ import type { MarcoDoMelhorEnvio } from "@/lib/rastreio/marcos";
 import type { Etapa, EventoDaLinha, OrigemDoPedido, PedidoGravado, PedidoInterno, PedidoParaGravar, PedidoPublico } from "@/lib/rastreio/tipos";
 import { abrir, chaveDeIntegracoes, selar } from "@/lib/security/secret-box";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
+import { nomeDoServico } from "@/lib/yampi/nome-do-servico";
 
 /**
  * Pedidos do Rastreio (`tracking_orders`). RLS sem policy e service-role: o filtro `tenant_id` é a
@@ -61,7 +62,7 @@ function paraPublico(l: LinhaPublica): PedidoPublico {
     etapa: l.etapa,
     etapaAt: l.etapa_at,
     events: l.events,
-    shipmentService: l.shipment_service,
+    shipmentService: l.shipment_service && nomeDoServico(l.shipment_service),
     trackingCode: l.tracking_code,
     trackingUrl: l.tracking_url,
     linkToken: l.link_token,
