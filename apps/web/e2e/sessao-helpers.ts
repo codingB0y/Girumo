@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import { BASE_URL, ESTADO_LOGADO } from "./caminhos";
 
@@ -74,6 +75,25 @@ export function exigeCredenciaisSessao() {
 }
 
 /**
+ * O proximo login desta pagina chega de um endereco de rede so dele, como o de outra pessoa. Chame antes de cada "Entrar".
+ *
+ * O login aceita 5 tentativas por minuto de cada endereco (`RATE_LIMITS`, em `src/middleware.ts`), e a suite sai inteira de um
+ * so: em 28/12/2026 seis logins cairam no mesmo minuto, e a tela recusou o ultimo. O limite de producao continua o mesmo.
+ *
+ * So neste pedido: em `extraHTTPHeaders` o cabecalho iria tambem para o Supabase, que o recusa no preflight.
+ */
+export async function deOutroEndereco(page: Page) {
+  // 198.18.0.0/15 e a faixa reservada para teste de rede: nao e de ninguem.
+  const n = randomInt(2 ** 17);
+  const ip = `198.${18 + (n >> 16)}.${(n >> 8) & 255}.${n & 255}`;
+  await page.route(
+    "**/api/auth/login",
+    (rota) => rota.continue({ headers: { ...rota.request().headers(), "x-forwarded-for": ip } }),
+    { times: 1 },
+  );
+}
+
+/**
  * Login pela tela real, para os specs que precisam da sessao NASCENDO ali —
  * o de ciclo de sessao, por exemplo, que derruba a sessao no meio. Os demais
  * reusam o estado do setup e nao chamam isto.
@@ -96,6 +116,7 @@ export async function entrar(page: Page, credenciais: { email: string; senha: st
   }
   await page.getByTestId("login-email").fill(credenciais.email);
   await page.getByTestId("login-senha").fill(credenciais.senha);
+  await deOutroEndereco(page);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
 
   // Login recusado mostra o alerta do form e fica em /login. Sem esperar por ele

@@ -126,6 +126,9 @@ Ao escrever um:
   velocidade do compilador, não a saúde da rota.
 - `reuseExistingServer` fica desligado, senão um build velho de outro job
   passaria por atual.
+- Login pela tela passa por `entrar()` ou chama `deOutroEndereco(page)` antes do "Entrar"
+  (`sessao-helpers.ts`). O app aceita 5 logins por minuto de cada endereço de rede, e a suíte sai
+  inteira de um só: seis no mesmo minuto e o último é recusado.
 
 Antes do build rodam os testes de integração (`src/**/*.integration.test.ts`,
 `infra/e2e/integracao.sh`): são os únicos que provam leitura acima do teto de 1000 linhas do

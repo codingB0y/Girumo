@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test as setup } from "@playwright/test";
 import { ESTADO_ADMIN } from "./caminhos";
-import { CREDENCIAIS_ADMIN, TEM_CREDENCIAIS_ADMIN } from "./sessao-helpers";
+import { CREDENCIAIS_ADMIN, deOutroEndereco, TEM_CREDENCIAIS_ADMIN } from "./sessao-helpers";
 
 /**
  * Loga o admin de PLATAFORMA uma vez e guarda o estado.
@@ -29,6 +29,7 @@ setup("autentica o admin de plataforma", async ({ page }) => {
   // Por testid: a porta da Vitrine (PR 4) troca os textos dos campos.
   await page.getByTestId("login-email").fill(CREDENCIAIS_ADMIN.email);
   await page.getByTestId("login-senha").fill(CREDENCIAIS_ADMIN.senha);
+  await deOutroEndereco(page);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
 
