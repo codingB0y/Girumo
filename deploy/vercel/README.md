@@ -23,11 +23,40 @@ apps/web
 4. Manter `apps/web/vercel.json` como fonte dos comandos:
 
 ```txt
-installCommand: npm install
+installCommand: npm ci
 buildCommand: NODE_OPTIONS=--max-old-space-size=4096 npm run build
 outputDirectory: .next
 framework: nextjs
 ```
+
+## As versoes que o site instala
+
+A Vercel so enxerga `apps/web`, e instala com `npm ci` pela trava de la (`apps/web/package-lock.json`). Os testes instalam
+pela trava da raiz (`package-lock.json`). Para o site ir ao ar com o que foi testado, **a trava do site nasce da trava da
+raiz**, e nunca e editada nem refeita a mao: um `npm install` dentro de `apps/web` mexe so na da raiz.
+
+Mudou uma dependencia (no `apps/web/package.json`, ou so a versao na trava da raiz)? Na raiz do repositorio:
+
+```bash
+npm run site:lock        # acerta a trava da raiz e gera a do site a partir dela
+npm run check:site-lock  # confere, sem rede; e o passo que o job `verify` roda
+```
+
+e envie as duas travas no mesmo commit. O comando e Node puro e da o mesmo resultado no Windows, no Mac e no Linux.
+
+- Pacote que perde o topo do `node_modules` ganha uma copia dentro de quem o usa. Por isso as duas travas nao sao iguais
+  linha a linha; o que a conferencia cobra e que cada dependencia chegue a mesma versao nas duas.
+- Ela tambem reprova dependencia que so esta no `package.json` e peca nativa que falte (`@next/swc`, `@img/sharp`,
+  `lightningcss`, `@tailwindcss/oxide`: a maquina da Vercel e linux x64 com glibc).
+- Por fim, ela ensaia o `npm ci` do site (`--dry-run`) numa pasta fora do repositorio. `overrides` no `package.json` da raiz
+  nao chega ao site: precisa estar tambem no de `apps/web`.
+- Se o `npm ci` falha, o deploy falha e o site fica na versao anterior, enquanto o worker sobe na nova.
+
+### Node
+
+O site roda no Node 22: `engines.node` em `apps/web/package.json`, que vence o que estiver no painel da Vercel. O CI
+(`node-version` do `verify` e do `e2e`) e os Docker do worker e da engine (`FROM node:22...`) usam o mesmo 22. Troque os
+tres juntos.
 
 ## So a `main` gera deploy
 
@@ -151,6 +180,7 @@ Se retornar `degraded`, revisar:
 ## Falhas Comuns
 
 - Build falha por caminho: conferir `vercel.json`.
+- `npm ci` falha na Vercel: a trava do site nao acompanha o `package.json`. Rodar `npm run site:lock`.
 - Build verde no CI e vermelho na Vercel, depois de muitos minutos: memoria. Ver "Memoria do build".
 - `/api/health` degraded: envs ou Supabase incompletos.
 - Login falha: conferir Supabase Auth URL Configuration.
