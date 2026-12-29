@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 
 import { novaChave } from "@/lib/jornada/codigo";
+import { rastrosDasVendas } from "@/lib/jornada/origem";
 import { abrirFonte, avancarFonte, fecharFonte, lojasComJornada } from "@/lib/stores/jornada-fontes";
 import { esquecer, gravarPacote, identificar } from "@/lib/stores/jornada-visitas";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
@@ -58,6 +59,21 @@ async function pedido(id: number, muda: Record<string, unknown>): Promise<void> 
     first_seen_at: HA_DIAS(3), sale_at: HA_DIAS(3), updated_at: new Date(Date.now() - 3_600_000 + segundo * 1000).toISOString(), ...muda,
   }, { onConflict: "tenant_id,bling_order_id" }));
 }
+/** Quem deixou este telefone abriu um link há 5 dias. */
+async function visitou(
+  telefone: string, link: { utm_source: string; utm_medium: string | null; utm_campaign: string | null; channel: string; kind: "pago" | "grupo" },
+): Promise<void> {
+  const [visitante, visita] = [chave(), chave()];
+  await gravarPacote(loja, {
+    visitor_key: visitante, visit_key: visita, at: HA_DIAS(5), device: "celular", consent: "sem_resposta", consent_version: null,
+    origin: "servidor", surface: "link", city: null, region: null, events: [], pages: [],
+    entry: {
+      landing_host: "loja-exemplo.com.br", landing_path: "/", referrer_host: null, utm_term: null, utm_content: null, campaign: link.utm_campaign,
+      adset: null, ad: null, ad_id: null, keyword: null, fbclid: null, gclid: null, gbraid: null, wbraid: null, ttclid: null, fbc: null, fbp: null, ...link,
+    },
+  });
+  await identificar(loja, { visitante, visita: null, chaves: [{ tipo: "telefone", valor: telefone }], via: "cadastro", leadId: null, quando: new Date(HA_DIAS(5)) });
+}
 const rodada = (fontes = ["bling", "vendas", "credito"]): Promise<ResumoDaRodada> =>
   executarRodada({
     agora: () => Date.now(), lojas: async () => [loja], abrir: (t, f) => abrirFonte(t, f), avancar: avancarFonte,
@@ -87,17 +103,7 @@ test("só a loja ligada entra na lista", { skip: pular() }, async () => {
 });
 
 test("Bling, venda à mão e crédito: uma linha por pedido, a mesma pessoa, e a outra loja intocada", { skip: pular() }, async () => {
-  const [visitante, visita] = [chave(), chave()];
-  await gravarPacote(loja, {
-    visitor_key: visitante, visit_key: visita, at: HA_DIAS(5), device: "celular", consent: "sem_resposta", consent_version: null,
-    origin: "servidor", surface: "link", city: null, region: null, events: [], pages: [],
-    entry: {
-      landing_host: "loja-exemplo.com.br", landing_path: "/", referrer_host: null, utm_source: "ig", utm_medium: "paid", utm_campaign: "campanha", utm_term: null,
-      utm_content: null, channel: "Instagram", kind: "pago", campaign: "campanha", adset: null, ad: null, ad_id: null, keyword: null, fbclid: null, gclid: null,
-      gbraid: null, wbraid: null, ttclid: null, fbc: null, fbp: null,
-    },
-  });
-  await identificar(loja, { visitante, visita: null, chaves: [{ tipo: "telefone", valor: "1100000001" }], via: "cadastro", leadId: null, quando: new Date(HA_DIAS(5)) });
+  await visitou("1100000001", { utm_source: "ig", utm_medium: "paid", utm_campaign: "campanha", channel: "Instagram", kind: "pago" });
 
   const o1 = await lancar(loja, 100, 3, TELEFONE, "bling");
   const o2 = await lancar(loja, 80, 2, TELEFONE, "bling");
@@ -231,6 +237,21 @@ test("quem já estava no grupo quando comprou: o crédito é do grupo, e a venda
   assert.equal((await rodada()).feitas.credito, 1);
   assert.deepEqual(await credito(903), ["grupo", "grupo", "WhatsApp", "telefone"]);
   assert.equal((await rodada()).feitas.credito, 0);
+});
+
+test("a frase da venda: de um grupo pela lista de membros ou pela marca do link; sem a marca, só do WhatsApp", { skip: pular() }, async () => {
+  const doWhatsApp = { utm_medium: null, utm_campaign: null, channel: "WhatsApp", kind: "grupo" } as const;
+  for (const [n, utm_source] of [[21, "grupo-ofertas"], [22, "wa"]] as const) {
+    await certo(db().from("bling_contacts").insert({ tenant_id: loja, bling_contact_id: n, phone: `5511000000${n}` }));
+    await visitou(`11000000${n}`, { ...doWhatsApp, utm_source });
+    await pedido(900 + n, { bling_contact_id: n, order_id: await lancar(loja, n, 2, `+5511000000${n}`, "bling"), total: n });
+  }
+  assert.equal((await rodada()).erros, 0);
+  const pedidos = await Promise.all([901, 902, 921, 922].map(async (id) => (await doBling(id))[0].order_id!));
+  const rastros = await rastrosDasVendas(loja, pedidos.map((id) => ({ id, podeMarcar: false })));
+  assert.deepEqual(pedidos.map((id) => rastros.get(id)?.texto), [
+    "Veio de um grupo do WhatsApp", "Recompra: veio de um grupo do WhatsApp", "Veio de um grupo do WhatsApp", "Veio do WhatsApp",
+  ]);
 });
 
 test("o que a cliente contou: toda resposta cabe no banco e vira crédito, e quem já era cliente não faz primeira compra", { skip: pular() }, async () => {

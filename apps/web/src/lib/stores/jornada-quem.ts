@@ -16,7 +16,7 @@ export type VisitaLida = {
   visitor_id: string; person_id: string | null; started_at: string; origin: string; surface: string;
   kind: "pago" | "organico" | "grupo" | "direto" | "indefinido" | null; channel: string | null; ad: string | null;
   landing_host: string | null; landing_path: string | null; products: string[] | null; did: string[] | null;
-  cart_at: string | null; checkout_at: string | null;
+  cart_at: string | null; checkout_at: string | null; utm_source: string | null; utm_medium: string | null;
 };
 export type Toque = { visitor_id: string; person_id: string | null; whatsapp_at: string };
 export type Navegador = { id: string; visitor_key: string; code: string; person_id: string | null };
@@ -30,7 +30,7 @@ export type VersaoDoFluxo = { flow_id: string; version: number; flow: unknown };
 
 /** Sem telefone, e-mail, id de clique nem cidade: nada disso pode chegar à tela. */
 const COLUNAS_DA_VISITA =
-  "visitor_id, person_id, started_at, origin, surface, kind, channel, ad, landing_host, landing_path, products, did, cart_at, checkout_at";
+  "visitor_id, person_id, started_at, origin, surface, kind, channel, ad, landing_host, landing_path, products, did, cart_at, checkout_at, utm_source, utm_medium";
 const COLUNAS_DO_NAVEGADOR = "id, visitor_key, code, person_id";
 const COLUNAS_DA_VENDA = "person_id, visitor_id, order_id, bling_order_id, yampi_order_id, status, sold_at";
 

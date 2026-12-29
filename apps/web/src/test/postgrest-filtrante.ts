@@ -64,3 +64,11 @@ export function filtrar(linhas: readonly Linha[], url: URL): Linha[] {
   const limite = Math.min(Number(url.searchParams.get("limit") ?? TETO), TETO);
   return saida.slice(inicio, inicio + limite);
 }
+
+/** Só as colunas que a consulta pediu, como o banco: a que ela esqueceu não chega. Com `*`, relação ou apelido, a linha inteira. */
+export function soAsPedidas(linhas: readonly Linha[], url: URL): Linha[] {
+  const pedido = url.searchParams.get("select") ?? "*";
+  if (/[*(:>]/.test(pedido)) return [...linhas];
+  const colunas = pedido.split(",");
+  return linhas.map((l) => Object.fromEntries(colunas.map((c) => [c, l[c] ?? null])));
+}

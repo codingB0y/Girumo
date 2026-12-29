@@ -3,10 +3,12 @@ import "server-only";
 import { situacoesOuPadrao } from "@/lib/bling/classificar";
 import { CANAL_DA_PLATAFORMA } from "@/lib/jornada/anuncio-codigo";
 import { CANAL_JA_ERA_CLIENTE } from "@/lib/jornada/credito";
+import { postadoEmGrupo } from "@/lib/jornada/entrada";
 import { aparelhosDivididos, navegadorEsquecido } from "@/lib/jornada/quem-montar";
 import { abrirLote, DEPS_DO_BLING, gravarPedidoDoBling, telefoneDePessoa } from "@/lib/jornada/vendas/bling";
 import { semContato } from "@/lib/jornada/sem-contato";
 import { gravarManual, type DepsDasVendas } from "@/lib/jornada/vendas/manuais";
+import { deOndeVeio } from "@/lib/painel/origem-da-venda";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { codigoDoAnuncio } from "@/lib/stores/jornada-anuncios-codigos";
 import * as origem from "@/lib/stores/jornada-origem";
@@ -209,6 +211,7 @@ export function daVisita(v: VisitaDoVisitante): VisitaDoCodigo {
     anuncio: semContato(v.ad),
     produtos: (v.products ?? []).slice(0, ITENS_DA_PREVIA).map(semContato),
     acoes: (v.did ?? []).filter((acao) => ACOES.has(acao)),
+    deGrupo: v.kind === "grupo" && postadoEmGrupo(v.utm_source, v.utm_medium),
   };
 }
 
@@ -233,25 +236,19 @@ export async function verCodigo(tenantId: string, codigo: string, deps: DepsDaOr
   const pessoaId = dividido ? null : (doNavegador ?? achado.pessoaId);
   const [ultima, antes] = (await deps.visitas(tenantId, achado.visitanteId, pessoaId)).map(daVisita);
   if (!ultima) return dividido ? { aparelhoDividido: true } : null;
-  return { ultima, antes: antes ? { quando: antes.quando, canal: antes.canal, tipo: antes.tipo } : null };
+  return { ultima, antes: antes ? { quando: antes.quando, canal: antes.canal, tipo: antes.tipo, deGrupo: antes.deGrupo } : null };
 }
 
 function textoCru(estado: EstadoDaOrigem | undefined): string | null {
   const c = estado?.esquecida ? null : estado?.credito;
   if (!c || c.via === "nenhuma") return null;
   if (c.via === "declarada") return `Contada pela cliente: ${c.channel}`;
-  const doGrupo = c.via === "grupo" || c.kind === "grupo";
-  const direto = c.channel === null || c.channel === "Direto";
-  if (c.via === "recompra") {
-    if (doGrupo) return "Recompra: veio de um grupo do WhatsApp";
-    if (c.channel === CANAL_JA_ERA_CLIENTE) return "Recompra: já era cliente";
-    return direto ? "Recompra: veio direto" : `Recompra: veio de ${c.channel}`;
-  }
-  if (doGrupo) return "Veio de um grupo do WhatsApp";
+  const deOnde = c.channel === null || c.channel === "Direto" ? "direto" : deOndeVeio({ canal: c.channel, deGrupo: c.deGrupo });
+  if (c.via === "recompra") return c.channel === CANAL_JA_ERA_CLIENTE ? "Recompra: já era cliente" : `Recompra: veio ${deOnde}`;
   // Pelo código do anúncio a campanha é sempre sabida; o nome do anúncio, nem sempre.
-  const anuncio = c.ad ?? (c.via === "anuncio" ? c.campaign : null);
+  const anuncio = c.kind === "grupo" ? null : (c.ad ?? (c.via === "anuncio" ? c.campaign : null));
   if (anuncio) return `Veio do anúncio “${anuncio}” (${c.channel})`;
-  return direto ? "Veio direto" : `Veio de ${c.channel}`;
+  return `Veio ${deOnde}`;
 }
 
 const texto = (estado: EstadoDaOrigem | undefined): string | null => {

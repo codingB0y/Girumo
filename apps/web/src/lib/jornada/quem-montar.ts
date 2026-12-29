@@ -5,7 +5,7 @@
 import { dayBROf } from "@/lib/date-br";
 import { mancheteDaVisita } from "@/lib/painel/origem-da-venda";
 import type { Conversa, Navegador, Prova, Toque, VendaLida, VersaoDoFluxo, VisitaLida } from "@/lib/stores/jornada-quem";
-import type { VisitaDoVisitante } from "@/lib/stores/jornada-origem";
+import type { MarcaDoLink, VisitaDoVisitante } from "@/lib/stores/jornada-origem";
 
 import { notaDoCliente, type VisitaDaNota } from "./nota";
 import { daVisita } from "./origem";
@@ -81,7 +81,7 @@ function doQueFoiVisto(medidas: readonly VisitaDoVisitante[]): Pick<CartaoDaPess
   const [ultima, antes] = visitas;
   return {
     ultima: ultima ?? null,
-    antes: antes ? { quando: antes.quando, canal: antes.canal, tipo: antes.tipo } : null,
+    antes: antes ? { quando: antes.quando, canal: antes.canal, tipo: antes.tipo, deGrupo: antes.deGrupo } : null,
     olhou: distintos(visitas.flatMap((v) => v.produtos.filter((p): p is string => Boolean(p))), PRODUTOS_NO_CARTAO),
     fez: [...new Set(visitas.flatMap((v) => v.acoes))],
   };
@@ -98,8 +98,8 @@ export function cartaoDoAparelho(anonimas: readonly VisitaLida[], agora: Date): 
 }
 
 export function cartaoDaFicha(
-  { ficha, respondeuQuiz, respostas, agora, ve }:
-  { ficha: FichaDaPessoa; respondeuQuiz: boolean; respostas: string[]; agora: Date; ve: boolean },
+  { ficha, marcas, respondeuQuiz, respostas, agora, ve }:
+  { ficha: FichaDaPessoa; marcas: ReadonlyMap<string, MarcaDoLink>; respondeuQuiz: boolean; respostas: string[]; agora: Date; ve: boolean },
 ): CartaoDaPessoa {
   const medidas = ficha.visitas.filter((v) => v.medida);
   const pagas = ficha.pedidos.filter((p) => p.situacao === "paga").sort((a, b) => Date.parse(b.em) - Date.parse(a.em));
@@ -117,7 +117,7 @@ export function cartaoDaFicha(
     // `entrada` já é host + caminho.
     ...doQueFoiVisto(medidas.map((v) => ({
       started_at: v.em, kind: v.tipo, channel: v.canal, ad: v.anuncio, landing_host: v.entrada, landing_path: "",
-      products: v.produtos, did: v.fez,
+      products: v.produtos, did: v.fez, ...marcas.get(v.id),
     }))),
     respostas,
     compras: pagas.slice(0, COMPRAS_NO_CARTAO).map((p) => ({

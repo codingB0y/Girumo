@@ -1,5 +1,6 @@
 import "server-only";
 
+import { postadoEmGrupo } from "@/lib/jornada/entrada";
 import type { TipoDaEntrada } from "@/lib/jornada/tipos";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import type { OrigemDeclarada } from "@/lib/vendas/tipos";
@@ -23,8 +24,13 @@ export type VisitaDoVisitante = {
   started_at: string; kind: TipoDaEntrada | null; channel: string | null; ad: string | null;
   landing_host: string | null; landing_path: string | null; products: string[] | null;
   did: string[] | null;
+} & Partial<MarcaDoLink>;
+export type MarcaDoLink = { utm_source: string | null; utm_medium: string | null };
+export type CreditoDaOrigem = {
+  via: string; channel: string | null; campaign?: string | null; ad: string | null; kind: TipoDaEntrada | null;
+  /** Estava num grupo da loja, contou que veio de um, ou abriu um link com a marca de grupo. */
+  deGrupo: boolean;
 };
-export type CreditoDaOrigem = { via: string; channel: string | null; campaign?: string | null; ad: string | null; kind: TipoDaEntrada | null };
 export type EstadoDaOrigem = { declarada: string | null; esquecida: boolean; credito: CreditoDaOrigem | null };
 
 function falha(onde: string, e: { code?: string }): Error {
@@ -106,7 +112,7 @@ export async function pessoaDoVisitante(tenantId: string, visitanteId: string): 
 export async function visitasDoVisitante(tenantId: string, visitanteId: string, pessoaId: string | null): Promise<VisitaDoVisitante[]> {
   const base = getSupabaseAdmin()
     .from("journey_visits")
-    .select("started_at, kind, channel, ad, landing_host, landing_path, products, did")
+    .select("started_at, kind, channel, ad, landing_host, landing_path, products, did, utm_source, utm_medium")
     .eq("tenant_id", tenantId)
     .eq("visitor_id", visitanteId);
   const dela = pessoaId === null ? base.is("person_id", null) : base.or(`person_id.is.null,person_id.eq.${pessoaId}`);
@@ -117,6 +123,21 @@ export async function visitasDoVisitante(tenantId: string, visitanteId: string, 
 
 function emLotes(ids: readonly string[]): string[][] {
   return Array.from({ length: Math.ceil(ids.length / LOTE) }, (_, i) => ids.slice(i * LOTE, (i + 1) * LOTE));
+}
+
+/** O que o link de cada uma destas visitas trazia de fonte e de meio. */
+export async function marcasDasVisitas(tenantId: string, visitas: readonly string[]): Promise<Map<string, MarcaDoLink>> {
+  const marcas = new Map<string, MarcaDoLink>();
+  for (const lote of emLotes(visitas)) {
+    const { data, error } = await getSupabaseAdmin()
+      .from("journey_visits")
+      .select("id, utm_source, utm_medium")
+      .eq("tenant_id", tenantId)
+      .in("id", lote);
+    if (error) throw falha("journey_visits", error);
+    for (const { id, ...marca } of (data ?? []) as ({ id: string } & MarcaDoLink)[]) marcas.set(id, marca);
+  }
+  return marcas;
 }
 
 /** A origem gravada de cada pedido que já tem linha na Jornada: o declarado e o crédito do último clique. */
@@ -133,12 +154,19 @@ export async function estadoDaOrigem(tenantId: string, orderIds: readonly string
     if (linhas.length === 0) continue;
     const creditos = await getSupabaseAdmin()
       .from("journey_sale_credits")
-      .select("sale_id, via, channel, campaign, ad, kind")
+      .select("sale_id, via, channel, campaign, ad, kind, visit_id, landing")
       .eq("tenant_id", tenantId)
       .eq("model", "ultimo")
       .in("sale_id", linhas.map((l) => l.id));
     if (creditos.error) throw falha("journey_sale_credits", creditos.error);
-    const porVenda = new Map(((creditos.data ?? []) as (CreditoDaOrigem & { sale_id: string })[]).map((c) => [c.sale_id, c]));
+    const lidos = (creditos.data ?? []) as (Omit<CreditoDaOrigem, "deGrupo"> & { sale_id: string; visit_id: string | null; landing: string | null })[];
+    const marcas = await marcasDasVisitas(tenantId, lidos.flatMap((c) => (c.kind === "grupo" && c.visit_id ? [c.visit_id] : [])));
+    const porVenda = new Map(lidos.map(({ sale_id, visit_id, landing, ...c }) => {
+      const marca = visit_id ? marcas.get(visit_id) : null;
+      // Sem visita nem página de entrada, quem falou do grupo foi a lista de membros ou a cliente.
+      const deGrupo = c.kind === "grupo" && (marca ? postadoEmGrupo(marca.utm_source, marca.utm_medium) : !landing);
+      return [sale_id, { ...c, deGrupo }];
+    }));
     for (const l of linhas) {
       estados.set(l.order_id, { declarada: l.declared, esquecida: l.forgotten_at != null, credito: porVenda.get(l.id) ?? null });
     }

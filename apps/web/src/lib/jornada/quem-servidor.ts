@@ -2,7 +2,7 @@ import "server-only";
 
 import { chaveDoTelefone } from "@/lib/pages/phone";
 import { checkRateLimit } from "@/lib/security/rate-limit";
-import { pessoaDoVisitante } from "@/lib/stores/jornada-origem";
+import { marcasDasVisitas, pessoaDoVisitante } from "@/lib/stores/jornada-origem";
 import * as store from "@/lib/stores/jornada-quem";
 import { fichaDaPessoa } from "@/lib/stores/jornada-relatorio";
 import { visitantePeloCodigo } from "@/lib/stores/jornada-visitas";
@@ -35,8 +35,11 @@ async function cartao(tenantId: string, ficha: FichaDaPessoa, ve: boolean): Prom
   const versoes = await store.versoesDosFluxos(
     tenantId, [...new Set(conversas.map((c) => c.flow_id))], [...new Set(conversas.map((c) => c.flow_version))],
   );
+  // A ficha não diz a marca do link, e o cartão só fala de onde vieram as duas visitas mais novas.
+  const doCartao = ficha.visitas.filter((v) => v.medida).slice(0, 2);
+  const marcas = await marcasDasVisitas(tenantId, doCartao.flatMap((v) => (v.tipo === "grupo" ? [v.id] : [])));
   return cartaoDaFicha({
-    ficha, ve, agora: new Date(),
+    ficha, marcas, ve, agora: new Date(),
     respondeuQuiz: cadastros.some((c) => (c.tags ?? []).length > 0),
     // O quiz guarda só o rótulo escolhido; o chat, pergunta e opção. Os dois saem como foram marcados.
     respostas: juntarRespostas(cadastros.flatMap((c) => c.tags ?? []), respostasDasConversas(conversas, versoes)),

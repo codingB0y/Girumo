@@ -3,7 +3,7 @@
  *
  * De propósito não há dinheiro, gasto, cidade, id de clique nem outro id além de `ficha`.
  */
-import type { VisitaDoCodigo } from "@/lib/vendas/tipos";
+import type { VisitaAnterior, VisitaDoCodigo } from "@/lib/vendas/tipos";
 
 import type { Nota, Temperatura } from "./nota";
 
@@ -15,7 +15,7 @@ export type CartaoDaPessoa = {
   ficha: string | null;
   nota: Nota;
   ultima: VisitaDoCodigo | null;
-  antes: Pick<VisitaDoCodigo, "quando" | "canal" | "tipo"> | null;
+  antes: VisitaAnterior | null;
   olhou: string[];
   fez: string[];
   respostas: string[];

@@ -25,10 +25,18 @@ const CURTAS_COM_SUFIXO = ["ig", "fb", "wa"];
 const FONTE_DE_ANUNCIO_RE = /^(?:ads|an[uú]ncio)(?:$|[-_\s\d])/i;
 /** "bio" ou "grupo" como palavra na fonte ou no meio: link que a loja escreveu, e número nele não faz anúncio. */
 const ESCRITO_A_MAO_RE = /(?:^|[-_\s])(?:bio|grupos?|privado)(?:$|[-_\s])/i;
+const POSTO_EM_GRUPO_RE = /(?:^|[-_\s])grupos?(?:$|[-_\s])/i;
 const FONTE_DO_CHAT = "chat-girumo";
 /** `{{ad.id}}` da Meta ou `{keyword}` do Google que chegou sem ser trocado. */
 const MACRO_RE = /\{\{[^{}]*\}\}|^\{[^{}]*\}$/;
 const ID_NO_NOME_RE = /^\d{10,25}$/;
+
+/**
+ * A fonte ou o meio do link diz que ele foi posto num grupo. O tipo `grupo` não basta: ele é de todo link aberto no WhatsApp,
+ * e quem veio por um link sem essa marca pode tê-lo recebido numa conversa.
+ */
+export const postadoEmGrupo = (fonte: string | null | undefined, meio: string | null | undefined): boolean =>
+  [fonte, meio].some((v) => !!v && POSTO_EM_GRUPO_RE.test(v));
 
 function limpo(v: string | undefined): string | null {
   const t = typeof v === "string" ? v.trim() : "";

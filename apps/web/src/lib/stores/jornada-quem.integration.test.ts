@@ -68,7 +68,7 @@ before(async () => {
     })),
     {
       ...visita, tenant_id: lojaB, visitor_id: daB.navegador, person_id: daB.pessoa, person_via: "cadastro", visit_key: chave(0),
-      channel: "Facebook", started_at: atras(5), last_at: atras(5), whatsapp_at: atras(5),
+      channel: "Facebook", kind: "grupo", utm_source: "facebook", utm_medium: "grupo", started_at: atras(5), last_at: atras(5), whatsapp_at: atras(5),
     },
   ]);
   // A pessoa 1 comprou depois de tocar; a 2, antes.
@@ -99,7 +99,7 @@ test("a lista lê as 2.000 visitas, tira quem comprou depois e não vê a outra 
   assert.ok(!linhas.some((l) => l.ficha === pessoas[1] || l.ficha === daB.pessoa));
   assert.equal(linhas[0].ficha, pessoas[2]); // já comprou: a mais quente
   assert.match(linhas[0].motivo, /voltou \d+ vezes, já comprou/);
-  assert.deepEqual((await paraChamarHoje(lojaB, false)).map((l) => [l.origem, l.ficha]), [["Veio de Facebook", null]]);
+  assert.deepEqual((await paraChamarHoje(lojaB, false)).map((l) => [l.origem, l.ficha]), [["Veio de um grupo do Facebook", null]]);
 });
 
 test("código e telefone repetidos nas duas lojas abrem cada um o seu", { skip: PULAR }, async () => {
@@ -108,6 +108,7 @@ test("código e telefone repetidos nas duas lojas abrem cada um o seu", { skip: 
   assert.equal((await quemPeloCodigo(lojaB, codigo, true))?.ficha, daB.pessoa);
   assert.equal((await quemPeloTelefone(lojaA, fone(0), true))?.ficha, pessoas[0]);
   assert.equal((await quemPeloTelefone(lojaB, fone(0), true))?.ficha, daB.pessoa);
+  assert.deepEqual([(await quemPeloCodigo(lojaA, codigo, true))?.ultima?.deGrupo, (await quemPeloCodigo(lojaB, codigo, true))?.ultima?.deGrupo], [false, true]);
   assert.equal(await quemPeloTelefone(lojaB, fone(3), true), null);
 });
 

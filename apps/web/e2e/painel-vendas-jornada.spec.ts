@@ -18,7 +18,7 @@ const VENDA: VendaDoMes = {
 const ACHADO: CodigoAchado = {
   ultima: {
     quando: new Date().toISOString(), pagina: "loja.exemplo/vestidos", tipo: "pago", canal: "Instagram", 
-    anuncio: "Vestidos de festa", produtos: ["Vestido midi"],acoes: ["sacola", "frete"],
+    anuncio: "Vestidos de festa", produtos: ["Vestido midi"], acoes: ["sacola", "frete"], deGrupo: false,
   },
   antes: null,
 };
