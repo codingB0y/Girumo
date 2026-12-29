@@ -40,6 +40,8 @@ uma vez, lê o aviso e cria outra se quiser. Quem só usa Google não tem identi
 - **Sessão nova por senha, e não por link:** é uma chamada só, e não depende de e-mail. Se falhar, o cookie basta.
 - **Sem trava entre duas voltas ao mesmo tempo:** cada uma troca a senha, e a última vale. Uma das duas telas pode pedir para entrar
   de novo; a senha antiga cai de qualquer jeito.
+- **Duas opções do painel do Supabase precisam ficar desligadas em produção:** juntar contas à mão ("Allow manual linking") e entrada
+  por telefone. O job `advisors` confere em todo PR (`infra/scripts/check-auth-config.ts`).
 
 ## Limites conhecidos
 

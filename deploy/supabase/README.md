@@ -61,6 +61,10 @@ Validar:
 - reset password envia e-mail;
 - link de recovery abre `/reset-password`.
 
+Em Authentication -> Sign In / Providers, o codigo depende de algumas opcoes. A lista, com o motivo de cada uma, esta em
+`infra/scripts/check-auth-config.ts`, e o job `advisors` confere producao em todo PR (`npm run check:auth`). Mudar uma delas no
+painel reprova o PR seguinte.
+
 ## Storage
 
 O SQL cria/atualiza bucket:
