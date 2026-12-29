@@ -10,12 +10,19 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { EvolutionSender } from "./evolution-sender.js";
 import { log } from "./log.js";
-import { SEND_TYPES, sendFromCommand, type EngineCommandRow, type SendDeps } from "./send-command.js";
+import {
+  CLOCK_SLACK_MS,
+  MEDIA_TYPE,
+  SEND_TYPES,
+  sendFromCommand,
+  type EngineCommandRow,
+  type SendDeps,
+} from "./send-command.js";
 import { storageSignedUrls } from "./signed-url-cache.js";
 
 /**
- * Quanto o post preso espera antes de conferir se chegou e sair de novo. Um upload parado ainda pode sair pela
- * conexão nova, e o Node só desiste dele depois de 5 min em cada endereço do WhatsApp: 10 min cobrem dois.
+ * Quanto o post preso espera antes de conferir se chegou e sair de novo. O arquivo que ainda baixava ou subia sai
+ * pela conexão nova, e o Node só desiste de um upload parado depois de 5 min por endereço: 10 min cobrem dois.
  */
 export const STUCK_WAIT_MS = 10 * 60_000;
 
@@ -125,10 +132,11 @@ export function makeSendDeps(supabase: SupabaseClient, sender: EvolutionSender):
         .select("command_id")
         .eq("tenant_id", row.tenant_id)
         .eq("instance_id", row.instance_id)
-        .in("type", [...SEND_TYPES])
+        // Texto não baixa nem sobe arquivo: não diz nada sobre um post de mídia.
+        .in("type", row.type === MEDIA_TYPE ? [MEDIA_TYPE] : [...SEND_TYPES])
         .eq("status", "done")
         .like("payload->>jid", "%@g.us")
-        .gt("claimed_at", since.toISOString())
+        .gt("claimed_at", new Date(since.getTime() + CLOCK_SLACK_MS).toISOString())
         .lt("completed_at", new Date(Date.now() - FLOW_SLACK_MS).toISOString())
         .limit(1);
       if (error) throw new Error(`postedSince: ${error.message}`);

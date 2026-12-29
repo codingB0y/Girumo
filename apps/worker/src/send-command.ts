@@ -77,11 +77,11 @@ export type SendOutcome = {
   reason?: string;
 };
 
-/** Folga ao comparar horas: a Evolution grava em segundos inteiros, e o relógio dela pode estar um pouco atrás. */
-const CLOCK_SLACK_MS = 60_000;
+/** Folga ao comparar horas do worker, do banco e da Evolution: são três relógios, e o dela grava em segundos inteiros. */
+export const CLOCK_SLACK_MS = 60_000;
 
 const SEND_TYPE = "send_message";
-const MEDIA_TYPE = "send_media";
+export const MEDIA_TYPE = "send_media";
 const POLL_TYPE = "send_poll";
 
 /** Mesmas extensões de áudio que o app grava (`AUDIO_EXT` em apps/web/src/lib/media-mime.ts). */
@@ -267,8 +267,8 @@ export async function sendFromCommand(row: EngineCommandRow, deps: SendDeps): Pr
   }
 
   // Post que ficou preso (`requeueStuck`): só sai de novo com duas provas.
-  //   1. O número já postou depois dele. Post que só esperava por algo dentro da Evolution (o Redis dela fora
-  //      do ar, por exemplo) sai junto com o próximo; sem próximo, ele ainda pode estar lá esperando.
+  //   1. O número já postou depois dele. Com o Redis da Evolution fora do ar, o envio espera lá dentro e só sai
+  //      quando ele volta, na frente do próximo. Sem próximo, ele ainda pode estar esperando.
   //   2. A última mensagem nossa no grupo é de antes dele. Algo mais novo pode ser o próprio post, ou a loja
   //      postando à mão; grupo sem registro nenhum, ou Evolution que não responde, não prova nada.
   // Na dúvida o comando fica sem desfecho, como nos outros casos.

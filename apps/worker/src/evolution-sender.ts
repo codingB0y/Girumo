@@ -20,8 +20,8 @@ export class EvolutionSendError extends Error {
    */
   readonly unconfirmed: boolean;
   /**
-   * true = o número travou, o worker religou, e mesmo assim o envio não voltou: ele ficou esperando na
-   * conexão morta. Quase certo que não saiu, mas quem diz é o registro da Evolution (`lastFromUs`).
+   * true = o número travou, o worker religou, e mesmo assim o envio não voltou. Quase certo que ficou na
+   * conexão morta e não saiu, mas `sendFromCommand` procura as provas antes de mandar de novo.
    */
   readonly stuck: boolean;
 

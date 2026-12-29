@@ -98,7 +98,7 @@ test("post preso e o banco não gravou: lança, e o lease vencido fecha o post c
   await assert.rejects(b.deps.requeueStuck(PRESA, new Date()), /requeueStuck: fetch failed/);
 });
 
-test("o número já postou depois? Só conta post deste número, em grupo, pego depois do preso e pronto há mais de 1 min", async (t) => {
+test("o número já postou depois? Só conta post deste número, em grupo, pego 1 min depois do preso e pronto há mais de 1 min", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-29T13:28:33.000Z") });
   const b = tabelaQueAnota({ data: [{ command_id: "cmd-2" }], error: null });
   assert.equal(await b.deps.postedSince(PRESA, new Date("2026-12-29T13:16:41.200Z")), true);
@@ -107,14 +107,20 @@ test("o número já postou depois? Só conta post deste número, em grupo, pego 
     ["select", "command_id"],
     ["eq", "tenant_id", "loja-1"],
     ["eq", "instance_id", "n-1"],
-    ["in", "type", ["send_message", "send_media", "send_poll"]],
+    ["in", "type", ["send_media"]],
     ["eq", "status", "done"],
     ["like", "payload->>jid", "%@g.us"],
-    ["gt", "claimed_at", "2026-12-29T13:16:41.200Z"],
+    ["gt", "claimed_at", "2026-12-29T13:17:41.200Z"],
     ["lt", "completed_at", "2026-12-29T13:27:33.000Z"],
     ["limit", 1],
   ]);
   assert.equal(await tabelaQueAnota({ data: [], error: null }).deps.postedSince(PRESA, new Date(0)), false);
+});
+
+test("o número já postou depois? Para um post de texto, qualquer post serve", async () => {
+  const b = tabelaQueAnota({ data: [], error: null });
+  await b.deps.postedSince({ ...PRESA, type: "send_message" }, new Date(0));
+  assert.deepEqual(b.calls.find((c) => c[0] === "in"), ["in", "type", ["send_message", "send_media", "send_poll"]]);
 });
 
 test("o número já postou depois? Banco fora não é resposta: lança, e o post fecha como sem confirmação", async () => {

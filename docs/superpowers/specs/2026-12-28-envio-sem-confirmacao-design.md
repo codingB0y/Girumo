@@ -21,7 +21,7 @@ Até aqui isso era aceito ("at-least-once", no comentário de `send-command.ts`)
 | A Evolution respondeu com erro | não | tenta de novo (como já era) |
 | A Evolution mandou e falhou ao gravar no banco dela (400 com `PrismaClient…Error`) | quase certo que sim | fecha com aviso, sem repetir |
 | Sem resposta em 110 s, conexão caída no meio, 502/504 depois de 5 s | não se sabe | fecha com aviso, sem tentar de novo |
-| Sem resposta em 110 s, com o número religado no meio (só grupo) | quase certo que não | confere depois de 10 min e, se não saiu, manda de novo |
+| Sem resposta em 110 s, com o número religado no meio (só grupo) | quase certo que não | confere depois de 10 min e só manda de novo com duas provas de que não saiu |
 | Lease vencido (worker caiu, banco fora na hora de gravar) | não se sabe | fecha com aviso, sem tentar de novo |
 
 "Fecha com aviso" é `status = 'failed'` com a marca `semConfirmacao` no `payload` (irmã de `foraDoTeto` e `mentionAllCortado`). Não
@@ -87,7 +87,7 @@ mensagem só vai para o WhatsApp de dentro da trava que a sincronização segura
 **Decisão.** Envio de grupo que passou dos 110 s **depois de religar** volta para a fila uma vez, com `presoEm` (a hora do envio) no
 `payload`. Depois de 10 min, ele só sai de novo com duas provas de que a primeira tentativa morreu:
 
-1. **O número já postou em algum grupo depois dele**, há mais de 1 min.
+1. **O número já postou em algum grupo depois dele**, há mais de 1 min. Se o preso é de mídia, o que serve de prova também tem que ser.
 2. **A última mensagem nossa naquele grupo é de antes dele** (`POST /chat/findMessages`).
 
 | O que o worker encontra | O que faz |
@@ -100,12 +100,14 @@ mensagem só vai para o WhatsApp de dentro da trava que a sincronização segura
 - **Por que a primeira prova.** A Evolution só registra o que já mandou, e não mostra o que ainda espera dentro dela. Com o Redis dela fora
   do ar, o envio espera sem prazo e sai quando ele volta. No laboratório, só com a segunda prova, o grupo recebeu **duas cópias**. Os
   envios passam todos pela mesma conexão com o Redis, em ordem: se um post mais novo passou, o que esperava antes dele também passou.
-- **Por que 10 min.** Um vídeo que ainda subia quando o número foi religado sai depois, pela conexão nova. O Node desiste de um upload
-  parado em 5 min, e o Baileys tenta então o endereço seguinte do WhatsApp: 10 min cobrem dois endereços parados.
-- **O que sobra.** Um envio que passe mais de 12 min subindo para o WhatsApp, sem terminar nem desistir, ainda repetiria o post. O normal
-  são 6 s.
+- **Por que 10 min.** O arquivo que ainda baixava ou subia quando o número foi religado sai depois, pela conexão nova, e cada um tem a sua
+  transferência: um post mais novo pode passar na frente. O Node desiste de um upload parado em 5 min, e o Baileys tenta então o endereço
+  seguinte do WhatsApp: 10 min cobrem dois endereços parados.
+- **O que sobra.** Um envio que passe uns 12 min baixando o arquivo da nossa nuvem ou subindo para o WhatsApp, e mesmo assim termine, ainda
+  repetiria o post. No maior arquivo aceito (30 MB) isso é menos de 43 KB/s o tempo todo. O normal são 6 s.
 - **Uma vez só.** Se prender de novo, fecha com aviso.
-- **O último post do bloco, ou a loja de um grupo só,** não tem outro post que sirva de prova: fecha com aviso, como antes.
+- **O último post do bloco, ou a loja de um grupo só,** não tem outro post que sirva de prova: fecha com aviso, como antes, só
+  que uns 14 min depois do post, e não 2.
 - **Enquanto espera,** o painel mostra "Na fila" (ou "Enviando", se outro grupo já recebeu o mesmo post). Excluir a campanha cancela o que
   está na fila. Se ela foi excluída nos 110 s em que o post ainda estava em voo, ele volta para a fila mesmo assim, como já acontecia com a
   nova tentativa de quem voltou com erro.
@@ -124,7 +126,7 @@ primeira depois de 12 a 36 min sem nenhum sinal do número.
 - **45 s para religar.** Envio normal leva 6 s, e passar de 15 s é raro. Religar no meio de um envio lento mas são não o perde: no
   laboratório, o vídeo que ainda subia para o WhatsApp saiu pela conexão nova, uma vez só.
 - **110 s para desistir.** Depois de religar, o envio preso leva até 60 s para voltar: é o prazo em que o Baileys desiste sozinho de uma
-  consulta ao WhatsApp. Volta como **erro da Evolution**, que é certeza de que não saiu. Cabe nos 2 min do lease de `claim_send_commands`,
+  consulta ao WhatsApp. Volta como **erro da Evolution**: não saiu. Cabe nos 2 min do lease de `claim_send_commands`,
   com folga para gravar o desfecho e, no post preso, para os 5 s da conferência.
 - **Eram 15 s**, e isso cortava envio bom: vídeo leva 6 s na mediana e 1 em cada 100 passa de 14,9 s (outubro a dezembro de 2026).
 
@@ -138,6 +140,8 @@ primeira depois de 12 a 36 min sem nenhum sinal do número.
   hora), e o envio tenta de novo. Tratar todo 502 como dúvida perderia o post de toda reinicialização. Com o worker ligado direto na
   Evolution (`http://evolution:8080`) o caso não existe: a conexão caída já é "não se sabe".
 - **Banco fora por mais que alguns segundos** na hora de gravar: o post fecha como dúvida mesmo que não tenha saído.
+- **Rede da Evolution parada por mais de 30 s sem a conexão cair.** O Baileys devolve erro, mas deixa a mensagem na fila da conexão
+  (`sendRawMessage`). Se a rede voltar antes de a conexão cair, a nova tentativa sai junto com ela. Não vimos acontecer.
 - **Criação de grupo** (`evolution-groups.ts`, 30 s) tem a mesma dúvida e não entrou aqui.
 
 ## Como conferir
