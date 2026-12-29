@@ -276,6 +276,16 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           ADVISOR_PROJECT_REFS: ${{ vars.ADVISOR_PROJECT_REFS }}
 
+      # As opcoes do painel do Supabase Auth de que o codigo depende: nao estao no repo nem no banco, e
+      # quem as muda e uma pessoa no painel. So producao. A resposta da API traz segredos e este log e
+      # publico: o script so escreve o nome da opcao e se ela esta ligada.
+      - if: steps.credenciais.outputs.tem == 'true'
+        name: Opcoes do Supabase Auth de producao
+        run: npm run check:auth
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          ADVISOR_PROJECT_REFS: ${{ vars.ADVISOR_PROJECT_REFS }}
+
   # Smoke E2E do painel + integracao das stores. Existe desde 19/08/2026, mas ate entao so
   # rodava na maquina de quem lembrasse — e suite que so roda quando alguem lembra e suite que
   # nao pega regressao.
