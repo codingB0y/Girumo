@@ -32,7 +32,8 @@ function fakeDeps() {
     recordSend: push("recordSend") as SendDeps["recordSend"],
     recordSendFailure: push("recordSendFailure") as SendDeps["recordSendFailure"],
     completeCommand: push("completeCommand") as SendDeps["completeCommand"],
-  };
+    lastFromUs: push("lastFromUs") as SendDeps["lastFromUs"],
+  } as SendDeps;
   return { deps, calls };
 }
 
@@ -66,6 +67,12 @@ test("dry-run nao chama nenhum dos tres envios reais", async () => {
     [],
     "nenhuma chamada deveria ter chegado nas deps reais",
   );
+});
+
+test("dry-run nao pergunta a Evolution pelo post preso: ele fica na duvida", async () => {
+  const { deps, calls } = fakeDeps();
+  assert.equal(await withDryRun(deps).lastFromUs("gr_x", GROUP), null);
+  assert.deepEqual(calls, []);
 });
 
 test("dry-run preserva o resto das deps — record_send e complete continuam reais", async () => {

@@ -1,8 +1,9 @@
 /**
  * Modo DRY-RUN do loop de envio (F4).
  *
- * Envolve as `SendDeps` reais e troca SÓ as quatro chamadas HTTP à Evolution por um
- * log. Todo o resto do caminho continua real: o claim já passou pelo gate anti-ban
+ * Envolve as `SendDeps` reais e troca SÓ as chamadas HTTP à Evolution: os quatro envios
+ * viram log, e a pergunta sobre o post preso (`lastFromUs`) fica sem resposta, o que o
+ * deixa na dúvida. Todo o resto do caminho continua real: o claim já passou pelo gate anti-ban
  * (`claim_send_commands`), a instância é resolvida, a mídia é assinada, o payload é
  * montado, `record_send` conta a janela e `complete_engine_command` fecha o comando.
  *
@@ -71,5 +72,7 @@ export function withDryRun(deps: SendDeps): SendDeps {
         opcoes: input.options.length,
       });
     },
+
+    lastFromUs: async () => null,
   };
 }

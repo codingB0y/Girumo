@@ -19,12 +19,18 @@ export class EvolutionSendError extends Error {
    * esperar. Só tenta de novo quem sabe que não saiu (false), senão o grupo recebe o post repetido.
    */
   readonly unconfirmed: boolean;
+  /**
+   * true = o número travou, o worker religou, e mesmo assim o envio não voltou. Quase certo que ficou na
+   * conexão morta e não saiu, mas `sendFromCommand` procura as provas antes de mandar de novo.
+   */
+  readonly stuck: boolean;
 
-  constructor(status: number, detail?: string, unconfirmed = false) {
+  constructor(status: number, detail?: string, unconfirmed = false, stuck = false) {
     super(`Envio pela Evolution falhou (${status})${detail ? `: ${detail}` : ""}`);
     this.name = "EvolutionSendError";
     this.status = status;
     this.unconfirmed = unconfirmed;
+    this.stuck = stuck;
   }
 }
 
@@ -60,6 +66,12 @@ export interface EvolutionSender {
   sendMedia(instanceName: string, number: string, input: SendMediaInput): Promise<void>;
   sendAudio(instanceName: string, number: string, input: SendAudioInput): Promise<void>;
   sendPoll(instanceName: string, number: string, input: SendPollInput): Promise<void>;
+  /**
+   * Hora (ms) da última mensagem nossa que a Evolution registrou neste grupo, mandada por aqui ou pelo
+   * celular da loja; null = nenhuma. Ela registra depois de entregar à conexão com o WhatsApp: o envio que
+   * ainda espera dentro dela não aparece. Lança se não responder.
+   */
+  lastFromUs(instanceName: string, groupJid: string): Promise<number | null>;
 }
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
@@ -92,10 +104,14 @@ export const SEND_TIMEOUT_MS = 110_000;
 /** Se religar não resolveu, insistir só faz o número cair e voltar à toa. */
 export const RESTART_COOLDOWN_MS = 10 * 60_000;
 
-/** Perguntar e religar não pode comer o prazo do envio que está esperando. */
-const INSTANCE_CALL_TIMEOUT_MS = 5_000;
+/** Perguntar e religar não pode comer o prazo do envio que está esperando, ou que vem logo depois. */
+export const INSTANCE_CALL_TIMEOUT_MS = 5_000;
 
-type InstanceReply = { error?: boolean; instance?: { state?: string } };
+type InstanceReply = {
+  error?: boolean;
+  instance?: { state?: string };
+  messages?: { records?: { messageTimestamp?: number }[] };
+};
 
 /** A conexão nem abriu: a Evolution não recebeu o pedido. */
 const NEVER_REACHED = new Set([
@@ -131,10 +147,16 @@ export function createEvolutionSender(config: EvolutionSenderConfig): EvolutionS
   const restartedAt = new Map<string, number>();
 
   /** Pergunta ou ordem sobre o número. A Evolution recusa com 200: `error: true` no restart, `null` nos ajustes. */
-  async function instanceCall(method: "GET" | "POST", path: string, instanceName: string): Promise<InstanceReply> {
+  async function instanceCall(
+    method: "GET" | "POST",
+    path: string,
+    instanceName: string,
+    body?: unknown,
+  ): Promise<InstanceReply> {
     const response = await doFetch(`${baseUrl}${path}/${encodeURIComponent(instanceName)}`, {
       method,
-      headers: { apikey: config.apiKey },
+      headers: { apikey: config.apiKey, ...(body ? { "Content-Type": "application/json" } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
       signal: AbortSignal.timeout(INSTANCE_CALL_TIMEOUT_MS),
     });
     const reply = response.ok ? ((await response.json()) as InstanceReply | null) : null;
@@ -145,26 +167,32 @@ export function createEvolutionSender(config: EvolutionSenderConfig): EvolutionS
   /**
    * Religa só a conexão deste número (a sessão continua, não pede QR Code) COM o envio ainda esperando:
    * o que estava preso volta como erro ("Connection Closed") e a fila manda de novo, uma vez só.
-   * Religar e desistir do envio não serve: ele ainda pode sair pela conexão nova.
+   * Religar e desistir do envio não serve: ele ainda pode sair pela conexão nova. Devolve se religou.
    */
-  async function restartIfStuck(instanceName: string): Promise<void> {
-    if (Date.now() - (restartedAt.get(instanceName) ?? -Infinity) < RESTART_COOLDOWN_MS) return;
+  async function restartIfStuck(instanceName: string): Promise<boolean> {
+    if (Date.now() - (restartedAt.get(instanceName) ?? -Infinity) < RESTART_COOLDOWN_MS) return false;
     const { instance } = await instanceCall("GET", "/instance/connectionState", instanceName);
-    if (instance?.state !== "open") return; // já está religando, ou esperando o QR Code
+    if (instance?.state !== "open") return false; // já está religando, ou esperando o QR Code
     // A Evolution lê os ajustes no banco dela antes de reconectar. Com esse banco fora, o envio também fica
     // calado, e religar mataria o número: ele perde a reconexão e segue `open` até reiniciarem a Evolution.
     await instanceCall("GET", "/settings/find", instanceName);
     restartedAt.set(instanceName, Date.now());
     await instanceCall("POST", "/instance/restart", instanceName);
     log.warn("número travado na Evolution: conexão religada", { instance_name: instanceName });
+    return true;
   }
 
   /** POST comum a todos os envios: sem resposta vira status 0; !ok vira o status HTTP. */
   async function post(action: string, instanceName: string, body: unknown): Promise<void> {
     const startedAt = Date.now();
+    let restarted = false;
     const stuck = setTimeout(() => {
-      restartIfStuck(instanceName).catch((error: unknown) =>
-        log.warn("não deu para religar o número", { instance_name: instanceName, error: String(error) }),
+      restartIfStuck(instanceName).then(
+        (done) => {
+          restarted = done;
+        },
+        (error: unknown) =>
+          log.warn("não deu para religar o número", { instance_name: instanceName, error: String(error) }),
       );
     }, config.stuckAfterMs ?? STUCK_AFTER_MS);
     let response: Response;
@@ -181,7 +209,8 @@ export function createEvolutionSender(config: EvolutionSenderConfig): EvolutionS
     } catch (error) {
       const { name, cause } = error as { name?: string; cause?: { code?: string } };
       const code = cause?.code ?? "";
-      throw new EvolutionSendError(0, code || name, !NEVER_REACHED.has(code));
+      // Conexão cortada no meio não conta como presa: a Evolution pode ter caído logo depois de mandar.
+      throw new EvolutionSendError(0, code || name, !NEVER_REACHED.has(code), restarted && name === "TimeoutError");
     } finally {
       clearTimeout(stuck);
     }
@@ -244,6 +273,18 @@ export function createEvolutionSender(config: EvolutionSenderConfig): EvolutionS
         selectableCount: 1,
         values: input.options,
       });
+    },
+
+    async lastFromUs(instanceName, groupJid) {
+      // Contrato conferido na v2.3.7: `offset` é o tamanho da página, e a mais nova vem primeiro. Sem índice
+      // por grupo, ela lê todas as mensagens do número: 0,6 s com um milhão.
+      const reply = await instanceCall("POST", "/chat/findMessages", instanceName, {
+        where: { key: { remoteJid: groupJid, fromMe: true } },
+        offset: 1,
+      });
+      if (!reply.messages) throw new Error("/chat/findMessages sem registro");
+      const seconds = reply.messages.records?.[0]?.messageTimestamp;
+      return typeof seconds === "number" ? seconds * 1_000 : null;
     },
   };
 }
