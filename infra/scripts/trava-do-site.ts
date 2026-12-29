@@ -1,0 +1,284 @@
+/**
+ * A trava de dependências do site (`apps/web/package-lock.json`), tirada da trava da raiz.
+ *
+ *   npm run site:lock         # gera
+ *   npm run check:site-lock   # confere (job `verify`)
+ *
+ * Por que existe: a Vercel só enxerga `apps/web` e instala pela trava de lá; os testes instalam pela da raiz. Cada uma
+ * andava por conta própria, e em 29/12/2026 o site estava no ar com 122 pacotes em versão diferente da testada.
+ *
+ * O gerador não consulta o registro do npm: as mesmas duas entradas dão sempre a mesma trava, em qualquer sistema.
+ * A conferência não refaz a trava, ela segue as dependências nas duas árvores, como o Node faz para achar um pacote.
+ */
+
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+type Faixas = Record<string, string>;
+
+export type Manifesto = {
+  name?: string;
+  version?: string;
+  dependencies?: Faixas;
+  devDependencies?: Faixas;
+  optionalDependencies?: Faixas;
+  peerDependencies?: Faixas;
+  engines?: Faixas;
+};
+
+export type Pacote = Manifesto & {
+  resolved?: string;
+  integrity?: string;
+  link?: boolean;
+  workspaces?: string[];
+  peerDependenciesMeta?: Record<string, { optional?: boolean }>;
+  os?: string[];
+  cpu?: string[];
+  libc?: string[];
+  dev?: boolean;
+  optional?: boolean;
+  devOptional?: boolean;
+  peer?: boolean;
+};
+
+export type Trava = { name?: string; version?: string; lockfileVersion: number; requires?: boolean; packages: Record<string, Pacote> };
+
+const SITE = "apps/web";
+const NM = "node_modules/";
+export const CONSERTO = "npm run site:lock";
+
+/** A pasta que contém o `node_modules` onde este pacote está. `null` acima da raiz do repositório. */
+function pastaAcima(local: string): string | null {
+  const i = local.lastIndexOf(`/${NM}`);
+  if (i >= 0) return local.slice(0, i);
+  return local === "" ? null : "";
+}
+
+/** Onde o Node acharia `nome` partindo de `de`: o `node_modules` mais perto, subindo. */
+export function resolver(trava: Trava, de: string, nome: string): string | null {
+  for (let pasta: string | null = de; pasta !== null; pasta = pastaAcima(pasta)) {
+    const local = `${pasta ? `${pasta}/` : ""}${NM}${nome}`;
+    if (trava.packages[local]) return local;
+  }
+  return null;
+}
+
+type Aresta = { nome: string; dev: boolean; opcional: boolean; par: boolean };
+
+function arestas(pacote: Pacote, ehRaiz: boolean): Aresta[] {
+  const lista = new Map<string, Aresta>();
+  const por = (faixas: Faixas | undefined, marca: (nome: string) => Partial<Aresta>) => {
+    for (const nome of Object.keys(faixas ?? {})) lista.set(nome, { nome, dev: false, opcional: false, par: false, ...marca(nome) });
+  };
+  // A ordem é a do npm: o mesmo nome em dois lugares fica com o último.
+  por(pacote.peerDependencies, (n) => ({ par: true, opcional: Boolean(pacote.peerDependenciesMeta?.[n]?.optional) }));
+  por(pacote.dependencies, () => ({}));
+  por(pacote.optionalDependencies, () => ({ opcional: true }));
+  if (ehRaiz) {
+    for (const nome of Object.keys(pacote.devDependencies ?? {})) {
+      if (!lista.has(nome) || lista.get(nome)?.par) lista.set(nome, { nome, dev: true, opcional: false, par: false });
+    }
+  }
+  return [...lista.values()];
+}
+
+const CAMPOS = ["name", "version", "dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "engines"] as const;
+
+function diferencasDoManifesto(manifesto: Manifesto, naTrava: Manifesto | undefined, onde: string): string[] {
+  if (!naTrava) return [`${onde}: não tem a entrada do site`];
+  const erros: string[] = [];
+  for (const campo of CAMPOS) {
+    const [quer, tem] = [manifesto[campo] ?? {}, naTrava[campo] ?? {}];
+    if (typeof quer === "string" || typeof tem === "string") {
+      if (quer !== tem) erros.push(`${onde}: "${campo}" não é o do ${SITE}/package.json`);
+      continue;
+    }
+    for (const nome of new Set([...Object.keys(quer), ...Object.keys(tem)])) {
+      if (quer[nome] !== tem[nome]) {
+        erros.push(`${onde}: ${campo}.${nome} é ${tem[nome] ?? "ausente"}, e no ${SITE}/package.json é ${quer[nome] ?? "ausente"}`);
+      }
+    }
+  }
+  return erros;
+}
+
+/** Tudo o que o pacote em `inicio` alcança. Dependência que não está na trava vira erro, menos o par opcional. */
+function alcancados(trava: Trava, inicio: string): { locais: Set<string>; faltam: string[] } {
+  const locais = new Set<string>([inicio]);
+  const faltam: string[] = [];
+  for (const local of locais) {
+    for (const { nome, opcional, par } of arestas(trava.packages[local], local === inicio)) {
+      const alvo = resolver(trava, local, nome);
+      if (alvo) locais.add(alvo);
+      // O opcional que não é par conta: a trava lista a peça nativa de todos os sistemas. Se a do Linux
+      // sumiu, a trava foi refeita sem ela e a Vercel instalaria um pacote que não abre.
+      else if (!(par && opcional)) faltam.push(`${local || SITE} precisa de ${nome}`);
+    }
+  }
+  return { locais, faltam };
+}
+
+/** As marcas `dev`, `optional`, `devOptional` e `peer`, contadas a partir do site (na raiz, contam o worker e a engine). */
+function marcar(trava: Trava): void {
+  const DEV = 1;
+  const OPCIONAL = 2;
+  const PAR = 4;
+  const caminhos = new Map<string, Set<number>>([["", new Set([0])]]);
+  const fila: Array<[string, number]> = [["", 0]];
+  for (let item = fila.pop(); item; item = fila.pop()) {
+    const [local, ate] = item;
+    for (const a of arestas(trava.packages[local], local === "")) {
+      const alvo = resolver(trava, local, a.nome);
+      if (!alvo) continue;
+      const estado = ate | (a.dev ? DEV : 0) | (a.opcional ? OPCIONAL : 0) | (a.par ? PAR : 0);
+      const vistos = caminhos.get(alvo) ?? new Set<number>();
+      if (vistos.has(estado)) continue;
+      caminhos.set(alvo, vistos.add(estado));
+      fila.push([alvo, estado]);
+    }
+  }
+  for (const [local, pacote] of Object.entries(trava.packages)) {
+    if (local === "") continue;
+    const estados = [...(caminhos.get(local) ?? [])];
+    const todos = (marca: number) => estados.every((e) => e & marca);
+    const { version, resolved, integrity, dev: _d, optional: _o, devOptional: _do, peer: _p, ...resto } = pacote;
+    const [dev, optional] = [todos(DEV), todos(OPCIONAL)];
+    trava.packages[local] = {
+      version,
+      ...(resolved && { resolved }),
+      ...(integrity && { integrity }),
+      ...(dev && { dev }),
+      ...(optional && { optional }),
+      ...(!dev && !optional && todos(DEV | OPCIONAL) && { devOptional: true }),
+      ...(todos(PAR) && { peer: true }),
+      ...resto,
+    };
+  }
+}
+
+export function gerarTravaDoSite(manifesto: Manifesto, raiz: Trava): Trava {
+  const erros = diferencasDoManifesto(manifesto, raiz.packages[SITE], "trava da raiz");
+  if (erros.length) throw new Error(`A trava da raiz não acompanha o package.json do site:\n${erros.join("\n")}`);
+  const { locais: usados, faltam } = alcancados(raiz, SITE);
+  if (faltam.length) throw new Error(`Falta pacote na trava da raiz:\n${faltam.join("\n")}`);
+
+  // No site -> na raiz. O mapa é a árvore nova; as versões são sempre as da raiz.
+  const origem = new Map<string, string>([["", SITE]]);
+  const site: Trava = { name: manifesto.name, version: manifesto.version, lockfileVersion: raiz.lockfileVersion, requires: true, packages: { "": raiz.packages[SITE] } };
+  const por = (local: string, daRaiz: string) => {
+    origem.set(local, daRaiz);
+    site.packages[local] = { ...raiz.packages[daRaiz] };
+  };
+
+  // 1. Cada um no lugar que já tem; no topo disputado, vence o de `apps/web/node_modules`.
+  const doSite = (local: string) => local.startsWith(`${SITE}/`);
+  const ordem = [...usados].filter((l) => l !== SITE).sort((a, b) => Number(doSite(b)) - Number(doSite(a)) || a.length - b.length || (a < b ? -1 : 1));
+  for (const daRaiz of ordem) {
+    const local = doSite(daRaiz) ? daRaiz.slice(SITE.length + 1) : daRaiz;
+    const acima = pastaAcima(local) ?? "";
+    const acimaNaRaiz = pastaAcima(daRaiz) ?? "";
+    // Dentro de um pacote que perdeu o topo não há lugar: ele vai junto com a cópia, no passo 2.
+    if (!origem.has(local) && (acima === "" || origem.get(acima) === acimaNaRaiz)) por(local, daRaiz);
+  }
+
+  // 2. Quem ficou enxergando outra cópia ganha a sua, dentro dele. Repete porque a cópia também tem dependências.
+  for (let mudou = true; mudou; ) {
+    mudou = false;
+    for (const local of alcancados(site, "").locais) {
+      const daRaiz = origem.get(local) as string;
+      for (const { nome } of arestas(site.packages[local], local === "")) {
+        const quer = resolver(raiz, daRaiz, nome);
+        const tem = resolver(site, local, nome);
+        if (!quer || (tem && origem.get(tem) === quer)) continue;
+        const novo = `${local ? `${local}/` : ""}${NM}${nome}`;
+        if (origem.has(novo)) throw new Error(`Dois pacotes querem o mesmo lugar: ${novo}`);
+        por(novo, quer);
+        for (const dentro of usados) if (dentro.startsWith(`${quer}/${NM}`)) por(novo + dentro.slice(quer.length), dentro);
+        mudou = true;
+      }
+    }
+  }
+
+  const { locais } = alcancados(site, "");
+  site.packages = Object.fromEntries(
+    Object.entries(site.packages)
+      .filter(([local]) => locais.has(local))
+      .sort(([a], [b]) => a.localeCompare(b, "en")),
+  );
+  marcar(site);
+  return site;
+}
+
+const descrever = (p: Pacote | undefined) => p?.version ?? "ausente";
+
+/** O que impede a Vercel de instalar o que os testes instalaram. Lista vazia = pode publicar. */
+export function conferirTravas(manifesto: Manifesto, raiz: Trava, site: Trava): string[] {
+  const erros = [
+    ...diferencasDoManifesto(manifesto, raiz.packages[SITE], "trava da raiz"),
+    ...diferencasDoManifesto(manifesto, site.packages[""], `${SITE}/package-lock.json`),
+  ];
+  if (!raiz.packages[SITE] || !site.packages[""]) return erros;
+
+  // Os dois lados andam juntos: o mesmo pedido, do mesmo pacote, tem de chegar ao mesmo pacote.
+  const vistos = new Set<string>();
+  const fila: Array<[string, string]> = [[SITE, ""]];
+  for (let par = fila.pop(); par; par = fila.pop()) {
+    const [naRaiz, noSite] = par;
+    const chave = `${naRaiz}\n${noSite}`;
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    const nomes = new Set([...arestas(raiz.packages[naRaiz], noSite === ""), ...arestas(site.packages[noSite], noSite === "")].map((a) => a.nome));
+    for (const nome of nomes) {
+      const [a, b] = [resolver(raiz, naRaiz, nome), resolver(site, noSite, nome)];
+      if (!a && !b) continue;
+      const [pa, pb] = [raiz.packages[a ?? "-"], site.packages[b ?? "-"]];
+      const de = noSite || SITE;
+      if (!a || !b || pa.version !== pb.version) {
+        erros.push(`${de} -> ${nome}: os testes usam ${descrever(pa)}, o site instalaria ${descrever(pb)}`);
+      } else if (pa.integrity !== pb.integrity || pa.resolved !== pb.resolved) {
+        erros.push(`${de} -> ${nome}: ${pa.version} nas duas, mas com origem ou conteúdo diferente`);
+      } else {
+        fila.push([a, b]);
+      }
+    }
+  }
+
+  erros.push(...alcancados(raiz, SITE).faltam.map((f) => `trava da raiz: falta pacote. ${f}`));
+  const { locais, faltam } = alcancados(site, "");
+  erros.push(...faltam.map((f) => `${SITE}/package-lock.json: falta pacote. ${f}`));
+  for (const local of Object.keys(site.packages)) {
+    if (!locais.has(local)) erros.push(`${SITE}/package-lock.json: ${local} sobra, nada no site o usa`);
+  }
+  return [...new Set(erros)];
+}
+
+function principal(): void {
+  const repo = path.resolve(__dirname, "..", "..");
+  const ler = <T>(arquivo: string): T => JSON.parse(readFileSync(path.join(repo, arquivo), "utf8")) as T;
+  const manifesto = ler<Manifesto>(`${SITE}/package.json`);
+  const raiz = ler<Trava>("package-lock.json");
+  const destino = `${SITE}/package-lock.json`;
+
+  if (!process.argv.includes("--conferir")) {
+    const site = gerarTravaDoSite(manifesto, raiz);
+    const erros = conferirTravas(manifesto, raiz, site);
+    if (erros.length) throw new Error(`A trava gerada não bate com a da raiz:\n${erros.join("\n")}`);
+    writeFileSync(path.join(repo, destino), `${JSON.stringify(site, null, 2)}\n`);
+    console.log(`${destino}: ${Object.keys(site.packages).length - 1} pacotes, nas versões da raiz.`);
+    return;
+  }
+
+  const erros = conferirTravas(manifesto, raiz, ler<Trava>(destino));
+  if (erros.length === 0) {
+    console.log("O site instala as mesmas versões dos testes.");
+    return;
+  }
+  const mostrados = erros.slice(0, 30);
+  console.error(`O site não instalaria o que os testes usam (${erros.length}):`);
+  for (const erro of mostrados) console.error(`  - ${erro}`);
+  if (erros.length > mostrados.length) console.error(`  ... e mais ${erros.length - mostrados.length}`);
+  console.error(`\nConserte com:\n\n    ${CONSERTO}\n\ne envie as duas travas. Como funciona: deploy/vercel/README.md`);
+  process.exitCode = 1;
+}
+
+if (require.main === module) principal();
