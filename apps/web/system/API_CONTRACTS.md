@@ -272,10 +272,13 @@ conta como entrada. Recusas, sempre `{ error }`: `401` código que não vale, ig
 fácil, sem aceite (`code: legal_required`) · `409` termos antigos (`code: legal_outdated`) · `403` outro site · `429` · `503`. Fora o `401`, dá para tentar de novo com o mesmo link.
 
 ### POST /api/admin/tenants/create  ✅ (admin da Girumo)
-Body `{ name, slug, ownerEmail, planId?, sendInvite? }` → `200 { success, tenantId, billing, aviso, attention, message }`. O e-mail só sai com `sendInvite: true`.
+Body `{ name, slug, ownerEmail, planId?, sendInvite?, confirmedAccountId? }` → `200 { success, tenantId, billing, aviso, attention, message }`. O e-mail só sai com `sendInvite: true`.
+E-mail que já tem conta → `409 { error, code: "conta_existente", account: { id, createdAt, lastSignInAt, entered, stores } }`, e nada nasce: quem cria confere com a pessoa e repete
+o pedido com `confirmedAccountId` = `account.id`. Outra conta no segundo pedido: pergunta de novo. `lastSignInAt` pode ser `null` com `entered: true` (chegou pelo convite de uma
+equipe). `stores`: os nomes das lojas da pessoa, da mais antiga para a mais nova.
 `aviso`: `convite` · `convite_falhou` · `convite_nao_pedido` (nunca entrou) · `tem_conta` · `tem_conta_falhou` · `tem_conta_nao_pedido` (já entrou: o e-mail leva
 ao login, sem código) · `outra_loja` (já tem outra: não sai e-mail) · `null` (a adesão não gravou, e a pessoa ficou sem acesso). `attention: true`: `message` diz algo
-que precisa ser lido. Recusas `{ error }`: `400` · `401` · `409` endereço em uso · `500`. E-mails: `kind` `convite_da_loja` e `loja_na_conta`.
+que precisa ser lido. Recusas `{ error }`: `400` · `401` · `409` endereço em uso (sem `code`) · `503` não deu para ler a conta do e-mail · `500`. E-mails: `kind` `convite_da_loja` e `loja_na_conta`.
 
 ### POST /api/admin/tenants/[id]/owner-invite  ✅ (admin da Girumo)
 Sem corpo → `200 { message }`: o convite saiu para quem é dono da loja e nunca entrou (log `admin.owner.invite`). A resposta não leva o link. O e-mail fala da loja

@@ -22,7 +22,7 @@ export const ADMIN = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", email: "quem-
 /** `comum` saiu de `platform_admins`; `apagada` saiu também do Auth, e a FK de `logs.actor_user_id` recusa o id dela. */
 export type Conta = "admin" | "comum" | "apagada";
 
-export type Login = { id: string; email: string; last_sign_in_at?: string; user_metadata?: Record<string, unknown> };
+export type Login = { id: string; email: string; created_at?: string; last_sign_in_at?: string; user_metadata?: Record<string, unknown> };
 
 export function servirAdmin(tabelas: Record<string, Linha[]>) {
   const mundo = {
@@ -39,6 +39,8 @@ export function servirAdmin(tabelas: Record<string, Linha[]>) {
     recusar: null as ((pedido: { metodo: string; tabela: string; url: URL }) => { code: string; message: string } | false) | null,
     /** Os outros logins do Auth, na ordem em que a lista sai. */
     logins: [] as Login[],
+    /** O erro com que o Auth recusa este pedido. Sem devolver nada, o pedido segue: serve para mudar o mundo no meio. Vale até o fim do teste. */
+    noAuth: null as ((chave: string) => { code: string; status: number } | void) | null,
     /** Quantos logins cabem numa página da lista. O Auth de verdade segue o `per_page`. */
     porPagina: 1000,
     comoAdmin: null as unknown as <T>(fn: () => Promise<T>) => Promise<T>,
@@ -46,6 +48,8 @@ export function servirAdmin(tabelas: Record<string, Linha[]>) {
 
   function responder(metodo: string, url: URL, corpo: unknown): { status: number; corpo: unknown } {
     const chave = `${metodo} ${url.pathname}`;
+    const recusaDoAuth = url.pathname.startsWith("/auth/v1/") && mundo.noAuth?.(chave);
+    if (recusaDoAuth) return { status: recusaDoAuth.status, corpo: { code: recusaDoAuth.status, error_code: recusaDoAuth.code, msg: "recusado" } };
     if (chave === "GET /auth/v1/admin/users") {
       const inicio = (Number(url.searchParams.get("page") ?? 1) - 1) * mundo.porPagina;
       return { status: 200, corpo: { users: [ADMIN, ...mundo.logins].slice(inicio, inicio + mundo.porPagina) } };
@@ -123,6 +127,7 @@ export function servirAdmin(tabelas: Record<string, Linha[]>) {
     mundo.assinaturas.length = 0;
     mundo.escritas.length = 0;
     mundo.recusar = null;
+    mundo.noAuth = null;
     mundo.logins.length = 0;
     mundo.porPagina = 1000;
   });
