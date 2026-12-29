@@ -11,7 +11,9 @@
  * A conferência não refaz a trava, ela segue as dependências nas duas árvores, como o Node faz para achar um pacote.
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 type Faixas = Record<string, string>;
@@ -182,7 +184,8 @@ export function gerarTravaDoSite(manifesto: Manifesto, raiz: Trava): Trava {
   }
 
   // 2. Quem ficou enxergando outra cópia ganha a sua, dentro dele. Repete porque a cópia também tem dependências.
-  for (let mudou = true; mudou; ) {
+  for (let mudou = true, voltas = 0; mudou; voltas++) {
+    if (voltas > 100) throw new Error("A árvore do site não fecha: há um pacote que depende dele mesmo em outra versão");
     mudou = false;
     for (const local of alcancados(site, "").locais) {
       const daRaiz = origem.get(local) as string;
@@ -252,6 +255,26 @@ export function conferirTravas(manifesto: Manifesto, raiz: Trava, site: Trava): 
   return [...new Set(erros)];
 }
 
+/**
+ * O `npm ci` da Vercel aceitaria a trava? Ensaio (`--dry-run`) numa pasta fora do repositório: dentro dele o npm acha a raiz.
+ * Pega o que a comparação de versões não vê, porque é regra do npm: par que não cabe, `overrides` que só existe na raiz.
+ * Trava boa não pede nada à rede.
+ */
+export function ensaiarInstalacao(manifesto: string, trava: string): string | null {
+  const pasta = mkdtempSync(path.join(tmpdir(), "trava-do-site-"));
+  try {
+    copyFileSync(manifesto, path.join(pasta, "package.json"));
+    copyFileSync(trava, path.join(pasta, "package-lock.json"));
+    // Rodando por `npm run`, as variáveis npm_* apontariam para o repositório.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([nome]) => !/^npm_/i.test(nome)));
+    // Texto fixo com `shell`: no Windows o npm é um .cmd, que o Node só abre assim.
+    const r = spawnSync("npm ci --dry-run --ignore-scripts --no-audit --no-fund", { cwd: pasta, env: env as NodeJS.ProcessEnv, shell: true, encoding: "utf8" });
+    return r.status === 0 ? null : (r.stderr || r.stdout || String(r.error ?? "sem saída")).trim();
+  } finally {
+    rmSync(pasta, { recursive: true, force: true });
+  }
+}
+
 function principal(): void {
   const repo = path.resolve(__dirname, "..", "..");
   const ler = <T>(arquivo: string): T => JSON.parse(readFileSync(path.join(repo, arquivo), "utf8")) as T;
@@ -265,11 +288,19 @@ function principal(): void {
     if (erros.length) throw new Error(`A trava gerada não bate com a da raiz:\n${erros.join("\n")}`);
     writeFileSync(path.join(repo, destino), `${JSON.stringify(site, null, 2)}\n`);
     console.log(`${destino}: ${Object.keys(site.packages).length - 1} pacotes, nas versões da raiz.`);
+    const recusa = ensaiarInstalacao(path.join(repo, SITE, "package.json"), path.join(repo, destino));
+    if (recusa) throw new Error(`O npm ci do site recusaria esta trava:\n${recusa}`);
     return;
   }
 
   const erros = conferirTravas(manifesto, raiz, ler<Trava>(destino));
   if (erros.length === 0) {
+    const recusa = ensaiarInstalacao(path.join(repo, SITE, "package.json"), path.join(repo, destino));
+    if (recusa) {
+      console.error(`As versões batem, mas o npm ci do site recusaria a trava:\n\n${recusa}\n\nAcerte a dependência e rode: ${CONSERTO}`);
+      process.exitCode = 1;
+      return;
+    }
     console.log("O site instala as mesmas versões dos testes.");
     return;
   }

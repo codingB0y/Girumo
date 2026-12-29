@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { conferirTravas, gerarTravaDoSite, resolver, type Manifesto, type Pacote, type Trava } from "./trava-do-site";
+import { conferirTravas, ensaiarInstalacao, gerarTravaDoSite, resolver, type Manifesto, type Pacote, type Trava } from "./trava-do-site";
 
 const pacote = (version: string, extra: Partial<Pacote> = {}): Pacote => ({ version, integrity: `sha-${version}`, ...extra });
 const raiz = (site: Manifesto, packages: Record<string, Pacote>): Trava => ({
@@ -170,5 +171,25 @@ test("as travas do repositório trazem as peças nativas da máquina da Vercel (
   ]) {
     const de = Object.keys(site.packages).find((k) => k.endsWith(`node_modules/${dono}`));
     assert.ok(de && resolver(site, de, peca), `${peca} não está na trava do site`);
+  }
+});
+
+test("o ensaio do npm ci aceita a trava boa e recusa a que o npm não instalaria", () => {
+  const pasta = mkdtempSync(path.join(tmpdir(), "ensaio-"));
+  try {
+    const manifesto: Manifesto = { name: "site", version: "1.0.0", dependencies: { a: "^1.0.0" } };
+    const [m, t] = [path.join(pasta, "m.json"), path.join(pasta, "t.json")];
+    const gravar = (packages: Record<string, Pacote>) => {
+      writeFileSync(m, JSON.stringify(manifesto));
+      writeFileSync(t, JSON.stringify({ name: "site", version: "1.0.0", lockfileVersion: 3, requires: true, packages }));
+    };
+    const de = (nome: string, version: string, extra: Partial<Pacote> = {}) => pacote(version, { resolved: `https://registry.npmjs.org/${nome}/-/${nome}-${version}.tgz`, integrity: "sha512-AAAA", ...extra });
+    gravar({ "": manifesto, "node_modules/a": de("a", "1.0.0", { dependencies: { b: "^1.0.0" } }), "node_modules/b": de("b", "1.0.0") });
+    assert.equal(ensaiarInstalacao(m, t), null);
+    // `a` instalado fora da faixa do package.json.
+    gravar({ "": manifesto, "node_modules/a": de("a", "2.0.0") });
+    assert.match(ensaiarInstalacao(m, t) ?? "", /npm/);
+  } finally {
+    rmSync(pasta, { recursive: true, force: true });
   }
 });

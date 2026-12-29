@@ -48,6 +48,8 @@ e envie as duas travas no mesmo commit. O comando e Node puro e da o mesmo resul
   linha a linha; o que a conferencia cobra e que cada dependencia chegue a mesma versao nas duas.
 - Ela tambem reprova dependencia que so esta no `package.json` e peca nativa que falte (`@next/swc`, `@img/sharp`,
   `lightningcss`, `@tailwindcss/oxide`: a maquina da Vercel e linux x64 com glibc).
+- Por fim, ela ensaia o `npm ci` do site (`--dry-run`) numa pasta fora do repositorio. `overrides` no `package.json` da raiz
+  nao chega ao site: precisa estar tambem no de `apps/web`.
 - Se o `npm ci` falha, o deploy falha e o site fica na versao anterior, enquanto o worker sobe na nova.
 
 ### Node
