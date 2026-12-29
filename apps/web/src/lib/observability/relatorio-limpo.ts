@@ -29,6 +29,7 @@ function escolher(origem: unknown, regras: Record<string, (valor: unknown) => un
 
 const texto = (valor: unknown) => (typeof valor === "string" ? mascararTexto(valor) : undefined);
 const linha = (valor: unknown) => (typeof valor === "string" ? mascararTexto(valor, { maximo: 300 }) : undefined);
+const funcao = (valor: unknown) => (typeof valor === "string" ? mascararTexto(valor, { maximo: 300, nomes: true }) : undefined);
 const linhas = (valor: unknown) => (Array.isArray(valor) ? valor.slice(0, 10).map((l) => linha(l) ?? "") : undefined);
 const versao = (valor: unknown) => (typeof valor === "string" ? mascararTexto(valor, { maximo: 500, versoes: true }) : undefined);
 const endereco = (valor: unknown) => (typeof valor === "string" ? limparEndereco(valor) : undefined);
@@ -43,6 +44,9 @@ const hex = (valor: unknown) => (typeof valor === "string" && /^[0-9a-f]{16,32}$
 /** Campos de um objeto lançado que contam o que quebrou. O texto de qualquer outro campo não sai. */
 const CAMPO_DE_ERRO = /^(code|message|details?|hint|status|statusCode|statusText|type|digest|stack|cause|error|error_code|error_description|reason|method)$/;
 
+/** Objeto indexado por e-mail, telefone ou nome de gente: o nome do campo também é dado. */
+const nomeDeCampo = (nome: string) => (/^[\w$.-]{1,60}$/.test(nome) ? mascararTexto(nome) : FILTRADO);
+
 const FUNDO = 6;
 const LARGURA = 50;
 
@@ -50,7 +54,7 @@ const LARGURA = 50;
 function descer(valor: unknown, campo: string, conhecido: boolean, nivel = 0): unknown {
   if (valor === null || typeof valor === "boolean") return valor;
   if (ehCampoSensivel(campo)) return FILTRADO;
-  if (typeof valor === "number") return mascararTexto(String(valor)) === String(valor) ? valor : FILTRADO;
+  if (typeof valor === "number") return conhecido || mascararTexto(String(valor)) === String(valor) ? valor : FILTRADO;
   if (typeof valor === "string") {
     if (conhecido) return versao(valor);
     if (CAMPO_DE_ERRO.test(campo) || (campo === "name" && NOME_DE_ERRO.test(valor))) return mascararTexto(valor);
@@ -61,7 +65,7 @@ function descer(valor: unknown, campo: string, conhecido: boolean, nivel = 0): u
   const saida: Registro = {};
   for (const [nome, v] of Object.entries(valor).slice(0, LARGURA)) {
     const limpo = descer(v, nome, conhecido, nivel + 1);
-    if (limpo !== undefined && nome !== "__proto__") saida[mascararTexto(nome, { maximo: 100 })] = limpo;
+    if (limpo !== undefined && nome !== "__proto__") saida[nomeDeCampo(nome)] = limpo;
   }
   return saida;
 }
@@ -100,7 +104,7 @@ const QUADRO: Record<string, (valor: unknown) => unknown> = {
   filename: arquivo,
   abs_path: arquivo,
   module: arquivo,
-  function: linha,
+  function: funcao,
   lineno: numero,
   colno: numero,
   in_app: simNao,
@@ -155,7 +159,7 @@ const mapas = (valor: unknown) =>
 const etiquetas = (valor: unknown) => {
   if (!ehRegistro(valor)) return undefined;
   const pares = Object.entries(valor).slice(0, LARGURA).filter(([, v]) => ["string", "number", "boolean"].includes(typeof v));
-  return Object.fromEntries(pares.map(([nome, v]) => [mascararTexto(nome, { maximo: 100 }), ehCampoSensivel(nome) ? FILTRADO : mascararTexto(String(v), { maximo: 300 })]));
+  return Object.fromEntries(pares.map(([nome, v]) => [nomeDeCampo(nome), ehCampoSensivel(nome) ? FILTRADO : mascararTexto(String(v), { maximo: 300 })]));
 };
 
 /** Manda o Sentry não guardar o IP de quem mandou: sem isto ele anota o de quem abriu a página. */

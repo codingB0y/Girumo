@@ -6,7 +6,7 @@ import { limparRelatorio } from "./relatorio-limpo";
 type Solto = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const limpar = (evento: unknown): Solto => limparRelatorio(evento) as Solto;
 
-const quadro = { filename: "app:///_next/server/app/api/x/route.js", function: "POST", lineno: 10, colno: 5, in_app: true };
+const quadro = { filename: "app:///_next/server/app/api/x/route.js", function: "findAuthUserByEmail", lineno: 10, colno: 5, in_app: true };
 
 test("do pedido saem só método, endereço e poucos cabeçalhos", () => {
   const { request } = limpar({
@@ -76,7 +76,7 @@ test("dos passos de antes do erro ficam método, status e endereço sem busca", 
 test("extra: o que foi lançado sem ser Error sai mascarado, e campo desconhecido só com o nome", () => {
   const { extra } = limpar({
     extra: {
-      __serialized__: { code: "23505", message: "duplicate key", details: "Key (email)=(abacaxi) already exists.", hint: null, status: 409, cliente: "Abacaxi", lista: ["abacaxi", { apelido: "abacaxi" }, 3], telefone: 11988880001, senha: 123 },
+      __serialized__: { code: "23505", message: "duplicate key", details: "Key (email)=(abacaxi) already exists.", hint: null, status: 409, cliente: "Abacaxi", lista: ["abacaxi", { apelido: "abacaxi" }, 3], telefone: 11988880001, senha: 123, "Fulana Tal": 1 },
       "fulana@exemplo.com": 1,
     },
   });
@@ -90,11 +90,12 @@ test("extra: o que foi lançado sem ser Error sai mascarado, e campo desconhecid
 test("contextos: só os conhecidos, com a rota e sem a busca", () => {
   const { contexts, transaction, tags } = limpar({
     transaction: "GET /rastreio/loja/abacaxi",
-    tags: { runtime: "node", quem: "fulana@exemplo.com" },
+    tags: { runtime: "node", context: "worker", quem: "fulana@exemplo.com" },
     contexts: {
       trace: { trace_id: "0123456789abcdef0123456789abcdef", span_id: "0123456789abcdef", data: { "http.url": "abacaxi" } },
       nextjs: { request_path: "/api/x?email=abacaxi", router_path: "/api/x", router_kind: "App Router", route_type: "route" },
       runtime: { name: "node", version: "v22.24.0" },
+      device: { memory_size: 16868573184 },
       react: { componentStack: "at Page (https://app.exemplo.test/p?x=abacaxi)" },
       inventado: { a: "abacaxi" },
     },
@@ -103,8 +104,10 @@ test("contextos: só os conhecidos, com a rota e sem a busca", () => {
   assert.deepEqual(contexts.trace, { trace_id: "0123456789abcdef0123456789abcdef", span_id: "0123456789abcdef" });
   assert.deepEqual(contexts.nextjs, { request_path: "/api/x", router_path: "/api/x", router_kind: "App Router", route_type: "route" });
   assert.deepEqual(contexts.runtime, { name: "node", version: "v22.24.0" });
+  assert.equal(contexts.device.memory_size, 16868573184);
   assert.equal(contexts.inventado, undefined);
   assert.equal(tags.runtime, "node");
+  assert.equal(tags.context, "worker");
 });
 
 test("relatório torto não lança, e sai sempre um objeto", () => {

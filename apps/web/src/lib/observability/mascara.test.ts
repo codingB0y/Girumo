@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { limparArquivo, limparEndereco, mascararTexto } from "./mascara";
 
@@ -50,6 +51,26 @@ const SOME: [string, string | RegExp][] = [
   ["/api/jornada/codigo/ABACAXI", /ABACAXI/],
   ["https://chat.whatsapp.com/AbacaxiAbacaxiAbacaxi", /Abacaxi/],
   ["veio de 203.0.113.7", /203/],
+  ['{"cliente":{"nome":"Fulana Tal"},"ok":1}', /Fulana|Tal/],
+  ['{"address":{"line1":"Rua \\"}Tal\\" 10","city":"Abacaxi"}}', /Rua|Tal|Abacaxi/],
+  ['{"token":{"value":"abacaxi"}}', /abacaxi/],
+  ['{"nomes":["Fulana Tal","Abacaxi"]}', /Fulana|Abacaxi/],
+  ["{ text: 'oi\\n' +\n    'moro na rua Tal' }", /oi|Tal/],
+  ["{ destinatario: 'Fulana' }", /Fulana/],
+  ["phone=33334444", /3333/],
+  ["ligou 98888 7777", /98888/],
+  ['Headers.append: "abacaxi\nabc" is an invalid header value.', /abacaxi|abc/],
+  ["auth:2804:14c:65:abcd:1:2:3:4 no balde", /2804|abcd/],
+  ['"failed to parse logic tree ((nome.ilike.*Fulana Tal*,x.eq.1))"', /Fulana|Tal/],
+  ['{"message":"invalid input syntax for type uuid: \\"Fulana Tal\\""}', /Fulana|Tal/],
+  ['value "abacaxi" is out of range for type integer', /abacaxi/],
+  ['syntax error at or near "abacaxi"', /abacaxi/],
+  ["mandando para fu***@exemplo.com.br", /exemplo|fu\*/],
+  ["/login%3Femail%3Dfulana%2540exemplo.com", /fulana/],
+  ["postgresql://u:abac@axi@banco.test/db", /abac|axi/],
+  [["GOCSPX", "abacaxi"].join("-"), /abacaxi/],
+  ["-----BEGIN PRIVATE KEY-----\nabacaxi\n-----END PRIVATE KEY-----", /abacaxi/],
+  ["q83vEjRW/JASNFZ4mr+e8BI0Vni", /q83v|Vni/],
   ["veio de 2001:db8:85a3::8a2e:370:7334", /db8|7334/],
 ];
 
@@ -74,11 +95,25 @@ test("o que ajuda a achar o defeito fica", () => {
     "getSupabaseServerAnonForTokenRefresh is not a function",
     "at Page (https://app.exemplo.test/_next/static/chunks/app/painel/page-0a1b2c3d4e5f6a7b.js:1:234567)",
     "NEXT_REDIRECT;replace;/login;307;",
+    "getLandingPageById is not a function",
+    "findAuthUserByEmail failed",
+    "secret-box: não abriu (chave errada?)",
+    "Nao foi possivel ler a assinatura: PGRST301",
+    "chave: permission denied for table x",
+    "esqueci a senha: falhou:",
+    "[api/rastreio/entregas] sessão: timeout",
+    `Key (tenant_id)=(${UUID}) is not present in table "tenants".`,
     "connect ECONNREFUSED db.exemplo.test:5432",
   ]) {
     assert.equal(mascararTexto(texto), texto);
   }
   assert.match(mascararTexto("Key (email)=(fulana) already exists."), /^Key \(email\)=\(\[Filtrado\]\) already exists\.$/);
+});
+
+test("nada que o Safari anterior ao 16.4 não leia: lá um só (?<! derrubaria o filtro inteiro, e o coletor com ele", () => {
+  for (const arquivo of ["mascara.ts", "relatorio-limpo.ts", "opcoes-do-sentry.ts"]) {
+    assert.doesNotMatch(readFileSync(new URL(arquivo, import.meta.url), "utf8"), /\(\?<[!=]/, arquivo);
+  }
 });
 
 test("endereço sai sem busca, sem #, sem senha e sem o trecho secreto", () => {
@@ -99,7 +134,7 @@ test("arquivo da pilha fica inteiro, com o hash do pedaço, e perde a busca da p
 
 test("texto enorme não trava, e o corte não deixa meio segredo na ponta", () => {
   const MB = 1_000_000;
-  for (const peca of ["a", "1", "1 ", '"', "a@", "senha", "senha: '", "?a", "(", ")=(", "a.", "-", "\\", "https://", "0:", "eyJ", "Failing row contains", "/rastreio/", "invalid input "]) {
+  for (const peca of ["a", "1", "1 ", '"', "a@", "senha", "senha: '", "?a", "(", ")=(", "a.", "-", "\\", "https://", "0:", "eyJ", "Failing row contains", "/rastreio/", "invalid input ", "{", "token:{", "token:{\"", "nome: [", "%25", "-----BEGIN ", "failed to parse ("]) {
     const antes = performance.now();
     const saida = mascararTexto(peca.repeat(MB / peca.length));
     assert.ok(performance.now() - antes < 500, `${peca}: ${performance.now() - antes} ms`);

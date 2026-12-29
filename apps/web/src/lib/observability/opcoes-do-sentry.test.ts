@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { build } from "esbuild";
@@ -31,7 +31,7 @@ const itens = (envelopes: Envelope[]) => envelopes.flatMap(([, i]) => i);
 const relatorios = (envelopes: Envelope[]) => itens(envelopes).filter(([c]) => c.type === "event").map(([, corpo]) => corpo);
 
 /** Todo dado inventado de `sentry-de-verdade.mjs` começa por um destes. */
-const DADO = /abacaxi[\w-]*|fulana[\w.]*|98888|203\.0\.113|0001\b|0123456789abcdef0123456789abcdef(?=\/|")/gi;
+const DADO = /abacaxi[\w-]*|fulana[\w.]*|98888-0001|203\.0\.113|0123456789abcdef0123456789abcdef(?=\/|")/gi;
 /**
  * Fora da busca: as linhas de código em volta do erro, que aqui são as do próprio roteiro, com os dados escritos nele; e o id
  * do rastro, que vem no cabeçalho do pedido igual ao código inventado do link.
@@ -80,7 +80,7 @@ for (const lado of ["node", "edge", "navegador"]) {
 test("a prova enxerga: sem o filtro, os mesmos dados aparecem", async () => {
   const envelopes = await oQueSairia("node", "sem-filtro");
   const achados = new Set(oQueSeLe(envelopes).match(DADO));
-  for (const dado of ["abacaxi-corpo", "abacaxi-busca", "abacaxi-origem", "abacaxi-fetch", "abacaxi-http", "abacaxi-meta", "abacaxi-cidade", "abacaxi-banco", "abacaxi-log", "abacaxi-user", "fulana.erro", "fulana.console", "fulana.tropeco", "98888"]) {
+  for (const dado of ["abacaxi-corpo", "abacaxi-busca", "abacaxi-origem", "abacaxi-fetch", "abacaxi-http", "abacaxi-meta", "abacaxi-cidade", "abacaxi-banco", "abacaxi-log", "abacaxi-user", "fulana.erro", "fulana.console", "fulana.tropeco", "98888-0001"]) {
     assert.ok(achados.has(dado), `${dado} devia aparecer: o SDK mudou, e este teste deixou de provar`);
   }
   // O anexo vai em bytes, e por isso se procura pelo tipo.
@@ -90,8 +90,8 @@ test("a prova enxerga: sem o filtro, os mesmos dados aparecem", async () => {
 
 test("todo init do Sentry usa as mesmas opções", () => {
   const usos = readdirSync(SRC, { recursive: true, encoding: "utf8" })
-    .filter((arquivo) => /\.[cm]?[jt]sx?$/.test(arquivo) && !/\.test\.|^test\//.test(arquivo))
-    .map((arquivo) => ({ arquivo: relative(SRC, join(SRC, arquivo)), codigo: readFileSync(join(SRC, arquivo), "utf8") }))
+    .filter((arquivo) => /\.[cm]?[jt]sx?$/.test(arquivo) && !/\.test\.|^test[\\/]/.test(arquivo))
+    .map((arquivo) => ({ arquivo: arquivo.replaceAll("\\", "/"), codigo: readFileSync(join(SRC, arquivo), "utf8") }))
     .filter(({ codigo }) => /["']@sentry\//.test(codigo));
   assert.deepEqual(usos.map((u) => u.arquivo).sort(), ["app/global-error.tsx", "instrumentation-client.ts", "instrumentation.ts", "lib/observability/opcoes-do-sentry.ts"], "arquivo novo falando com o Sentry: passe pelas opções e entre na lista");
   const inits = usos.flatMap(({ codigo }) => codigo.match(/\binit\(.{0,20}/g) ?? []);
