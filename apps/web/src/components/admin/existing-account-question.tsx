@@ -24,6 +24,13 @@ export function lojasDaConta(stores: string[]): string {
   return `Lojas: ${lista.format(stores)}. O painel vai continuar abrindo a mais antiga.`;
 }
 
+/** Conta em que ninguém entrou pode ter nascido aqui, com uma loja: a pessoa diria que não abriu, e o e-mail está certo. */
+export function comoConferir(entered: boolean): string {
+  return entered
+    ? "O cadastro não confere de quem é o e-mail. Antes de entregar a loja, pergunte à pessoa se foi ela que abriu essa conta. Se não foi, use outro e-mail."
+    : "Esta conta pode ter nascido aqui, quando criamos uma loja para este e-mail. Se não foi isso, pergunte à pessoa se foi ela que abriu: o cadastro não confere de quem é o e-mail. Se não foi, use outro e-mail.";
+}
+
 /** No lugar do botão de criar, quando o e-mail já tem conta: quem cria a loja confere com a pessoa antes de ela nascer. */
 export function ExistingAccountQuestion({ account, loading, disabled, onConfirm, onBack }: {
   account: ContaExistente;
@@ -45,10 +52,7 @@ export function ExistingAccountQuestion({ account, loading, disabled, onConfirm,
       </h3>
       <p>{historiaDaConta(account)}</p>
       <p className="break-words">{lojasDaConta(account.stores)}</p>
-      <p>
-        O cadastro não confere de quem é o e-mail. Antes de entregar a loja, pergunte à pessoa se foi ela que abriu essa conta. Se não
-        foi, use outro e-mail.
-      </p>
+      <p>{comoConferir(account.entered)}</p>
       <div className="flex flex-col gap-2 sm:flex-row-reverse">
         <button
           type="button"
@@ -56,7 +60,7 @@ export function ExistingAccountQuestion({ account, loading, disabled, onConfirm,
           disabled={loading || disabled}
           className="rounded-xl bg-cobalt-500 px-4 py-3 font-medium text-white transition disabled:opacity-50 sm:flex-1"
         >
-          {loading ? "Criando a loja..." : "Foi ela: criar a loja"}
+          {loading ? "Criando a loja..." : account.entered ? "Foi ela: criar a loja" : "Conferi: criar a loja"}
         </button>
         <button
           type="button"

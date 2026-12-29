@@ -60,6 +60,8 @@ export function servirAdmin(tabelas: Record<string, Linha[]>) {
       mundo.logins.push(novo);
       return { status: 200, corpo: novo };
     }
+    const apagado = metodo === "DELETE" ? mundo.logins.findIndex((l) => url.pathname === `/auth/v1/admin/users/${l.id}`) : -1;
+    if (apagado >= 0) return { status: 200, corpo: mundo.logins.splice(apagado, 1)[0] };
     const login = metodo === "GET" && mundo.logins.find((l) => url.pathname === `/auth/v1/admin/users/${l.id}`);
     if (login) return { status: 200, corpo: login };
     if (chave === `GET /auth/v1/admin/users/${ADMIN.id}`) return { status: 200, corpo: ADMIN };

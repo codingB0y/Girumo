@@ -278,7 +278,7 @@ o pedido com `confirmedAccountId` = `account.id`. Outra conta no segundo pedido:
 equipe). `stores`: os nomes das lojas da pessoa, da mais antiga para a mais nova.
 `aviso`: `convite` · `convite_falhou` · `convite_nao_pedido` (nunca entrou) · `tem_conta` · `tem_conta_falhou` · `tem_conta_nao_pedido` (já entrou: o e-mail leva
 ao login, sem código) · `outra_loja` (já tem outra: não sai e-mail) · `null` (a adesão não gravou, e a pessoa ficou sem acesso). `attention: true`: `message` diz algo
-que precisa ser lido. Recusas `{ error }`: `400` · `401` · `409` endereço em uso (sem `code`) · `503` não deu para ler a conta do e-mail · `500`. E-mails: `kind` `convite_da_loja` e `loja_na_conta`.
+que precisa ser lido. Recusas `{ error }`: `400` · `401` · `409` endereço em uso (sem `code`) · `503` não deu para ler a conta do e-mail · `500` a loja não nasceu, e o login criado no pedido some. E-mails: `kind` `convite_da_loja` e `loja_na_conta`.
 
 ### POST /api/admin/tenants/[id]/owner-invite  ✅ (admin da Girumo)
 Sem corpo → `200 { message }`: o convite saiu para quem é dono da loja e nunca entrou (log `admin.owner.invite`). A resposta não leva o link. O e-mail fala da loja

@@ -137,7 +137,7 @@ test.describe("convite da loja criada pelo admin", () => {
       await campo.fill(conta.email);
       await criar.click();
       await expect(pergunta).toBeVisible();
-      await expect(pergunta.getByRole("button", { name: "Foi ela: criar a loja" })).toBeInViewport({ ratio: 1 });
+      await expect(pergunta.getByRole("button", { name: "Conferi: criar a loja" })).toBeInViewport({ ratio: 1 });
       await expect(pergunta).toContainText("Ninguém entrou nela ainda.");
       await expect(pergunta).toContainText("Ainda sem loja.");
       await expect(criar).toHaveCount(0);
@@ -162,10 +162,10 @@ test.describe("convite da loja criada pelo admin", () => {
       await criar.click();
       await expect(pergunta).toBeVisible();
       await campo.press("Enter");
-      await expect(pergunta.getByRole("button", { name: "Foi ela: criar a loja" })).toBeEnabled();
+      await expect(pergunta.getByRole("button", { name: "Conferi: criar a loja" })).toBeEnabled();
       expect(await lojas()).toEqual([]);
 
-      await pergunta.getByRole("button", { name: "Foi ela: criar a loja" }).click();
+      await pergunta.getByRole("button", { name: "Conferi: criar a loja" }).click();
       await expect(page.getByRole("status").filter({ hasText: "Loja criada, mas o convite não saiu." })).toBeVisible();
       await expect(pergunta).toHaveCount(0);
       const [loja, ...resto] = (await lojas()) ?? [];

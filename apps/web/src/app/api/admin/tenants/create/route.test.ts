@@ -146,6 +146,20 @@ test("não deu para ler a conta ou as lojas dela: 503, e nada nasce", async () =
   assert.doesNotMatch(erros.join("\n"), /@loja/i);
 });
 
+test("a loja não nasceu: o login criado para ela some, e o segundo toque não pergunta; a conta que já existia fica", async () => {
+  const semLoja = ({ metodo, tabela }: { metodo: string; tabela: string }) => metodo === "POST" && tabela === "organizations" && { code: "XX000", message: "fora" };
+  mundo.recusar = semLoja;
+  assert.equal((await criar()).status, 500);
+  nadaNasceu(0);
+  mundo.recusar = null;
+  assert.equal((await criar()).status, 200);
+
+  mundo.recusar = semLoja;
+  mundo.logins.splice(0, Infinity, { id: ID, email: EMAIL });
+  assert.equal((await confirmar()).status, 500);
+  assert.deepEqual(mundo.logins.map((l) => l.id), [ID]);
+});
+
 test("endereço em uso vem antes da pergunta", async () => {
   mundo.logins.push({ id: ID, email: EMAIL });
   tabelas.organizations = [{ id: OUTRA_LOJA, slug: "loja-exemplo", name: "Exemplo" }];

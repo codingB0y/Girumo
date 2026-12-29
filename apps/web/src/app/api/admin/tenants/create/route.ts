@@ -37,10 +37,10 @@ async function perguntarDaConta(pessoa: User) {
  * De quem vai ser a loja, ou a resposta que para tudo antes de ela nascer. O cadastro não confere de quem é o e-mail, então conta que
  * já existe só vale com o id dela em `confirmado`: o admin viu aquela conta e conferiu com a pessoa.
  */
-async function quemVaiSerDono(email: string, confirmado: unknown): Promise<User | NextResponse> {
+async function quemVaiSerDono(email: string, confirmado: unknown): Promise<{ pessoa: User; nova: boolean } | NextResponse> {
   try {
     const existente = await acharLogin(email);
-    if (existente) return existente.id === confirmado ? existente : await perguntarDaConta(existente);
+    if (existente) return existente.id === confirmado ? { pessoa: existente, nova: false } : await perguntarDaConta(existente);
 
     // O login nasce agora, e não quando a pessoa chegar: é com ele que o admin entra no lugar da loja e monta tudo antes.
     const novo = await criarLogin(email);
@@ -49,7 +49,7 @@ async function quemVaiSerDono(email: string, confirmado: unknown): Promise<User 
       if (!doMeio) throw new Error("o Auth diz que o e-mail já existe, mas ele não está na lista");
       return await perguntarDaConta(doMeio);
     }
-    return "error" in novo ? NextResponse.json({ error: `Failed to create user: ${novo.error}` }, { status: 500 }) : novo;
+    return "error" in novo ? NextResponse.json({ error: `Failed to create user: ${novo.error}` }, { status: 500 }) : { pessoa: novo, nova: true };
   } catch (erro) {
     console.error("[admin/tenants/create] a conta do e-mail não foi lida:", erro instanceof Error ? erro.message : "erro");
     return NextResponse.json({ error: "Não deu para conferir a conta deste e-mail. Tente de novo." }, { status: 503 });
@@ -108,8 +108,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Slug already exists" }, { status: 409 });
   }
 
-  const dono = await quemVaiSerDono(ownerEmail, body.confirmedAccountId);
-  if (dono instanceof NextResponse) return dono;
+  const quem = await quemVaiSerDono(ownerEmail, body.confirmedAccountId);
+  if (quem instanceof NextResponse) return quem;
+  const { pessoa: dono, nova: contaNova } = quem;
   const ownerAuthId = dono.id;
 
   // Criar organização
@@ -125,6 +126,11 @@ export async function POST(req: NextRequest) {
     .single();
 
   if (orgErr || !org) {
+    // O login nasceu só para esta loja: se ficasse, a próxima tentativa perguntaria de uma conta que ninguém abriu.
+    if (contaNova) {
+      const { error } = await supabase.auth.admin.deleteUser(ownerAuthId);
+      if (error) console.error(`[admin/tenants/create] o login ${ownerAuthId} ficou sem loja:`, error.code ?? error.status);
+    }
     return NextResponse.json(
       { error: `Failed to create org: ${orgErr?.message ?? "unknown"}` },
       { status: 500 },

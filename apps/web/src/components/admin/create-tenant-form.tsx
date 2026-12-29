@@ -164,6 +164,7 @@ export function CreateTenantForm({ plans }: Props) {
               onChange={(e) => {
                 setOwnerEmail(e.target.value);
                 setAccount(null);
+                setResult(null);
               }}
               // A resposta que está vindo é deste e-mail.
               readOnly={loading}
