@@ -13,8 +13,8 @@
 `POST /api/p/site/frete` → `{ opcoes: [{ nome, preco, prazo, retirada?: true }] }`. A retirada vem no fim, com `preco: 0` e
 `prazo` `null` quando vazio, em toda sacola que dá para comprar num pagamento só, mesmo sem cotação (sem conexão ou pedido de
 teste, pausada, recusada, teto, sem opção). Itens que não dão, ou dois pagamentos: lista vazia. Opção da Yampi com "retir" no
-nome e preço 0 ganha `retirada: true` e a da loja não entra. Ela não fica no cache da cotação. Loja sem o campo: resposta igual
-à de antes.
+nome e preço 0 dá lugar à da loja; loja sem o campo fica com a da Yampi, também no fim e com `retirada: true` (desde a F31). Ela
+não fica no cache da cotação.
 
 `PUT /api/site/loja`: `form.retirada` opcional; ausente = fica o gravado. Erros em `retirada.nome` (prazo sem nome, ou mais de
 60) e `retirada.prazo`.

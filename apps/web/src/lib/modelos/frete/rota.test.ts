@@ -406,12 +406,12 @@ test("retirada: não entra quando os itens não dão para comprar nem com dois p
   }
 });
 
-test("retirada que a própria Yampi devolve é a marcada, e não há duas", async (t) => {
+test("retirada que a própria Yampi devolve: uma só, com o texto da loja; sem ele, a da Yampi, marcada e no fim", async (t) => {
   t.mock.method(console, "log", () => undefined);
-  const dela = { nome: "Retirada no depósito", preco: 0, prazo: "3 dias" };
+  const dela = { nome: "RETIRADA NA LOJA", preco: 0, prazo: "1 dia" };
   const paga = { nome: "Retire na agência", preco: 5, prazo: null };
   const m = comRetirada({ cotar: async () => [dela, OPCAO, paga] });
-  assert.deepEqual(await pedir(m), [200, { opcoes: [OPCAO, paga, { ...dela, retirada: true }] }]);
+  assert.deepEqual(await pedir(m), [200, { opcoes: [OPCAO, paga, NA_SAIDA] }]);
   const sem = mundo({ cotar: async () => [dela, OPCAO] });
-  assert.deepEqual(await pedir(sem), [200, { opcoes: [dela, OPCAO] }]);
+  assert.deepEqual(await pedir(sem), [200, { opcoes: [OPCAO, { ...dela, retirada: true }] }]);
 });

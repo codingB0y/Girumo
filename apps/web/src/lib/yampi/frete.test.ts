@@ -47,7 +47,21 @@ test("data em objeto ou lista, preço em número ou texto; só nome, preço e pr
     ],
   };
   assert.deepEqual(await cotar(), [{ nome: "PAC", preco: 23.5, prazo: "7 dias" }]);
-  assert.deepEqual(await cotar(), [{ nome: "SEDEX", preco: 31.9, prazo: "1 dia" }, { nome: "Retirar", preco: 0, prazo: "3 a 5 dias úteis" }]);
+  assert.deepEqual(await cotar(), [{ nome: "Retirar", preco: 0, prazo: "3 a 5 dias úteis" }, { nome: "SEDEX", preco: 31.9, prazo: "1 dia" }]);
+});
+
+test("a transportadora no lugar do código, e da mais barata para a mais cara", async () => {
+  const servico = (service_name: string, price: string, delivery_time: number) => ({ service_name, price, delivery_time });
+  yampi = { [ROTA]: [200, { data: [servico("ME_PAC_1", "137.11", 9), servico("ME_STANDARD_33", "48.75", 5), servico("Motoboy", "60", 1), servico("ME_STANDARD_35", "48.75", 9)] }] };
+  assert.deepEqual((await cotar()).map((o) => [o.nome, o.preco]), [
+    // Mesmo preço: fica a ordem da Yampi.
+    ["J&T Express Standard", 48.75], ["Total Express Standard", 48.75], ["Motoboy", 60], ["Correios PAC", 137.11],
+  ]);
+});
+
+test("com mais opções do que cabem, ficam as mais baratas", async () => {
+  yampi = { [ROTA]: [200, { data: Array.from({ length: 12 }, (_, i) => ({ service_name: `S${12 - i}`, price: 12 - i, delivery_time: 1 })) }] };
+  assert.deepEqual((await cotar()).map((o) => o.preco), [1, 2, 3, 4, 5, 6, 7, 8]);
 });
 
 test("dias úteis só quando o texto pronto da Yampi diz", async () => {

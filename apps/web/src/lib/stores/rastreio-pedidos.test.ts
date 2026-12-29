@@ -268,6 +268,18 @@ test("pedidoPorToken: um pedido da loja, só colunas públicas", async () => {
   assert.equal(await pedidoPorToken("loja-a", "0".repeat(32)), null);
 });
 
+test("o código da Yampi fica no banco; a página e o e-mail leem o nome da transportadora", async () => {
+  responder = () => ({ status: 200, corpo: RETORNO_DA_RPC });
+  await gravarPedido("loja-a", { ...PEDIDO, shipmentService: "ME_STANDARD_35" }, "aviso");
+  assert.equal((chamadas[0].corpo as { p_pedido: { shipment_service: string } }).p_pedido.shipment_service, "ME_STANDARD_35");
+
+  responder = () => ({ status: 200, corpo: [{ ...LINHA_PUBLICA, shipment_service: "ME_STANDARD_35" }] });
+  assert.equal((await pedidoPorToken("loja-a", "f".repeat(32)))?.shipmentService, "Total Express Standard");
+  assert.equal((await lerPedido("loja-a", "o-1"))?.shipmentService, "Total Express Standard");
+  responder = () => ({ status: 200, corpo: [{ ...LINHA_PUBLICA, shipment_service: null }] });
+  assert.equal((await pedidoPorToken("loja-a", "f".repeat(32)))?.shipmentService, null);
+});
+
 test("pararAvisos grava a data uma vez, pula os pendentes e nunca toca em optouts", async () => {
   const token = "f".repeat(32);
   responder = ({ metodo, url }) => {

@@ -9,7 +9,7 @@ vindos do navegador são recusados, e CEP começando em `00` também. A loja sai
 `200 { opcoes: [{ nome, preco, prazo }] }`. **Lista vazia = "O frete aparece no pagamento":** sem pedido de teste ou sem
 Yampi ativa; item escondido, de outra loja, inventado, sem estoque ou com
 menos que o pedido (a gaveta reenvia a sacola acertada); itens de dois hosts de pagamento; Yampi recusando,
-lenta (4 s) ou sem opção; teto das chamadas de verdade. `preco` 0 é frete grátis.
+lenta (4 s) ou sem opção; teto das chamadas de verdade. `preco` 0 é frete grátis. O `nome` e a ordem: `F31-nome-da-transportadora.md`.
 
 `400 corpo` · `403 origem` · `404 pagina` · `413 corpo` · `429 limite` · `503 indisponivel`.
 
