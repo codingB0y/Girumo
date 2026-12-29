@@ -2,12 +2,10 @@
  * Opções compartilhadas do Sentry — a parte que dá para testar.
  *
  * O SDK em si só é inicializado em `instrumentation.ts` (servidor e edge) e
- * `instrumentation-client.ts` (browser). O que mora aqui é a decisão de LIGAR e
- * a higiene do que sai daqui para fora, porque essas duas coisas erradas custam
- * caro e são invisíveis: um SDK que exige configuração derruba o app inteiro, e
- * um payload sem filtro transforma o coletor de erros em exfiltração de
- * credencial — o relatório de um 500 carrega a request inteira, com cookie de
- * sessão e header de autorização.
+ * `instrumentation-client.ts` (browser). O que mora aqui é a decisão de LIGAR:
+ * um SDK que exige configuração derruba o app inteiro. O que pode sair num
+ * relatório está em `relatorio-limpo.ts`, e as opções do `init` em
+ * `opcoes-do-sentry.ts`.
  */
 
 /**
@@ -20,27 +18,6 @@
  * quem cria o projeto lá saiba disso.
  */
 export const SENTRY_CSP_HOST = "https://*.sentry.io";
-
-/** Campos que nunca podem sair da nossa infraestrutura. */
-const CHAVES_SENSIVEIS =
-  /^(authorization|x-girumo-ip|cookie|set-cookie|x-engine-token|password|senha|token|secret|apikey|api_key|access_token|refresh_token|.*secret.*|.*token.*)$/i;
-
-/**
- * Endereços cujo corpo é a conversa de uma cliente. O SDK guarda o começo do corpo de toda request no relatório de erro, e
- * o texto não tem chave com nome de segredo para o filtro achar: aqui o corpo sai inteiro.
- */
-const CORPO_E_CONVERSA = /\/api\/(whatsapp\/aviso|ig\/webhook)(?:[/?#]|$)/;
-
-/** A Zernio põe o telefone da loja e um token na query da volta da conexão. */
-const QUERY_COM_DADO = /\/api\/jornada\/whatsapp\/volta\?/;
-
-const FILTRADO = "[Filtrado]";
-
-type Registro = Record<string, unknown>;
-
-function ehRegistro(valor: unknown): valor is Registro {
-  return typeof valor === "object" && valor !== null && !Array.isArray(valor);
-}
 
 /**
  * DSN do Sentry, ou `null` quando não configurado.
@@ -76,62 +53,4 @@ export function resolveSentryDsn(env: Record<string, string | undefined>): strin
  */
 export function tracesSampleRate(): number {
   return 0;
-}
-
-/**
- * Remove segredo do evento antes de ele sair.
- *
- * Nunca lança: roda dentro de `beforeSend`, no caminho de erro. Se este código
- * estourar, o erro original some — e o coletor vira o motivo de não enxergar os
- * defeitos.
- */
-export function scrubEvent<T>(evento: T): T {
-  try {
-    const raiz = evento as unknown;
-    if (!ehRegistro(raiz)) return evento;
-
-    const request = raiz.request;
-    if (ehRegistro(request)) {
-      // Cookies vão inteiros: não há cookie nosso que ajude a depurar, e o de
-      // sessão dá acesso à conta de quem sofreu o erro.
-      delete request.cookies;
-      tirarFragmento(request, "url");
-      if (typeof request.url === "string" && CORPO_E_CONVERSA.test(request.url)) delete request.data;
-      if (typeof request.url === "string" && QUERY_COM_DADO.test(request.url)) request.url = request.url.split("?")[0];
-      if (typeof request.url === "string" && request.url.endsWith("/api/jornada/whatsapp/volta")) delete request.query_string;
-      filtrarRegistro(request.headers);
-      filtrarRegistro(request.data);
-    }
-
-    if (Array.isArray(raiz.breadcrumbs)) {
-      for (const passo of raiz.breadcrumbs) {
-        if (ehRegistro(passo) && ehRegistro(passo.data)) for (const campo of ["url", "from", "to"]) tirarFragmento(passo.data, campo);
-      }
-    }
-
-    filtrarRegistro(raiz.extra);
-    filtrarRegistro(raiz.contexts);
-
-    return evento;
-  } catch {
-    return evento;
-  }
-}
-
-/** O que vem depois do `#` pode ser a sessão ou o código de um link do e-mail, e nada nosso depende dele para depurar. */
-function tirarFragmento(alvo: Registro, campo: string): void {
-  const valor = alvo[campo];
-  if (typeof valor === "string") alvo[campo] = valor.split("#")[0];
-}
-
-/** Substitui in-place os valores de chave sensível. Ignora o que não for objeto. */
-function filtrarRegistro(alvo: unknown): void {
-  if (!ehRegistro(alvo)) return;
-  for (const [chave, valor] of Object.entries(alvo)) {
-    if (CHAVES_SENSIVEIS.test(chave)) {
-      alvo[chave] = FILTRADO;
-      continue;
-    }
-    if (ehRegistro(valor)) filtrarRegistro(valor);
-  }
 }

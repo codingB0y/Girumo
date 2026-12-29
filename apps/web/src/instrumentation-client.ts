@@ -24,7 +24,7 @@
 
 import { isVisitorPage } from "@/lib/public-pages";
 import { noPrimeiroErro } from "@/lib/observability/primeiro-erro";
-import { resolveSentryDsn, scrubEvent, tracesSampleRate } from "@/lib/observability/sentry-options";
+import { resolveSentryDsn } from "@/lib/observability/sentry-options";
 
 const dsn = resolveSentryDsn({
   NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
@@ -46,14 +46,9 @@ function garantirSentry(): Promise<ModuloSentry> | null {
   if (!dsn) return null;
   if (carregando) return carregando;
 
-  carregando = import("@sentry/nextjs").then((Sentry) => {
-    Sentry.init({
-      dsn,
-      environment: process.env.NEXT_PUBLIC_APP_ENV ?? process.env.NODE_ENV,
-      tracesSampleRate: tracesSampleRate(),
-      sendDefaultPii: false,
-      beforeSend: (event) => scrubEvent(event),
-    });
+  // O filtro do relatório sobe com o SDK: na abertura ele seria peso para quem visita.
+  carregando = Promise.all([import("@sentry/nextjs"), import("@/lib/observability/opcoes-do-sentry")]).then(([Sentry, { opcoesDoSentry }]) => {
+    Sentry.init(opcoesDoSentry(dsn));
     return Sentry;
   });
 

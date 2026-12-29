@@ -8,7 +8,7 @@
 
 import type { Instrumentation } from "next";
 
-import { resolveSentryDsn, scrubEvent, tracesSampleRate } from "./lib/observability/sentry-options";
+import { resolveSentryDsn } from "./lib/observability/sentry-options";
 
 export async function register() {
   // Só executa no server (não no edge runtime)
@@ -34,17 +34,12 @@ export async function register() {
   if (!dsn) return;
 
   if (process.env.NEXT_RUNTIME === "nodejs" || process.env.NEXT_RUNTIME === "edge") {
-    const Sentry = await import("@sentry/nextjs");
-    Sentry.init({
-      dsn,
-      environment: process.env.NEXT_PUBLIC_APP_ENV ?? process.env.NODE_ENV,
-      tracesSampleRate: tracesSampleRate(),
-      // O padrão do SDK já é `false`; explícito porque aqui é decisão, não
-      // default herdado: dado de titular só sai daqui se alguém escrever que
-      // deve sair, e a Política de Privacidade lista o Sentry como operador.
-      sendDefaultPii: false,
-      beforeSend: (event) => scrubEvent(event),
-    });
+    const [Sentry, { opcoesDoSentry }] = await Promise.all([import("@sentry/nextjs"), import("./lib/observability/opcoes-do-sentry")]);
+    // O filtro já tira o corpo do pedido; aqui ele nem chega a ser guardado. O primeiro valor é o que o SDK do Next usa. Só no
+    // Node: no edge esta integração não existe.
+    const integracoes =
+      process.env.NEXT_RUNTIME === "nodejs" ? [Sentry.httpIntegration({ disableIncomingRequestSpans: true, maxIncomingRequestBodySize: "none" })] : [];
+    Sentry.init(opcoesDoSentry(dsn, integracoes));
   }
 }
 
