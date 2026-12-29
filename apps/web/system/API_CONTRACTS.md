@@ -247,6 +247,18 @@ Encerra todas as entradas da pessoa (Supabase e `dz_session`) e apaga `dz_sessio
 sessão nem grava registro de acesso. Recusas, sempre `{ error }`: `400` senha curta, fácil ou igual à atual (dá para tentar de novo com
 o mesmo link) · `401` sem token ou link vencido · `403` sessão que não nasceu do link, ou pedido de outro site · `429` · `503`.
 
+Grava também que o e-mail foi provado (abaixo, em `oauth-complete`).
+
+### POST /api/auth/oauth-complete  ✅ (público, com o token da volta do Google)
+Fecha a entrada com Google. `Authorization: Bearer <access token do Supabase>`, body opcional `{ legalVersion }` (obrigatório para quem ainda não tem loja) →
+`200 { id, email, tenantId, role, created: false, joinedViaInvite? }`, ou `201` com `name` e `created: true` no primeiro acesso. Grava o `dz_session` e o registro de acesso.
+Conta aberta com senha, com o e-mail que ninguém tinha provado: a senha antiga deixa de valer, todas as entradas da pessoa caem (Supabase, inclusive a do token
+enviado, e `dz_session`), `public.logs` guarda `auth.password.cancelled`, e a resposta leva também `passwordCancelled: true, accessToken, refreshToken`. O navegador
+troca a sessão guardada por esta; `null` nos dois: apaga a guardada, e o cookie basta. O e-mail da conta passa a ser o do Google, se era outro. Leva uns 2 s a mais. Acontece uma vez por endereço, e só com sessão nascida no Google (`amr` `oauth`).
+Provam o e-mail: o link de "esqueci a senha", o convite da loja, a troca de e-mail e o Google. A marca é `app_metadata.email_provado`, com o endereço
+(`lib/auth/email-provado.ts`); o cadastro não grava. Recusas, sempre `{ error }`: `401` token que não vale · `400` e `409` termos (`code`) · `429` · `500` ·
+`503` o cancelamento parou no meio: sem cookie, e a próxima volta do Google refaz.
+
 ### PATCH /api/auth/account com `email`  ✅ (sessão + senha atual) — pede a troca do e-mail de entrada
 Body `{ email, currentPassword }` → `200 { ok: true }`: o app mandou o primeiro link para o e-mail ATUAL (`kind` `troca_de_email_atual`).
 Nada muda ainda. Até 3 por pessoa por hora. Recusas, sempre `{ error }`: `400` sem a senha atual, junto com `password`, inválido, igual ao atual ou de outra conta · `403` senha

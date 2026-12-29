@@ -26,7 +26,7 @@ const chamadas: Chamada[] = [];
 const emails: { to: string; subject: string; html: string }[] = [];
 const logs: string[] = [];
 let pessoa = "";
-let login: { email: string; new_email?: string; email_change_sent_at?: string } | null = null;
+let login: { identities?: unknown[]; app_metadata?: object; email: string; new_email?: string; email_change_sent_at?: string } | null = null;
 let corte: string | null = null;
 let falhaDaLeitura: Falha | null = null;
 let falhaDaTroca: Falha | null = null;
@@ -159,7 +159,7 @@ test("o primeiro link manda o segundo para o endereço novo, e não troca nada",
 test("o segundo troca o login e as cópias em todas as lojas da pessoa, e só as dela", async () => {
   const cod = codigo("novo");
   assert.deepEqual(await confirmar(cod), { status: 200, corpo: { ok: true, etapa: "novo", email: NOVO } });
-  assert.deepEqual(trocas()[0].corpo, { email: NOVO, email_confirm: true });
+  assert.deepEqual(trocas()[0].corpo, { email: NOVO, email_confirm: true, app_metadata: { email_provado: NOVO } });
   assert.deepEqual(
     copias().map((c) => [c.caminho, c.url.search, c.corpo]).sort(),
     [
@@ -270,4 +270,13 @@ test("o segundo e-mail não saiu: erro na tela, e o mesmo link serve de novo; at
   resendRecusa = false;
   assert.deepEqual([(await confirmar(codigo("atual"))).status, (await confirmar(codigo("atual"))).status, (await confirmar(codigo("atual"))).status], [200, 200, 429]);
   assert.equal(emails.length, 3);
+});
+
+test("com o Google de outro endereço, sem marca: troca, mas não conta como provado; com a marca do atual, conta", async () => {
+  for (const [app_metadata, marca] of [[{}, undefined], [{ email_provado: ATUAL }, { email_provado: NOVO }]] as const) {
+    login = { ...pedidoFeito(), app_metadata, identities: [{ provider: "google", identity_data: { email: "outro@loja.test" } }] };
+    chamadas.length = 0;
+    assert.equal((await confirmar(codigo("novo"))).status, 200);
+    assert.deepEqual(trocas()[0].corpo, { email: NOVO, email_confirm: true, ...(marca && { app_metadata: marca }) });
+  }
 });

@@ -12,10 +12,13 @@ type Falha = { status: number; code: string };
 
 const DONO = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const SENHA = "senha-nova-456";
+const MARCA = `/auth/v1/admin/users/${DONO}`;
 const chamadas: Chamada[] = [];
 let falhaDoToken: Falha | null = null;
 let falhaDoUpdate: Falha | null = null;
 let falhaDoCorte = false;
+let falhaDaMarca = false;
+let identidades: unknown[] = [];
 
 function lerCorpo(req: IncomingMessage): Promise<Record<string, unknown> | undefined> {
   return new Promise((pronto) => {
@@ -35,9 +38,10 @@ const supabase = createServer(async (req, res) => {
     res.end(dados === undefined ? "" : JSON.stringify(dados));
   };
   const erro = (f: Falha) => responde(f.status, { code: f.status, error_code: f.code, msg: `falha ${f.code}` });
-  const usuario = { id: DONO, aud: "authenticated", email: "dono@loja.test", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00.000Z" };
+  const usuario = { id: DONO, aud: "authenticated", email: "dono@loja.test", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00.000Z", identities: identidades };
   if (url.pathname === "/auth/v1/user" && metodo === "GET") return falhaDoToken ? erro(falhaDoToken) : responde(200, usuario);
   if (url.pathname === "/auth/v1/user" && metodo === "PUT") return falhaDoUpdate ? erro(falhaDoUpdate) : responde(200, usuario);
+  if (url.pathname === MARCA) return falhaDaMarca ? erro({ status: 500, code: "unexpected_failure" }) : responde(200, usuario);
   // Token vencido: o supabase-js tenta renovar, e a rota não tem com o quê.
   if (url.pathname === "/auth/v1/token") return erro({ status: 400, code: "refresh_token_not_found" });
   if (url.pathname === "/auth/v1/logout") return responde(204);
@@ -64,7 +68,7 @@ const comLink = (password: unknown = SENHA) => pedido({ password }, { authorizat
 const em = (caminho: string, metodo?: string) => chamadas.filter((c) => c.caminho === caminho && (!metodo || c.metodo === metodo));
 
 function nadaMudou(res: Response) {
-  assert.deepEqual(em("/auth/v1/user", "PUT"), []);
+  assert.deepEqual([...em("/auth/v1/user", "PUT"), ...em(MARCA)], []);
   assert.deepEqual(em("/rest/v1/session_revocations"), []);
   assert.equal(res.headers.get("set-cookie"), null);
 }
@@ -88,7 +92,8 @@ after(() => {
 beforeEach(() => {
   chamadas.length = logs.length = 0;
   falhaDoToken = falhaDoUpdate = null;
-  falhaDoCorte = false;
+  falhaDoCorte = falhaDaMarca = false;
+  identidades = [];
 });
 
 test("de outro site: 403, sem falar com o Supabase", async () => {
@@ -151,7 +156,10 @@ test("troca pela sessão da pessoa, encerra todas as entradas e limpa este naveg
     const [troca] = em("/auth/v1/user", "PUT");
     assert.equal(troca.corpo?.password, SENHA);
     assert.equal(troca.bearer, bearer);
-    assert.deepEqual(chamadas.filter((c) => c.caminho.startsWith("/auth/v1/admin/")), []);
+    // A chave de serviço só grava que o e-mail foi provado, e depois da troca.
+    const pelaChave = chamadas.filter((c) => c.caminho.startsWith("/auth/v1/admin/"));
+    assert.deepEqual(pelaChave.map((c) => [c.metodo, c.caminho, c.corpo]), [["PUT", MARCA, { app_metadata: { email_provado: "dono@loja.test" } }]]);
+    assert.ok(chamadas.indexOf(troca) < chamadas.indexOf(pelaChave[0]));
     assert.equal(em("/rest/v1/session_revocations", "POST")[0].corpo?.auth_user_id, DONO);
     assert.equal(em("/auth/v1/logout")[0].url.searchParams.get("scope"), "global");
     assert.equal(em("/auth/v1/logout")[0].bearer, bearer);
@@ -176,7 +184,7 @@ test("senha igual à atual, fácil ou no limite: o texto certo, e ninguém cai",
     assert.deepEqual(await res.json(), { error: texto });
     // A sessão do link continua: a pessoa tenta de novo sem pedir outro.
     assert.deepEqual(em("/auth/v1/logout"), []);
-    assert.deepEqual(em("/rest/v1/session_revocations"), []);
+    assert.deepEqual([...em("/rest/v1/session_revocations"), ...em(MARCA)], []);
     assert.equal(res.headers.get("set-cookie"), null);
   }
 });
@@ -188,4 +196,18 @@ test("o corte falhou: a senha já mudou, a resposta é ok, e o log não leva tok
   assert.equal(em("/auth/v1/logout").length, 1);
   assert.match(logs.join("\n"), /revogação das sessões falhou/);
   assert.doesNotMatch(logs.join("\n"), /senha-nova|eyJ/);
+});
+
+test("a marca do e-mail provado falhou: a senha nova vale do mesmo jeito, e as entradas caem", async () => {
+  falhaDaMarca = true;
+  assert.equal((await comLink()).status, 200);
+  assert.deepEqual([em("/rest/v1/session_revocations", "POST").length, em("/auth/v1/logout").length], [1, 1]);
+  assert.match(logs.join("\n"), /a marca não gravou/);
+  assert.doesNotMatch(logs.join("\n"), /@loja|senha-nova|eyJ/);
+});
+
+test("conta com o Google de outro endereço, sem marca: a senha muda, e o e-mail não conta como provado", async () => {
+  identidades = [{ provider: "google", identity_data: { email: "outro@loja.test" } }];
+  assert.equal((await comLink()).status, 200);
+  assert.deepEqual(em(MARCA), []);
 });

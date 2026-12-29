@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { IMPERSONATE_COOKIE, SESSION_COOKIE } from "@/lib/auth";
+import { marcarEmailProvado } from "@/lib/auth/email-provado";
 import {
   MENSAGEM_DE_LIMITE,
   mensagemDaNovaSenha,
@@ -58,6 +59,8 @@ export async function POST(req: Request) {
     return falhou(mensagemDaNovaSenha(troca.error), tipo === "limite" ? 429 : tipo === "credencial" ? 400 : 503);
   }
 
+  // Só com a senha nova gravada: a de antes pode ser de outra pessoa.
+  await marcarEmailProvado(data.user);
   try {
     await revokeSessions(data.user.id);
   } catch (erro) {

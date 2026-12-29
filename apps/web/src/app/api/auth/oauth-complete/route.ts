@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { after } from "next/server";
 import { abrirSessao } from "@/lib/auth/abrir-sessao";
+import { CancelamentoParou, cancelarSenhaAntiga } from "@/lib/auth/email-provado";
 import { buildTenantSlug, resolveDisplayName } from "@/lib/auth/oauth-account";
 import { acceptPendingInvite } from "@/lib/auth/accept-pending-invite";
 import { googleOwnershipProof } from "@/lib/auth/pending-invite";
@@ -32,7 +33,18 @@ export const dynamic = "force-dynamic";
  * no fragmento da URL — que nunca chega ao servidor. Um callback server-side
  * jamais veria o `?code=`, e por isso o desenho anterior nao completava.
  */
-export async function POST(req: Request) {
+export async function POST(req: Request): Promise<Response> {
+  try {
+    return await completar(req);
+  } catch (erro) {
+    if (!(erro instanceof CancelamentoParou)) throw erro;
+    // Sem cookie: a próxima volta do Google refaz.
+    console.error(`[auth] volta do Google: ${erro.message}`);
+    return Response.json({ error: "Não foi possível concluir seu acesso. Entre com o Google de novo." }, { status: 503 });
+  }
+}
+
+async function completar(req: Request): Promise<Response> {
   // O corpo é opcional de propósito: só o primeiro acesso precisa dele (é onde
   // a conta nasce). Quem já tem conta chega aqui apenas para renovar o cookie.
   const body = (await req.json().catch(() => ({}))) as { legalVersion?: unknown };
@@ -54,7 +66,6 @@ export async function POST(req: Request) {
   }
 
   const authUser = userData.user;
-  const email = authUser.email ?? null;
   const supabase = getSupabaseAdmin();
 
   const { data: membership, error: membershipLookupError } = await supabase
@@ -73,15 +84,19 @@ export async function POST(req: Request) {
     );
   }
 
-  // Conta ja provisionada: so renova o cookie de compatibilidade.
+  // Conta ja provisionada: renova o cookie de compatibilidade.
   if (membership?.tenant_id) {
-    await abrirSessao(req, authUser.id, String(membership.tenant_id));
+    const tenantId = String(membership.tenant_id);
+    const cancelamento = await cancelarSenhaAntiga(accessToken, authUser);
+    const cancelada = await cancelamento?.terminar(tenantId);
+    await abrirSessao(req, authUser.id, tenantId);
     return Response.json({
       id: authUser.id,
-      email,
-      tenantId: String(membership.tenant_id),
+      email: cancelamento?.email ?? authUser.email ?? null,
+      tenantId,
       role: membership.role ?? null,
       created: false,
+      ...cancelada,
     });
   }
 
@@ -98,6 +113,10 @@ export async function POST(req: Request) {
   if (!legal.ok) {
     return Response.json({ error: legal.error, code: legal.code }, { status: legal.status });
   }
+
+  // Antes de a pessoa ganhar uma loja: a senha antiga não pode abrir a loja de quem a convidou.
+  const cancelamento = await cancelarSenhaAntiga(accessToken, authUser);
+  const email = cancelamento?.email ?? authUser.email ?? null;
 
   const acceptanceIp = clientIpFromHeaders(req.headers);
   const acceptanceUserAgent = userAgentFromHeaders(req.headers);
@@ -134,6 +153,7 @@ export async function POST(req: Request) {
         return Response.json({ error: acceptanceError }, { status: 500 });
       }
 
+      const cancelada = await cancelamento?.terminar(invite.tenant_id);
       await abrirSessao(req, authUser.id, invite.tenant_id);
       return Response.json({
         id: authUser.id,
@@ -142,6 +162,7 @@ export async function POST(req: Request) {
         role: invite.role,
         created: false,
         joinedViaInvite: true,
+        ...cancelada,
       });
     }
   }
@@ -212,6 +233,7 @@ export async function POST(req: Request) {
   await provisionEntrySubscription(supabase, tenantId, "google_oauth");
   await liberarPaginasDaLojaNova(tenantId);
 
+  const cancelada = await cancelamento?.terminar(tenantId);
   await abrirSessao(req, authUser.id, tenantId);
 
   // Mesmo funil do cadastro por e-mail: sem isto, signup via Google fica
@@ -237,7 +259,7 @@ export async function POST(req: Request) {
   });
 
   return Response.json(
-    { id: authUser.id, name, email, tenantId, role: "owner", created: true },
+    { id: authUser.id, name, email, tenantId, role: "owner", created: true, ...cancelada },
     { status: 201 },
   );
 }

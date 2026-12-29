@@ -2,6 +2,7 @@ import "server-only";
 import type { User } from "@supabase/supabase-js";
 
 import { emitirConvite, lerConvite } from "@/lib/auth/codigo-do-convite";
+import { marcaDoEmail } from "@/lib/auth/email-provado";
 import { MENSAGEM_DE_LIMITE, mensagemDaNovaSenha, tipoDaFalhaDeLogin } from "@/lib/auth/erros-do-auth";
 import { sendEmail } from "@/lib/email/send";
 import { conviteDaLojaEmail, lojaNaContaEmail } from "@/lib/email/templates";
@@ -143,7 +144,8 @@ export async function aceitarConvite(
     return NAO_DEU;
   };
 
-  const troca = await supabase.auth.admin.updateUserById(authUserId, { password, email_confirm: true, user_metadata: { name } });
+  // O código do convite só chega pela caixa de e-mail: a senha nasce com o e-mail provado.
+  const troca = await supabase.auth.admin.updateUserById(authUserId, { password, email_confirm: true, user_metadata: { name }, app_metadata: marcaDoEmail(email) });
   if (troca.error) {
     const tipo = tipoDaFalhaDeLogin(troca.error);
     if (tipo === "indisponivel") return parou("a senha não gravou", troca.error.status);

@@ -64,6 +64,48 @@ test.describe("sessão no endereço, sem ninguém logado", () => {
     expect(await guardado(page)).not.toHaveProperty(MARCA);
   });
 
+  // Conta aberta com senha, e a pessoa dona do e-mail chega pelo Google. Quem decide é o servidor, provado em
+  // `senha-antiga.banco-local.test.ts`: aqui a resposta dele ganha o que ele manda nesse caso.
+  for (const [nome, comSessao] of [["com a sessão nova", true], ["sem a sessão nova", false]] as const) {
+    test(`senha antiga cancelada, ${nome}: um aviso, e o botão leva aonde a pessoa ia`, async ({ page }, info) => {
+      await page.setViewportSize({ width: 360, height: 740 });
+      await sairParaOGoogle(page, MINUTO);
+      await page.evaluate(() => window.sessionStorage.setItem("hubflow_oauth_next", "/painel/grupos"));
+      const nova = new URLSearchParams((await fragmentoDe(CREDENCIAIS_SESSAO)).slice(1));
+      await page.route("**/api/auth/oauth-complete", async (rota) => {
+        const resposta = await rota.fetch();
+        const sessao = { accessToken: comSessao ? nova.get("access_token") : null, refreshToken: comSessao ? nova.get("refresh_token") : null };
+        await rota.fulfill({ response: resposta, json: { ...(await resposta.json()), passwordCancelled: true, ...sessao } });
+      });
+      await page.goto(`/auth/callback${await fragmentoDe(CREDENCIAIS_SESSAO)}`);
+      await expect(page.getByRole("heading", { name: "Sua senha antiga não vale mais" })).toBeVisible();
+      await expect(page).toHaveURL(/\/auth\/callback#?$/);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+      const guardadas = (await sessaoGuardada(page)).map(([, valor]) => (JSON.parse(valor) as { access_token?: string }).access_token);
+      expect(guardadas).toEqual(comSessao ? [nova.get("access_token")] : []);
+      await info.attach("aviso", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+
+      await page.getByRole("button", { name: "Ir para o painel" }).click();
+      await expect(page.getByTestId("painel-root")).toBeVisible({ timeout: 30_000 });
+      await expect(page).toHaveURL(/\/painel\/grupos/);
+      // Uma vez só: voltar ao endereço não mostra o aviso de novo.
+      await page.goto("/auth/callback");
+      await expect(page.getByTestId("painel-root")).toBeVisible({ timeout: 30_000 });
+    });
+  }
+
+  test("parou no meio do cancelamento: diz para entrar de novo, e a sessão morta não fica no navegador", async ({ page }) => {
+    await sairParaOGoogle(page, MINUTO);
+    const error = "Não foi possível concluir seu acesso. Entre com o Google de novo.";
+    await page.evaluate(() => window.sessionStorage.setItem("hubflow_oauth_next", "/painel/grupos"));
+    await page.route("**/api/auth/oauth-complete", (rota) => rota.fulfill({ status: 503, json: { error } }));
+    await page.goto(`/auth/callback${await fragmentoDe(CREDENCIAIS_SESSAO)}`);
+    await expect(page.getByText(error)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Voltar para o login" })).toHaveAttribute("href", "/login?next=%2Fpainel%2Fgrupos");
+    expect(await sessaoGuardada(page)).toEqual([]);
+    expect(await cookieDaSessao(page)).toBeUndefined();
+  });
+
   test("link de recuperação aberto em aparelho novo: mostra o formulário da senha nova", async ({ page }) => {
     const { data, error } = await banco().auth.admin.generateLink({
       type: "recovery",

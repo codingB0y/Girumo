@@ -6,7 +6,14 @@ import { useRouter } from "next/navigation";
 import { AuthShellVitrine as AuthShell } from "@/components/auth/auth-shell-vitrine";
 import { LEGAL_VERSION } from "@/lib/legal";
 import { safeNextPath } from "@/lib/auth/oauth-account";
-import { getSupabaseBrowserClient, googleReturnExpected, setActiveTenantId, takeOAuthNext } from "@/lib/supabase/client";
+import {
+  getSupabaseBrowserClient,
+  googleReturnExpected,
+  persistSupabaseSession,
+  setActiveTenantId,
+  takeOAuthNext,
+  tirarSessaoSupabase,
+} from "@/lib/supabase/client";
 import { setImpersonating } from "@/lib/supabase/troca-no-navegador";
 import { CLASSES_DA_PORTA } from "@/lib/painel/auth-classes";
 
@@ -23,12 +30,23 @@ export default function OAuthCallbackPage() {
   const c = CLASSES_DA_PORTA;
   const router = useRouter();
   const [error, setError] = useState("");
+  /** Para onde a pessoa ia: vai junto para o login, se ela precisar entrar de novo. */
+  const [destino, setDestino] = useState("/painel");
+  /** A senha antiga caiu agora. A vendedora não tem a aba Equipe. */
+  const [aviso, setAviso] = useState<{ veEquipe: boolean } | null>(null);
   const startedRef = useRef(false);
 
   useEffect(() => {
     // Sob StrictMode o effect roda duas vezes; provisionar e um POST, roda uma.
     if (startedRef.current) return;
     startedRef.current = true;
+
+    // Sem resposta, ou com o servidor parado no meio, a sessao que veio do Google pode ja ter caido.
+    function parou(mensagem: string) {
+      tirarSessaoSupabase(window.localStorage);
+      setDestino(safeNextPath(takeOAuthNext()));
+      setError(mensagem);
+    }
 
     async function complete() {
       // O erro do provedor chega no fragmento no fluxo implicit, mas o Supabase
@@ -72,17 +90,29 @@ export default function OAuthCallbackPage() {
           body: JSON.stringify({ legalVersion: LEGAL_VERSION }),
         });
       } catch {
-        setError("Nao foi possivel falar com o servidor. Tente de novo.");
+        parou("Nao foi possivel falar com o servidor. Tente de novo.");
         return;
       }
 
       if (!response.ok) {
         const payload = await response.json().catch(() => ({}));
-        setError(payload.error || "Nao foi possivel concluir seu acesso.");
+        const mensagem = payload.error || "Nao foi possivel concluir seu acesso.";
+        if (response.status >= 500) parou(mensagem);
+        else setError(mensagem);
         return;
       }
 
       const payload = await response.json().catch(() => ({}));
+
+      // A troca da senha encerrou a sessao que veio do Google. Sem a nova, o cookie basta.
+      if (payload.passwordCancelled) {
+        tirarSessaoSupabase(window.localStorage);
+        await persistSupabaseSession(payload);
+        setDestino(safeNextPath(takeOAuthNext()));
+        setAviso({ veEquipe: payload.role !== "seller" });
+        return;
+      }
+
       setActiveTenantId(payload.tenantId);
       setImpersonating(false);
 
@@ -93,6 +123,37 @@ export default function OAuthCallbackPage() {
     // A ida vale uma volta so, com sucesso ou com erro.
     void complete().finally(takeOAuthNext);
   }, [router]);
+
+  if (aviso) {
+    return (
+      <AuthShell title="Sua senha antiga não vale mais" subtitle="Seu acesso continua pelo Google">
+        <div className="space-y-4">
+          <p className={c.texto}>
+            Esta conta foi aberta com senha, e o cadastro não confere de quem é o e-mail. O Google confirmou que ele é seu. Por
+            segurança, cancelamos a senha antiga e a conta saiu dos outros aparelhos.
+          </p>
+          <p className={c.texto}>
+            Quer voltar a entrar com senha? Crie uma nova em “Esqueci a senha”, na tela de entrada.
+          </p>
+          {aviso.veEquipe && (
+            <p className={c.texto}>
+              Não foi você que abriu esta conta? Em Configurações, na aba Equipe, confira quem tem acesso à loja.
+            </p>
+          )}
+          <button
+            type="button"
+            className={c.primario}
+            onClick={() => {
+              router.replace(destino);
+              router.refresh();
+            }}
+          >
+            Ir para o painel
+          </button>
+        </div>
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell
@@ -108,7 +169,7 @@ export default function OAuthCallbackPage() {
             {error}
           </p>
           <Link
-            href="/login"
+            href={`/login?next=${encodeURIComponent(destino)}`}
             className={c.primario}
           >
             Voltar para o login
