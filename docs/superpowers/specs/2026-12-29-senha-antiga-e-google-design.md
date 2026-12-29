@@ -11,10 +11,10 @@ entradas no mesmo login. A partir daqui, essa primeira entrada com Google cancel
 
 1. A volta do Google chega em `POST /api/auth/oauth-complete`. A conta tem identidade `email`, a sessão nasceu no Google, o e-mail
    do Google é o da conta, e ninguém tinha provado o e-mail.
-2. O servidor troca a senha por uma sorteada, que ninguém vê, encerra todas as entradas (Supabase e `dz_session`) e só então grava a
-   marca. Falhou no meio: `503`, sem cookie, e a próxima volta do Google refaz tudo.
+2. O servidor troca a senha por uma sorteada, que ninguém vê, e encerra todas as entradas (Supabase e `dz_session`). A marca só é
+   gravada na hora de entrar. Falhou no meio, até na criação da loja: sem cookie, e a próxima volta do Google refaz tudo.
 3. A troca encerra também a sessão do Google que acabou de abrir. O servidor entra com a senha sorteada e devolve a sessão nova.
-4. A pessoa lê um aviso, uma vez, e segue para onde ia. `logs` ganha `auth.password.cancelled`, sem o e-mail.
+4. A pessoa lê um aviso, uma vez, e segue para onde ia. A vendedora lê sem a parte da Equipe, que ela não tem. `logs` ganha `auth.password.cancelled`, sem o e-mail.
 
 Vale igual para quem ainda não tem loja: a senha cai antes de a pessoa ganhar a loja do convite ou a dela.
 

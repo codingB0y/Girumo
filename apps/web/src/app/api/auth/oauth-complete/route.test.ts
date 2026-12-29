@@ -114,8 +114,8 @@ test("conta aberta com senha: a senha cai, as entradas caem, a marca vem depois,
     `/auth/v1/admin/users/${PESSOA}`,
     "/rest/v1/session_revocations",
     `/auth/v1/admin/users/${PESSOA}`,
-    "/auth/v1/token",
     "/rest/v1/logs",
+    "/auth/v1/token",
   ]);
   assert.deepEqual(passos[0][1], { password: senha });
   assert.deepEqual(passos[2][1], { app_metadata: { email_provado: EMAIL } });
@@ -231,6 +231,21 @@ test("sem loja, com convite ou no primeiro acesso: a mesma regra, antes de ganha
     assert.deepEqual([falhou.status, falhou.cookie], [503, undefined]);
     assert.deepEqual(chamadas.filter((c) => /organizations|memberships|users$/.test(c.caminho) && c.metodo !== "GET"), []);
     falha = () => null;
+  }
+});
+
+test("sem loja, e a conta não terminou de nascer: a próxima volta ainda traz o aviso e a linha em logs", async () => {
+  for (const tabela of ["organizations", "legal_acceptances"]) {
+    login.app_metadata = {};
+    adesoes = [];
+    falha = (c) => (c.caminho === `/rest/v1/${tabela}` ? 500 : null);
+    const res = await voltar();
+    assert.deepEqual([res.status, res.cookie, senhas().length > 0], [500, undefined, true], tabela);
+    assert.equal(login.app_metadata.email_provado, undefined, tabela);
+    falha = () => null;
+    chamadas.length = 0;
+    assert.equal((await voltar()).corpo.passwordCancelled, true, tabela);
+    assert.equal(registros().length, 1, tabela);
   }
 });
 

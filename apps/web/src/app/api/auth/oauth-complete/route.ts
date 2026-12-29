@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { after } from "next/server";
 import { abrirSessao } from "@/lib/auth/abrir-sessao";
-import { cancelarSenhaAntiga, registrarSenhaCancelada, type SenhaCancelada } from "@/lib/auth/email-provado";
+import { CancelamentoParou, cancelarSenhaAntiga } from "@/lib/auth/email-provado";
 import { buildTenantSlug, resolveDisplayName } from "@/lib/auth/oauth-account";
 import { acceptPendingInvite } from "@/lib/auth/accept-pending-invite";
 import { googleOwnershipProof } from "@/lib/auth/pending-invite";
@@ -23,22 +23,6 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** A senha antiga da conta, se ainda vale, cai antes de a pessoa entrar. `Response`: não deu, e nada de cookie. */
-async function semSenhaAntiga(...[accessToken, pessoa]: Parameters<typeof cancelarSenhaAntiga>): Promise<SenhaCancelada | null | Response> {
-  try {
-    return await cancelarSenhaAntiga(accessToken, pessoa);
-  } catch (erro) {
-    console.error(`[auth] volta do Google de ${pessoa.id}:`, erro instanceof Error ? erro.message : "erro");
-    return Response.json({ error: "Não foi possível concluir seu acesso. Entre com o Google de novo." }, { status: 503 });
-  }
-}
-
-/** O cookie e, se a senha antiga caiu agora, a linha em `logs`. */
-async function entrar(req: Request, pessoaId: string, tenantId: string, cancelada: SenhaCancelada | null): Promise<void> {
-  if (cancelada) await registrarSenhaCancelada(pessoaId, tenantId);
-  await abrirSessao(req, pessoaId, tenantId);
-}
-
 /**
  * Fecha o login social. O browser ja trocou o consentimento do Google por uma
  * sessao Supabase e manda o access token aqui; validamos o token, garantimos
@@ -49,7 +33,18 @@ async function entrar(req: Request, pessoaId: string, tenantId: string, cancelad
  * no fragmento da URL — que nunca chega ao servidor. Um callback server-side
  * jamais veria o `?code=`, e por isso o desenho anterior nao completava.
  */
-export async function POST(req: Request) {
+export async function POST(req: Request): Promise<Response> {
+  try {
+    return await completar(req);
+  } catch (erro) {
+    if (!(erro instanceof CancelamentoParou)) throw erro;
+    // Sem cookie: a próxima volta do Google refaz.
+    console.error(`[auth] volta do Google: ${erro.message}`);
+    return Response.json({ error: "Não foi possível concluir seu acesso. Entre com o Google de novo." }, { status: 503 });
+  }
+}
+
+async function completar(req: Request): Promise<Response> {
   // O corpo é opcional de propósito: só o primeiro acesso precisa dele (é onde
   // a conta nasce). Quem já tem conta chega aqui apenas para renovar o cookie.
   const body = (await req.json().catch(() => ({}))) as { legalVersion?: unknown };
@@ -92,13 +87,13 @@ export async function POST(req: Request) {
 
   // Conta ja provisionada: renova o cookie de compatibilidade.
   if (membership?.tenant_id) {
-    const cancelada = await semSenhaAntiga(accessToken, authUser);
-    if (cancelada instanceof Response) return cancelada;
-    await entrar(req, authUser.id, String(membership.tenant_id), cancelada);
+    const tenantId = String(membership.tenant_id);
+    const cancelada = await (await cancelarSenhaAntiga(accessToken, authUser))?.(tenantId);
+    await abrirSessao(req, authUser.id, tenantId);
     return Response.json({
       id: authUser.id,
       email,
-      tenantId: String(membership.tenant_id),
+      tenantId,
       role: membership.role ?? null,
       created: false,
       ...cancelada,
@@ -120,8 +115,7 @@ export async function POST(req: Request) {
   }
 
   // Antes de a pessoa ganhar uma loja: a senha antiga não pode abrir a loja de quem a convidou.
-  const cancelada = await semSenhaAntiga(accessToken, authUser);
-  if (cancelada instanceof Response) return cancelada;
+  const terminar = await cancelarSenhaAntiga(accessToken, authUser);
 
   const acceptanceIp = clientIpFromHeaders(req.headers);
   const acceptanceUserAgent = userAgentFromHeaders(req.headers);
@@ -158,7 +152,8 @@ export async function POST(req: Request) {
         return Response.json({ error: acceptanceError }, { status: 500 });
       }
 
-      await entrar(req, authUser.id, invite.tenant_id, cancelada);
+      const cancelada = await terminar?.(invite.tenant_id);
+      await abrirSessao(req, authUser.id, invite.tenant_id);
       return Response.json({
         id: authUser.id,
         email,
@@ -237,7 +232,8 @@ export async function POST(req: Request) {
   await provisionEntrySubscription(supabase, tenantId, "google_oauth");
   await liberarPaginasDaLojaNova(tenantId);
 
-  await entrar(req, authUser.id, tenantId, cancelada);
+  const cancelada = await terminar?.(tenantId);
+  await abrirSessao(req, authUser.id, tenantId);
 
   // Mesmo funil do cadastro por e-mail: sem isto, signup via Google fica
   // invisivel no relatorio. Junto com o e-mail de boas-vindas, roda depois da

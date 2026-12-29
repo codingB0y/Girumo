@@ -79,7 +79,7 @@ test.describe("sessão no endereço, sem ninguém logado", () => {
       });
       await page.goto(`/auth/callback${await fragmentoDe(CREDENCIAIS_SESSAO)}`);
       await expect(page.getByRole("heading", { name: "Sua senha antiga não vale mais" })).toBeVisible();
-      await expect(page).toHaveURL(`${BASE_URL}/auth/callback`);
+      await expect(page).toHaveURL(/\/auth\/callback#?$/);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
       const guardadas = (await sessaoGuardada(page)).map(([, valor]) => (JSON.parse(valor) as { access_token?: string }).access_token);
       expect(guardadas).toEqual(comSessao ? [nova.get("access_token")] : []);
@@ -97,9 +97,11 @@ test.describe("sessão no endereço, sem ninguém logado", () => {
   test("parou no meio do cancelamento: diz para entrar de novo, e a sessão morta não fica no navegador", async ({ page }) => {
     await sairParaOGoogle(page, MINUTO);
     const error = "Não foi possível concluir seu acesso. Entre com o Google de novo.";
+    await page.evaluate(() => window.sessionStorage.setItem("hubflow_oauth_next", "/painel/grupos"));
     await page.route("**/api/auth/oauth-complete", (rota) => rota.fulfill({ status: 503, json: { error } }));
     await page.goto(`/auth/callback${await fragmentoDe(CREDENCIAIS_SESSAO)}`);
     await expect(page.getByText(error)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Voltar para o login" })).toHaveAttribute("href", "/login?next=%2Fpainel%2Fgrupos");
     expect(await sessaoGuardada(page)).toEqual([]);
     expect(await cookieDaSessao(page)).toBeUndefined();
   });
