@@ -121,6 +121,66 @@ test.describe("convite da loja criada pelo admin", () => {
     await expect(cartao).toHaveCount(0);
   });
 
+  test("e-mail que já tem conta: a loja só nasce depois de o admin conferir", async ({ page }) => {
+    const conta = { email: `e2e-convite-conta-${marca}@girumo.test`, slug: `loja-exemplo-conta-${marca}` };
+    const { data, error } = await banco.auth.admin.createUser({ email: conta.email, password: senhaSorteada(), email_confirm: true });
+    expect(error).toBeNull();
+    const dono = data.user!.id;
+    const lojas = async () => (await banco.from("organizations").select("id, created_by").or(`slug.eq.${conta.slug},created_by.eq.${dono}`)).data;
+    try {
+      await page.goto("/admin/tenants");
+      await page.getByRole("button", { name: "Novo Tenant" }).click();
+      await page.getByPlaceholder("Ex: Loja do João").fill(`Loja Exemplo Conta ${marca}`);
+      const campo = page.getByPlaceholder("owner@exemplo.com");
+      const criar = page.getByRole("button", { name: "Criar Tenant" });
+      const pergunta = page.getByRole("group", { name: "Este e-mail já tem conta na Girumo" });
+      await campo.fill(conta.email);
+      await criar.click();
+      await expect(pergunta).toBeVisible();
+      await expect(pergunta.getByRole("button", { name: "Foi ela: criar a loja" })).toBeInViewport({ ratio: 1 });
+      await expect(pergunta).toContainText("Ninguém entrou nela ainda.");
+      await expect(pergunta).toContainText("Ainda sem loja.");
+      await expect(criar).toHaveCount(0);
+      expect(await lojas()).toEqual([]);
+
+      await pergunta.getByRole("button", { name: "Voltar" }).click();
+      await expect(pergunta).toHaveCount(0);
+      await expect(campo).toBeFocused();
+      await criar.click();
+      await expect(pergunta).toBeVisible();
+      // Mudar o nome não derruba a pergunta, nem ela tira o foco de quem digita.
+      const nome = page.getByPlaceholder("Ex: Loja do João");
+      await nome.press("End");
+      await nome.pressSequentially(" bis");
+      await expect(nome).toHaveValue(`Loja Exemplo Conta ${marca} bis`);
+      await nome.fill(`Loja Exemplo Conta ${marca}`);
+      await expect(pergunta).toBeVisible();
+      // Outro e-mail, outra pergunta. E Enter num campo não responde por ninguém.
+      await campo.fill(`outra-${conta.email}`);
+      await expect(pergunta).toHaveCount(0);
+      await campo.fill(conta.email);
+      await criar.click();
+      await expect(pergunta).toBeVisible();
+      await campo.press("Enter");
+      await expect(pergunta.getByRole("button", { name: "Foi ela: criar a loja" })).toBeEnabled();
+      expect(await lojas()).toEqual([]);
+
+      await pergunta.getByRole("button", { name: "Foi ela: criar a loja" }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Loja criada, mas o convite não saiu." })).toBeVisible();
+      await expect(pergunta).toHaveCount(0);
+      const [loja, ...resto] = (await lojas()) ?? [];
+      expect([loja?.created_by, resto]).toEqual([dono, []]);
+      const { data: adesoes } = await banco.from("memberships").select("tenant_id, role").eq("user_id", dono);
+      expect(adesoes).toEqual([{ tenant_id: loja.id, role: "owner" }]);
+    } finally {
+      for (const loja of (await lojas()) ?? []) {
+        for (const tabela of ["admin_alerts", "subscriptions"]) expect((await banco.from(tabela).delete().eq("tenant_id", loja.id)).error).toBeNull();
+        expect((await banco.from("organizations").delete().eq("id", loja.id)).error).toBeNull();
+      }
+      expect((await banco.auth.admin.deleteUser(dono)).error).toBeNull();
+    }
+  });
+
   test("sem código: o convite não vale", async ({ page }) => {
     await page.goto("/accept-invite");
     await expect(page.getByRole("heading", { name: "Este convite não vale mais" })).toBeVisible();

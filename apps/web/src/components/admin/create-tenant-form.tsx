@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Loader2, X, CheckCircle2 } from "lucide-react";
+
+import { ExistingAccountQuestion } from "@/components/admin/existing-account-question";
+import type { ContaExistente } from "@/lib/auth/conta-do-email";
 
 type Props = {
   plans: { id: string; name: string; code: string }[];
@@ -19,6 +22,13 @@ export function CreateTenantForm({ plans }: Props) {
   const [ownerEmail, setOwnerEmail] = useState("");
   const [planId, setPlanId] = useState("");
   const [sendInvite, setSendInvite] = useState(true);
+  /** A conta que este e-mail já tem, enquanto a pergunta está na tela. */
+  const [account, setAccount] = useState<ContaExistente | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
+  // A janela rola por dentro: o aviso pode nascer fora da vista.
+  useEffect(() => resultRef.current?.scrollIntoView({ block: "nearest" }), [result]);
 
   function handleNameChange(value: string) {
     setName(value);
@@ -33,8 +43,7 @@ export function CreateTenantForm({ plans }: Props) {
     );
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function create(confirmedAccountId?: string) {
     setLoading(true);
     setResult(null);
 
@@ -48,18 +57,22 @@ export function CreateTenantForm({ plans }: Props) {
           ownerEmail,
           planId: planId || undefined,
           sendInvite,
+          confirmedAccountId,
         }),
       });
 
       const data = await res.json();
 
-      if (!res.ok) {
+      if (data.code === "conta_existente" && data.account) {
+        setAccount(data.account);
+      } else if (!res.ok) {
         setResult({ type: "error", message: data.error ?? "Erro ao criar tenant" });
       } else {
         setResult({ type: data.attention ? "warning" : "success", message: data.message });
         setName("");
         setSlug("");
         setOwnerEmail("");
+        setAccount(null);
         setPlanId("");
         setSendInvite(true);
         router.refresh();
@@ -95,7 +108,7 @@ export function CreateTenantForm({ plans }: Props) {
       <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm" onClick={() => setOpen(false)} />
 
       {/* Modal */}
-      <div className="fixed inset-x-4 top-[10%] z-50 mx-auto max-w-lg rounded-2xl border border-volt-950/[0.08] bg-white p-6 shadow-2xl sm:inset-x-auto">
+      <div className="fixed inset-x-4 top-[10%] z-50 mx-auto max-h-[85dvh] max-w-lg overflow-y-auto rounded-2xl border border-volt-950/[0.08] bg-white p-6 shadow-2xl sm:inset-x-auto">
         <div className="flex items-center justify-between pb-4">
           <h2 className="font-display text-lg font-bold">Criar Novo Tenant</h2>
           <button
@@ -106,7 +119,14 @@ export function CreateTenantForm({ plans }: Props) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form
+          ref={formRef}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void create();
+          }}
+          className="space-y-4"
+        >
           <div>
             <label className="block text-sm font-medium text-volt-950">
               Nome da Organização *
@@ -140,7 +160,13 @@ export function CreateTenantForm({ plans }: Props) {
             <input
               type="email"
               value={ownerEmail}
-              onChange={(e) => setOwnerEmail(e.target.value)}
+              ref={emailRef}
+              onChange={(e) => {
+                setOwnerEmail(e.target.value);
+                setAccount(null);
+              }}
+              // A resposta que está vindo é deste e-mail.
+              readOnly={loading}
               required
               placeholder="owner@exemplo.com"
               className="mt-1 w-full rounded-xl border border-volt-950/[0.08] px-4 py-2.5 text-sm text-volt-950 placeholder:text-aco/40 focus:border-cobalt-500/30 focus:outline-none focus:ring-2 focus:ring-cobalt-500/10"
@@ -175,6 +201,7 @@ export function CreateTenantForm({ plans }: Props) {
 
           {result && (
             <div
+              ref={resultRef}
               role={result.type === "error" ? "alert" : "status"}
               className={`rounded-xl px-4 py-3 text-sm font-medium ${
                 {
@@ -189,17 +216,34 @@ export function CreateTenantForm({ plans }: Props) {
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={loading || !name || !slug || !ownerEmail}
-            className="w-full rounded-xl bg-cobalt-500 px-4 py-3 text-sm font-medium text-white transition hover:bg-cobalt-500 disabled:opacity-50"
-          >
-            {loading ? (
-              <Loader2 className="mx-auto h-4 w-4 animate-spin" />
-            ) : (
-              "Criar Tenant"
-            )}
-          </button>
+          {account ? (
+            <ExistingAccountQuestion
+              key={account.id}
+              account={account}
+              loading={loading}
+              disabled={!name || !slug}
+              onConfirm={() => {
+                if (formRef.current?.reportValidity()) void create(account.id);
+              }}
+              onBack={() => {
+                setAccount(null);
+                setResult(null);
+                emailRef.current?.focus();
+              }}
+            />
+          ) : (
+            <button
+              type="submit"
+              disabled={loading || !name || !slug || !ownerEmail}
+              className="w-full rounded-xl bg-cobalt-500 px-4 py-3 text-sm font-medium text-white transition hover:bg-cobalt-500 disabled:opacity-50"
+            >
+              {loading ? (
+                <Loader2 className="mx-auto h-4 w-4 animate-spin" />
+              ) : (
+                "Criar Tenant"
+              )}
+            </button>
+          )}
         </form>
       </div>
     </>
