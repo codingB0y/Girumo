@@ -44,7 +44,7 @@ uma vez, lê o aviso e cria outra se quiser. Quem só usa Google não tem identi
 ## Limites conhecidos
 
 - A tela de volta leva uns 2 s a mais, uma vez por conta.
-- Quem ainda tem a senha pode trocá-la enquanto a pessoa entra com Google: a tela pede para entrar de novo.
+- Se a senha da conta mudar na mesma hora da volta do Google, a tela pode pedir para entrar de novo.
 - Quem já tinha sido posto na equipe continua nela. O aviso manda conferir.
 - Conta aberta com o endereço digitado errado: quem é dono do endereço, entrando com Google, fica com a conta.
 - Um token do Supabase já emitido vale até vencer (até 1 hora) para quem fala direto com o banco. As rotas do app o recusam na hora.
