@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { User } from "@supabase/supabase-js";
+
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { getAdminContext } from "@/lib/admin-guard";
-import { criarOuAcharLogin } from "@/lib/auth/criar-ou-achar-login";
+import { acharLogin, criarLogin, resumoDaConta } from "@/lib/auth/conta-do-email";
 import { avisarLojaNova, type AvisoDaLojaNova } from "@/lib/auth/convite-da-loja";
 import { applyPlanById } from "@/lib/billing/apply-plan";
 import { provisionEntrySubscription } from "@/lib/billing/entry-subscription";
@@ -19,9 +21,44 @@ const FRASE_DO_AVISO: Record<AvisoDaLojaNova, string> = {
   outra_loja: "Loja criada. Esta pessoa já tem outra loja, e o painel dela abre a mais antiga.",
 };
 
+/** A pergunta vai em `account`. A frase é para a tela aberta antes de a pergunta existir: ela só mostra o `error`. */
+async function perguntarDaConta(pessoa: User) {
+  return NextResponse.json(
+    {
+      error: "Este e-mail já tem conta na Girumo. Atualize a página e tente de novo para conferir a conta antes de criar a loja.",
+      code: "conta_existente",
+      account: await resumoDaConta(pessoa),
+    },
+    { status: 409 },
+  );
+}
+
+/**
+ * De quem vai ser a loja, ou a resposta que para tudo antes de ela nascer. O cadastro não confere de quem é o e-mail, então conta que
+ * já existe só vale com o id dela em `confirmado`: o admin viu aquela conta e conferiu com a pessoa.
+ */
+async function quemVaiSerDono(email: string, confirmado: unknown): Promise<{ pessoa: User; nova: boolean } | NextResponse> {
+  try {
+    const existente = await acharLogin(email);
+    if (existente) return existente.id === confirmado ? { pessoa: existente, nova: false } : await perguntarDaConta(existente);
+
+    // O login nasce agora, e não quando a pessoa chegar: é com ele que o admin entra no lugar da loja e monta tudo antes.
+    const novo = await criarLogin(email);
+    if (novo === "ja_existe") {
+      const doMeio = await acharLogin(email);
+      if (!doMeio) throw new Error("o Auth diz que o e-mail já existe, mas ele não está na lista");
+      return await perguntarDaConta(doMeio);
+    }
+    return "error" in novo ? NextResponse.json({ error: `Failed to create user: ${novo.error}` }, { status: 500 }) : { pessoa: novo, nova: true };
+  } catch (erro) {
+    console.error("[admin/tenants/create] a conta do e-mail não foi lida:", erro instanceof Error ? erro.message : "erro");
+    return NextResponse.json({ error: "Não deu para conferir a conta deste e-mail. Tente de novo." }, { status: 503 });
+  }
+}
+
 /**
  * POST — criar novo tenant manualmente pelo admin
- * Body: { name, slug, ownerEmail, planId?, sendInvite? }. O convite só sai com `sendInvite: true`.
+ * Body: { name, slug, ownerEmail, planId?, sendInvite?, confirmedAccountId? }. O convite só sai com `sendInvite: true`.
  */
 export async function POST(req: NextRequest) {
   const admin = await getAdminContext();
@@ -71,11 +108,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Slug already exists" }, { status: 409 });
   }
 
-  // O login nasce agora, e não quando a pessoa chegar: é com ele que o admin entra no lugar da loja e monta tudo antes.
-  const dono = await criarOuAcharLogin(ownerEmail);
-  if ("error" in dono) {
-    return NextResponse.json({ error: `Failed to create user: ${dono.error}` }, { status: 500 });
-  }
+  const quem = await quemVaiSerDono(ownerEmail, body.confirmedAccountId);
+  if (quem instanceof NextResponse) return quem;
+  const { pessoa: dono, nova: contaNova } = quem;
   const ownerAuthId = dono.id;
 
   // Criar organização
@@ -91,6 +126,11 @@ export async function POST(req: NextRequest) {
     .single();
 
   if (orgErr || !org) {
+    // O login nasceu só para esta loja: se ficasse, a próxima tentativa perguntaria de uma conta que ninguém abriu.
+    if (contaNova) {
+      const { error } = await supabase.auth.admin.deleteUser(ownerAuthId);
+      if (error) console.error(`[admin/tenants/create] o login ${ownerAuthId} ficou sem loja:`, error.code ?? error.status);
+    }
     return NextResponse.json(
       { error: `Failed to create org: ${orgErr?.message ?? "unknown"}` },
       { status: 500 },

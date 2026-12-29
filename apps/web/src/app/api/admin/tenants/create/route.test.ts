@@ -24,6 +24,7 @@ const erros: string[] = [];
 beforeEach(() => {
   tabelas.memberships = [];
   tabelas.legal_acceptances = [];
+  tabelas.organizations = [];
   erros.length = 0;
   mock.method(console, "error", (...partes: unknown[]) => void erros.push(partes.map(String).join(" ")));
 });
@@ -35,8 +36,10 @@ async function criar(extra: Record<string, unknown> = {}) {
   const res = await mundo.comoAdmin(() => POST(new NextRequest("http://girumo.test/api/admin/tenants/create", { method: "POST", body: JSON.stringify(corpo) })));
   const texto = await res.text();
   assert.doesNotMatch(texto, /codigo=|accept-invite/, "o link do convite saiu na resposta do admin");
-  return { status: res.status, corpo: JSON.parse(texto) as { error: string; message: string; aviso: string | null; attention: boolean } };
+  return { status: res.status, corpo: JSON.parse(texto) as { error: string; code?: string; account?: Linha; message: string; aviso: string | null; attention: boolean } };
 }
+/** O mesmo pedido, depois de o admin conferir a conta mostrada. */
+const confirmar = (extra: Record<string, unknown> = {}) => criar({ confirmedAccountId: ID, ...extra });
 const escrita = (tabela: string) => mundo.escritas.find((e) => e.tabela === tabela)?.corpo as Linha | undefined;
 
 test("e-mail novo: nascem o login, a ficha e a adesão, e o convite sai", async () => {
@@ -65,10 +68,112 @@ test("a ficha usa a chave única que existe: por loja e pessoa", async () => {
   assert.deepEqual(urls, ["tenant_id,auth_user_id"]);
 });
 
-test("e-mail que já existe na segunda página da lista: usa o login que há", async () => {
+/** Nada nasceu e nada saiu: nem login, nem linha em tabela nenhuma, nem e-mail. */
+function nadaNasceu(logins: number) {
+  assert.deepEqual([mundo.logins.length, mundo.escritas, resend.emails], [logins, [], []]);
+}
+
+test("e-mail que já tem conta: pergunta antes, mostra a conta, e nada nasce", async () => {
+  // O Auth guarda como veio; o pedido também chega com maiúscula.
+  mundo.logins.push({ id: ID, email: "Pessoa@loja.test", created_at: "2026-12-12T15:00:00Z", last_sign_in_at: "2026-12-20T15:00:00Z", user_metadata: { name: "Pessoa Exemplo" } });
+  tabelas.organizations = [{ id: PLANO, slug: "nova", name: "Exemplo Nova" }, { id: OUTRA_LOJA, slug: "antiga", name: "Exemplo Antiga" }, { id: PLANO_M, slug: "alheia", name: "De Outra Pessoa" }];
+  const adesao = { user_id: ID, role: "owner", accepted_at: "2026-12-01T00:00:00Z" };
+  tabelas.memberships = [
+    { ...adesao, tenant_id: PLANO, created_at: "2026-12-15T00:00:00Z" },
+    { ...adesao, tenant_id: OUTRA_LOJA, created_at: "2026-12-12T00:00:00Z" },
+    { ...adesao, tenant_id: PLANO_M, user_id: "1", created_at: "2026-12-01T00:00:00Z" },
+  ];
+  const { status, corpo } = await criar();
+  assert.equal(status, 409);
+  assert.deepEqual(corpo, {
+    error: "Este e-mail já tem conta na Girumo. Atualize a página e tente de novo para conferir a conta antes de criar a loja.",
+    code: "conta_existente",
+    account: { id: ID, createdAt: "2026-12-12T15:00:00Z", lastSignInAt: "2026-12-20T15:00:00Z", entered: true, stores: ["Exemplo Antiga", "Exemplo Nova"] },
+  });
+  nadaNasceu(1);
+  assert.doesNotMatch(erros.join("\n"), /@loja/i);
+});
+
+test("a conta mostrada diz se alguém já entrou, mesmo sem a hora da entrada", async () => {
+  mundo.logins.push({ id: ID, email: EMAIL, created_at: "2026-12-12T15:00:00Z" });
+  const conta = { id: ID, createdAt: "2026-12-12T15:00:00Z", lastSignInAt: null, stores: [] };
+  assert.deepEqual((await criar()).corpo.account, { ...conta, entered: false });
+  tabelas.legal_acceptances = [{ auth_user_id: ID, accepted_at: "2026-12-01T00:00:00Z" }];
+  assert.deepEqual((await criar()).corpo.account, { ...conta, entered: true });
+  nadaNasceu(1);
+});
+
+test("a confirmação é da conta mostrada: com outro id, ou com um sim qualquer, pergunta de novo", async () => {
+  mundo.logins.push({ id: ID, email: EMAIL });
+  for (const confirmedAccountId of [OUTRA_LOJA, true, "true", "", null, [ID]]) {
+    const { status, corpo } = await criar({ confirmedAccountId });
+    assert.deepEqual([status, corpo.code, corpo.account?.id], [409, "conta_existente", ID]);
+  }
+  nadaNasceu(1);
+});
+
+test("a conta nasceu entre a busca e a criação: pergunta, e não usa a conta", async () => {
+  mundo.noAuth = (chave) => {
+    if (chave.startsWith("POST") && mundo.logins.length === 0) mundo.logins.push({ id: ID, email: EMAIL });
+  };
+  const { status, corpo } = await criar();
+  assert.deepEqual([status, corpo.code, corpo.account?.id], [409, "conta_existente", ID]);
+  nadaNasceu(1);
+});
+
+test("não deu para ler a conta ou as lojas dela: 503, e nada nasce", async () => {
+  const naoDeu = [503, "Não deu para conferir a conta deste e-mail. Tente de novo.", undefined];
+  const pedir = async (extra = {}) => {
+    const { status, corpo } = await criar(extra);
+    return [status, corpo.error, corpo.code];
+  };
+  mundo.noAuth = (chave) => (chave.startsWith("GET") ? { status: 500, code: "unexpected_failure" } : undefined);
+  assert.deepEqual(await pedir(), naoDeu);
+  nadaNasceu(0);
+  // Nem com a confirmação: sem ler, não dá para saber se é a mesma conta.
+  mundo.logins.push({ id: ID, email: EMAIL });
+  assert.deepEqual(await pedir({ confirmedAccountId: ID }), naoDeu);
+
+  mundo.noAuth = null;
+  tabelas.memberships = [{ tenant_id: OUTRA_LOJA, user_id: ID, role: "owner", accepted_at: "2026-12-01T00:00:00Z", created_at: "2026-12-01T00:00:00Z" }];
+  for (const fora of ["memberships", "legal_acceptances", "organizations"]) {
+    // A primeira leitura de `organizations` é a do endereço livre.
+    mundo.recusar = ({ tabela, url }) => tabela === fora && !url.searchParams.has("slug") && { code: "XX000", message: `fora ${EMAIL}` };
+    assert.deepEqual(await pedir(), naoDeu, fora);
+  }
+  nadaNasceu(1);
+  assert.equal(erros.length, 5);
+  assert.doesNotMatch(erros.join("\n"), /@loja/i);
+});
+
+test("a loja não nasceu: o login criado para ela some, e o segundo toque não pergunta; a conta que já existia fica", async () => {
+  const semLoja = ({ metodo, tabela }: { metodo: string; tabela: string }) => metodo === "POST" && tabela === "organizations" && { code: "XX000", message: "fora" };
+  mundo.recusar = semLoja;
+  assert.equal((await criar()).status, 500);
+  nadaNasceu(0);
+  mundo.recusar = null;
+  assert.equal((await criar()).status, 200);
+
+  mundo.recusar = semLoja;
+  mundo.logins.splice(0, Infinity, { id: ID, email: EMAIL });
+  assert.equal((await confirmar()).status, 500);
+  assert.deepEqual(mundo.logins.map((l) => l.id), [ID]);
+});
+
+test("endereço em uso vem antes da pergunta", async () => {
+  mundo.logins.push({ id: ID, email: EMAIL });
+  tabelas.organizations = [{ id: OUTRA_LOJA, slug: "loja-exemplo", name: "Exemplo" }];
+  const { status, corpo } = await confirmar();
+  assert.deepEqual([status, corpo.error, corpo.code], [409, "Slug already exists", undefined]);
+  nadaNasceu(1);
+});
+
+test("e-mail que já existe na segunda página da lista: pergunta, e confirmada usa o login que há", async () => {
   mundo.porPagina = 2;
   mundo.logins.push({ id: "1", email: "a@loja.test" }, { id: "2", email: "b@loja.test" }, { id: ID, email: EMAIL, user_metadata: { name: "Pessoa Exemplo" } });
-  const { corpo } = await criar();
+  assert.equal((await criar()).corpo.account?.id, ID);
+  nadaNasceu(3);
+  const { corpo } = await confirmar();
   assert.equal(corpo.aviso, "convite");
   assert.equal(mundo.logins.length, 3);
   assert.deepEqual([escrita("memberships")?.user_id, escrita("users")?.name], [ID, "Pessoa Exemplo"]);
@@ -76,7 +181,7 @@ test("e-mail que já existe na segunda página da lista: usa o login que há", a
 
 test("quem já entrou, sem outra loja: o e-mail leva ao login, sem código", async () => {
   mundo.logins.push({ id: ID, email: EMAIL, last_sign_in_at: "2026-12-01T00:00:00Z" });
-  const { corpo } = await criar();
+  const { corpo } = await confirmar();
   assert.deepEqual([corpo.message, corpo.attention], ["Loja criada. A pessoa já tem conta: mandamos um e-mail para ela entrar.", false]);
   assert.match(resend.emails[0].html, /https:\/\/app\.exemplo\.test\/login"/);
   assert.doesNotMatch(resend.emails[0].html, /codigo=/);
@@ -84,19 +189,19 @@ test("quem já entrou, sem outra loja: o e-mail leva ao login, sem código", asy
   // Quem entrou só pelo convite de uma equipe: o Auth não tem a hora, e o aceite dos termos conta.
   mundo.logins[0].last_sign_in_at = undefined;
   tabelas.legal_acceptances = [{ auth_user_id: ID, accepted_at: "2026-12-01T00:00:00Z" }];
-  assert.equal((await criar()).corpo.aviso, "tem_conta");
+  assert.equal((await confirmar()).corpo.aviso, "tem_conta");
 });
 
 test("quem já tem outra loja: nenhum e-mail, e a resposta explica", async () => {
   tabelas.memberships = [{ tenant_id: OUTRA_LOJA, user_id: ID, role: "owner", accepted_at: "2026-12-01T00:00:00Z", created_at: "2026-12-01T00:00:00Z" }];
   for (const last_sign_in_at of ["2026-12-01T00:00:00Z", undefined]) {
     mundo.logins.splice(0, Infinity, { id: ID, email: EMAIL, last_sign_in_at });
-    const { corpo } = await criar();
+    const { corpo } = await confirmar();
     assert.deepEqual([corpo.message, corpo.attention], ["Loja criada. Esta pessoa já tem outra loja, e o painel dela abre a mais antiga.", true]);
   }
   // Convite de equipe que ela não aceitou não é loja dela.
   tabelas.memberships[0].accepted_at = null;
-  assert.equal((await criar()).corpo.aviso, "convite");
+  assert.equal((await confirmar()).corpo.aviso, "convite");
   assert.equal(resend.emails.length, 1);
 });
 
@@ -130,7 +235,7 @@ test("o envio falhou, ou não deu para saber se a pessoa já entrou: nunca diz q
   mundo.recusar = null;
   resend.recusa = true;
   mundo.logins[0].last_sign_in_at = "2026-12-01T00:00:00Z";
-  assert.match((await criar()).corpo.message, /o e-mail não saiu\. A pessoa já tem conta/);
+  assert.match((await criar({ confirmedAccountId: mundo.logins[0].id })).corpo.message, /o e-mail não saiu\. A pessoa já tem conta/);
 });
 
 test("caixa desmarcada, ou tela antiga que não manda o campo: nenhum e-mail", async () => {
@@ -140,7 +245,7 @@ test("caixa desmarcada, ou tela antiga que não manda o campo: nenhum e-mail", a
     assert.equal(corpo.message, "Loja criada, sem convite. Quando quiser, mande na página da loja.");
   }
   mundo.logins[0].last_sign_in_at = "2026-12-01T00:00:00Z";
-  assert.equal((await criar({ sendInvite: false })).corpo.aviso, "tem_conta_nao_pedido");
+  assert.equal((await criar({ sendInvite: false, confirmedAccountId: mundo.logins[0].id })).corpo.aviso, "tem_conta_nao_pedido");
   assert.deepEqual(resend.emails, []);
 });
 
@@ -152,6 +257,7 @@ test("sem assinatura: a frase do convite continua, e o problema vem depois", asy
 
   // O plano escolhido entrou, mas as funções dele não ligaram: o falso não tem as tabelas que elas leem.
   mundo.recusar = null;
+  mundo.logins.length = 0;
   const comPlano = await criar({ planId: PLANO_M, sendInvite: false });
   assert.match(comPlano.corpo.message, /As funções do plano não ligaram/);
 });
