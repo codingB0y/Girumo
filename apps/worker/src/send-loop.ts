@@ -13,6 +13,12 @@ import { log } from "./log.js";
 import { sendFromCommand, type EngineCommandRow, type SendDeps } from "./send-command.js";
 import { storageSignedUrls } from "./signed-url-cache.js";
 
+/**
+ * Quanto o post preso espera antes de conferir se chegou e sair de novo. Em 5 min o Node desiste de um upload
+ * parado (`headersTimeout`), o único jeito de um envio dado como preso ainda sair, pela conexão nova.
+ */
+export const STUCK_WAIT_MS = 5 * 60_000;
+
 /** Esperas entre as tentativas de gravar o desfecho. Pouco, para caber no que sobra do lease depois do envio. */
 const COMPLETE_RETRY_MS = [1_000, 3_000];
 
@@ -90,6 +96,27 @@ export function makeSendDeps(supabase: SupabaseClient, sender: EvolutionSender):
         await new Promise((r) => setTimeout(r, waitMs));
       }
     },
+
+    // Direto na tabela: a primeira espera de complete_engine_command é de 30 s. Se não gravar, o lease vence e
+    // o post fecha como "sem confirmação".
+    async requeueStuck(row, stuckAt) {
+      const { error } = await supabase
+        .from("engine_commands")
+        .update({
+          status: "queued",
+          attempts: row.attempts + 1,
+          available_at: new Date(Date.now() + STUCK_WAIT_MS).toISOString(),
+          lease_expires_at: null,
+          payload: { ...(row.payload as object), presoEm: stuckAt.toISOString() },
+          error: "O número travou no meio do envio: confere se o post chegou antes de mandar de novo.",
+        })
+        .eq("tenant_id", row.tenant_id)
+        .eq("command_id", row.command_id)
+        .eq("status", "processing");
+      if (error) throw new Error(`requeueStuck: ${error.message}`);
+    },
+
+    lastFromUs: (instanceName, groupJid) => sender.lastFromUs(instanceName, groupJid),
   };
 }
 

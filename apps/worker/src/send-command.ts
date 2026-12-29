@@ -31,6 +31,7 @@ export type EngineCommandRow = {
   instance_id: string | null;
   type: string;
   payload: unknown;
+  attempts: number;
 };
 
 /** Alvo já traduzido para o contrato da Evolution (`number`) + texto. */
@@ -59,6 +60,10 @@ export interface SendDeps {
   recordSendFailure(instanceId: string, tenantId: string, rateLimited: boolean): Promise<void>;
   /** Fecha o comando: sucesso → done; falha → retry/backoff até max_attempts. */
   completeCommand(commandId: string, success: boolean, errorMessage?: string): Promise<void>;
+  /** Devolve à fila o post preso, com `presoEm` no payload, para conferir e só então mandar de novo. */
+  requeueStuck(row: EngineCommandRow, stuckAt: Date): Promise<void>;
+  /** Hora (ms) da última mensagem nossa registrada no grupo; null = nenhuma. Lança se a Evolution não responder. */
+  lastFromUs(instanceName: string, groupJid: string): Promise<number | null>;
 }
 
 export type SendOutcome = {
@@ -66,6 +71,9 @@ export type SendOutcome = {
   /** Motivo sem PII, para log. Ausente quando enviou. */
   reason?: string;
 };
+
+/** Folga ao comparar horas: a Evolution grava em segundos inteiros, e o relógio dela pode estar um pouco atrás. */
+const CLOCK_SLACK_MS = 60_000;
 
 const SEND_TYPE = "send_message";
 const MEDIA_TYPE = "send_media";
@@ -166,6 +174,10 @@ export function isRateLimited(error: unknown): boolean {
  * o lease vence e requeue_expired_commands o fecha com aviso, sem mandar de novo:
  * post faltando dá para postar outra vez, post repetido no grupo não dá para tirar.
  *
+ * Uma dúvida dá para tirar: o post que ficou preso porque o número travou (`stuck`).
+ * Ele volta uma vez para a fila e só sai de novo se a Evolution não tiver registrado
+ * nenhuma mensagem nossa naquele grupo desde então.
+ *
  * Quando se sabe, o desfecho é gravado mesmo que a contagem (recordSend,
  * recordSendFailure) falhe; o erro dela propaga depois, para o log.
  *
@@ -186,9 +198,10 @@ export async function sendFromCommand(row: EngineCommandRow, deps: SendDeps): Pr
   // Monta o envio conforme o tipo. Tudo que for payload inválido falha ANTES de
   // tocar a rede e NÃO conta como falha do número (não é sinal de soft-ban).
   let send: (instanceName: string) => Promise<void>;
+  let number: string;
+  const p = asRecord(row.payload);
   try {
-    const p = asRecord(row.payload);
-    const number = resolveNumber(p);
+    number = resolveNumber(p);
     const mentionAll = p.mentionAll === true;
 
     if (row.type === POLL_TYPE) {
@@ -248,14 +261,27 @@ export async function sendFromCommand(row: EngineCommandRow, deps: SendDeps): Pr
     return { status: "failed", reason: "no-provider-name" };
   }
 
+  // Post que ficou preso (`requeueStuck`): só sai de novo se a última mensagem nossa no grupo é de antes dele.
+  // Algo mais novo pode ser o próprio post, ou a loja postando à mão; grupo sem registro nenhum, ou Evolution
+  // que não responde, não prova nada. Na dúvida o comando fica sem desfecho, como nos outros casos.
+  const stuckAt = typeof p.presoEm === "string" ? Date.parse(p.presoEm) : null;
+  if (stuckAt !== null) {
+    const last = await deps.lastFromUs(instanceName, number).catch(() => null);
+    const leftOut = last !== null && last < stuckAt - CLOCK_SLACK_MS;
+    if (!leftOut) return { status: "failed", reason: "unconfirmed" };
+  }
+
+  const startedAt = new Date();
   try {
     await send(instanceName);
   } catch (err) {
-    // O retry/backoff é só de quem não saiu. A falha de envio alimenta o breaker do número nos dois casos.
+    // O retry/backoff é só de quem não saiu. A falha de envio alimenta o breaker do número em todos os casos.
     const unconfirmed = err instanceof EvolutionSendError && err.unconfirmed;
-    if (!unconfirmed) await deps.completeCommand(row.command_id, false, errMessage(err));
+    const stuck = err instanceof EvolutionSendError && err.stuck && number.endsWith("@g.us") && stuckAt === null;
+    if (stuck) await deps.requeueStuck(row, startedAt);
+    else if (!unconfirmed) await deps.completeCommand(row.command_id, false, errMessage(err));
     await deps.recordSendFailure(row.instance_id, row.tenant_id, isRateLimited(err));
-    return { status: "failed", reason: unconfirmed ? "unconfirmed" : "send-error" };
+    return { status: "failed", reason: stuck ? "stuck" : unconfirmed ? "unconfirmed" : "send-error" };
   }
 
   try {

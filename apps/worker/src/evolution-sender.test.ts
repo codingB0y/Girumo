@@ -239,11 +239,12 @@ test("os prazos: depois de religar, o envio preso tem os 60 s do Baileys para vo
 
 /**
  * Evolution com a conexão travada, como a v2.3.7 inteira se comportou no laboratório de 28/12/2026: o envio
- * fica sem resposta até religarem o número, e aí volta 400 "Connection Closed". As recusas também são as dela:
- * status 200, com `null` quando o banco não responde e `error: true` quando não deu para religar.
+ * fica sem resposta até religarem o número, e aí volta 400 "Connection Closed" (ou não volta mais, quando o que
+ * travou foi o download da sincronização). As recusas também são as dela: status 200, com `null` quando o banco
+ * não responde e `error: true` quando não deu para religar.
  */
 async function withStuckEvolution(
-  evolution: { state: string; databaseDown?: boolean; refusesRestart?: boolean },
+  evolution: { state: string; databaseDown?: boolean; refusesRestart?: boolean; afterRestart?: "never" | "cut" },
   run: (baseUrl: string, calls: string[]) => Promise<void>,
 ): Promise<void> {
   const calls: string[] = [];
@@ -258,7 +259,11 @@ async function withStuckEvolution(
       if (req.url!.startsWith("/instance/connectionState/")) return void reply({ instance: { state: evolution.state } });
       if (evolution.refusesRestart) return void reply({ error: true, message: "Error: boom" });
       reply({ instance: { state: "open" } });
-      for (const stuck of waiting.splice(0)) stuck.writeHead(400).end('{"message":["Error: Connection Closed"]}');
+      if (evolution.afterRestart === "never") return;
+      for (const stuck of waiting.splice(0)) {
+        if (evolution.afterRestart === "cut") setTimeout(() => stuck.destroy(), 20);
+        else stuck.writeHead(400).end('{"message":["Error: Connection Closed"]}');
+      }
     },
     (baseUrl) => run(baseUrl, calls),
   );
@@ -275,6 +280,24 @@ test("envio calado com o número `open`: religa sem largar o envio, e o preso vo
     assert.deepEqual(calls, [SEND, STATE, DATABASE, RESTART]);
     assert.equal(err.status, 400);
     assert.equal(err.unconfirmed, false);
+    assert.equal(err.stuck, false);
+  });
+});
+
+test("religou e o envio não voltou mais: ficou preso na conexão morta", async () => {
+  await withStuckEvolution({ state: "open", afterRestart: "never" }, async (baseUrl, calls) => {
+    const err = await sendErrorOf({ baseUrl, stuckAfterMs: 20, timeoutMs: 200 });
+    assert.deepEqual(calls, [SEND, STATE, DATABASE, RESTART]);
+    assert.equal(err.unconfirmed, true);
+    assert.equal(err.stuck, true);
+  });
+});
+
+test("religou e a conexão com a Evolution foi cortada: não é post preso, ela pode ter caído logo depois de mandar", async () => {
+  await withStuckEvolution({ state: "open", afterRestart: "cut" }, async (baseUrl) => {
+    const err = await sendErrorOf({ baseUrl, stuckAfterMs: 20, timeoutMs: 5_000 });
+    assert.equal(err.unconfirmed, true);
+    assert.equal(err.stuck, false);
   });
 });
 
@@ -284,6 +307,7 @@ test("número que já está religando, ou esperando o QR Code: não mexe", async
       const err = await sendErrorOf({ baseUrl, stuckAfterMs: 20, timeoutMs: 200 });
       assert.deepEqual(calls, [SEND, STATE], state);
       assert.equal(err.unconfirmed, true);
+      assert.equal(err.stuck, false);
     });
   }
 });
@@ -293,6 +317,7 @@ test("banco da Evolution fora: não religa, porque ela perderia a reconexão e o
     const err = await sendErrorOf({ baseUrl, stuckAfterMs: 20, timeoutMs: 200 });
     assert.deepEqual(calls, [SEND, STATE, DATABASE]);
     assert.equal(err.unconfirmed, true);
+    assert.equal(err.stuck, false);
   });
 });
 
@@ -341,6 +366,61 @@ test("a Evolution recusou religar: o envio segue sem confirmação, e o log não
     const err = await sendErrorOf({ baseUrl, stuckAfterMs: 20, timeoutMs: 200 });
     assert.deepEqual(calls, [SEND, STATE, DATABASE, RESTART]);
     assert.equal(err.unconfirmed, true);
+    assert.equal(err.stuck, false);
   });
   assert.deepEqual(logged.mock.calls.map((c) => JSON.parse(String(c.arguments[0])).msg), ["não deu para religar o número"]);
+});
+
+test("dentro do intervalo de religar, o próximo envio sem resposta não é dado como preso: ninguém trocou a conexão dele", async () => {
+  await withStuckEvolution({ state: "open", afterRestart: "never" }, async (baseUrl) => {
+    const sender = createEvolutionSender({ baseUrl, apiKey: "k", stuckAfterMs: 20, timeoutMs: 200 });
+    const stuck = async () => {
+      const err: unknown = await sender.sendText("gr_abc", "12036@g.us", "oi").catch((e: unknown) => e);
+      assert.ok(err instanceof EvolutionSendError);
+      return err.stuck;
+    };
+    assert.equal(await stuck(), true);
+    assert.equal(await stuck(), false);
+  });
+});
+
+// --- registro da Evolution: o que ela já mandou no grupo ---
+
+test("lastFromUs: pede a última mensagem nossa no grupo e devolve a hora em ms", async () => {
+  const captured: Captured[] = [];
+  // Corpo da v2.3.7, com os campos que não usamos cortados.
+  const body = {
+    messages: {
+      total: 2,
+      pages: 2,
+      currentPage: 1,
+      records: [{ key: { id: "3EB0", fromMe: true, remoteJid: "12036@g.us" }, messageTimestamp: 1_798_552_711 }],
+    },
+  };
+  const sender = createEvolutionSender({
+    baseUrl: "https://wa.example.com",
+    apiKey: "k",
+    fetchImpl: fakeFetch(new Response(JSON.stringify(body)), captured),
+  });
+
+  assert.equal(await sender.lastFromUs("gr_abc", "12036@g.us"), 1_798_552_711_000);
+  assert.equal(captured[0].url, "https://wa.example.com/chat/findMessages/gr_abc");
+  assert.equal(captured[0].init.method, "POST");
+  assert.deepEqual(captured[0].init.headers, { apikey: "k", "Content-Type": "application/json" });
+  assert.deepEqual(JSON.parse(captured[0].init.body as string), {
+    where: { key: { remoteJid: "12036@g.us", fromMe: true } },
+    offset: 1,
+  });
+});
+
+test("lastFromUs: grupo sem registro nosso devolve null; Evolution que recusa ou responde outra coisa lança", async () => {
+  const ask = (response: Response) =>
+    createEvolutionSender({ baseUrl: "https://wa.example.com", apiKey: "k", fetchImpl: fakeFetch(response) }).lastFromUs(
+      "gr_abc",
+      "12036@g.us",
+    );
+  assert.equal(await ask(new Response('{"messages":{"total":0,"pages":0,"currentPage":1,"records":[]}}')), null);
+  await assert.rejects(ask(new Response("{}")), /sem registro/);
+  await assert.rejects(ask(new Response("null")), /recusado \(200\)/);
+  await assert.rejects(ask(new Response("boom", { status: 500 })), /recusado \(500\)/);
 });

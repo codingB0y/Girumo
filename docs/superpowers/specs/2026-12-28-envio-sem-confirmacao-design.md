@@ -1,6 +1,6 @@
 # Envio sem confirmação: não repetir o post no grupo — design
 
-**Data:** 28/12/2026 · **Status:** quatro PRs (o envio; o e-mail e o aviso; religar o número travado; o painel).
+**Data:** 28/12/2026 · **Status:** cinco PRs (o envio; o e-mail e o aviso; religar o número travado; o painel; recuperar o post preso).
 
 ## Problema
 
@@ -21,6 +21,7 @@ Até aqui isso era aceito ("at-least-once", no comentário de `send-command.ts`)
 | A Evolution respondeu com erro | não | tenta de novo (como já era) |
 | A Evolution mandou e falhou ao gravar no banco dela (400 com `PrismaClient…Error`) | quase certo que sim | fecha com aviso, sem repetir |
 | Sem resposta em 110 s, conexão caída no meio, 502/504 depois de 5 s | não se sabe | fecha com aviso, sem tentar de novo |
+| Sem resposta em 110 s, com o número religado no meio (só grupo) | quase certo que não | confere depois de 5 min e, se não saiu, manda de novo |
 | Lease vencido (worker caiu, banco fora na hora de gravar) | não se sabe | fecha com aviso, sem tentar de novo |
 
 "Fecha com aviso" é `status = 'failed'` com a marca `semConfirmacao` no `payload` (irmã de `foraDoTeto` e `mentionAllCortado`). Não
@@ -59,7 +60,7 @@ confirmando tudo.
 |---|---|---|
 | O WhatsApp não responde à sincronização | volta como erro em até 60 s, a fila manda de novo, chega uma vez | saem na hora |
 | A lista de mudanças diz que tem mais e não avança | igual | saem na hora |
-| O download das mudanças é cortado no meio | não volta: fecha como dúvida | saem na hora |
+| O download das mudanças é cortado no meio | não volta: confere e manda de novo (seção seguinte) | saem na hora |
 
 **O laboratório** foi a imagem de produção inteira (com Postgres e Redis), sem rede, com o WhatsApp trocado por um de mentira. Em 84 pedidos
 de religar na pior hora (conexão caindo, já reconectando, dois pedidos juntos) o número ficou sempre com uma conexão só. Com o banco dela
@@ -76,6 +77,33 @@ pela conexão nova. Quem desiste e manda de novo repete o post no grupo.
 - **Corrigir a biblioteca na nossa imagem.** Tira só a causa conhecida, e cada imagem nova pede um Redeploy à mão no Coolify. Vale se o log
   mostrar números travando com frequência. O Baileys 7.3.1 já corrige os três casos; a Evolution 2.3.8 ainda traz a rc.9.
 - **Reiniciar o container.** Derruba os números de todas as lojas.
+
+## O post que ficou preso: conferir e mandar de novo
+
+**O caso (29/12/2026).** O número ficou mudo às 9h45. O post das 10h14 esperou 45 s, o worker religou a conexão, os outros sete posts da
+manhã saíram, e esse fechou como dúvida: a Evolution nunca respondeu. No laboratório, só a terceira linha da tabela acima faz isso. A
+mensagem só vai para o WhatsApp de dentro da trava que a sincronização segura, e na conexão que morreu ninguém solta essa trava.
+
+**Decisão.** Envio de grupo que passou dos 110 s **depois de religar** volta para a fila uma vez, com `presoEm` (a hora do envio) no
+`payload`. Em 5 min o worker pergunta à Evolution qual foi a última mensagem nossa naquele grupo (`POST /chat/findMessages`). Ela só
+registra o que mandou, então:
+
+| Última mensagem nossa no grupo | O que faz |
+|---|---|
+| de antes do envio que ficou preso | não saiu: manda de novo |
+| mais nova que ele, ou a menos de 1 min dele | pode ser o próprio post, ou a loja postando à mão: fecha com aviso |
+| nenhuma, ou a Evolution não responde | não prova nada: fecha com aviso |
+
+- **Uma vez só.** Se prender de novo, fecha com aviso.
+- **Por que 5 min.** Um vídeo que ainda subia quando o número foi religado sai depois, pela conexão nova. O envio mais demorado de outubro
+  a dezembro levou 16 s, e em 5 min o Node desiste de um upload parado.
+- **Enquanto espera,** o post aparece "na fila", e a loja pode cancelar.
+- **Só grupo.** Conversa de pessoa pode estar registrada por outro endereço (o LID), e essa busca não foi conferida.
+- **As outras dúvidas continuam dúvida.** Sem religar, o envio ainda pode sair quando a conexão cair e voltar. Conexão cortada no meio pode
+  ser a Evolution caindo logo depois de mandar.
+
+**Religar antes de postar, quando o número está quieto há muito tempo, não serve:** silêncio não é trava. Em 15/12/2026 oito posts saíram de
+primeira depois de 12 a 36 min sem nenhum sinal do número.
 
 ## Os prazos
 
@@ -102,6 +130,9 @@ pela conexão nova. Quem desiste e manda de novo repete o post no grupo.
 
 `infra/tests/envio-sem-confirmacao-check.sql` no banco. No worker, `evolution-sender.test.ts` (um servidor de verdade que não responde,
 cai no meio, trava ou está desligado), `send-command.test.ts` e `send-loop.test.ts`.
+
+Post recuperado, no banco: `select * from engine_commands where payload ? 'presoEm'`. Com `status = 'done'`, ele foi conferido e mandado de
+novo; com `failed` e `semConfirmacao`, ficou na dúvida.
 
 Em produção, o worker avisa no log: `número travado na Evolution: conexão religada`. Sem o log, dá para ver no banco: o comando fica com
 `attempts = 1` e `status = 'done'`, e a instância tem um `connection.update` `open` no mesmo minuto.

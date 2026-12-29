@@ -36,6 +36,8 @@ function fakeDeps(
     signedUrl?: string | null;
     /** Banco falhando só na contagem (record_send / record_send_failure). */
     recordThrows?: Error;
+    /** Última mensagem nossa registrada no grupo (ms), ou o erro de quem não respondeu. */
+    lastFromUs?: number | null | Error;
   } = {},
 ) {
   const calls: Call[] = [];
@@ -75,6 +77,14 @@ function fakeDeps(
     async completeCommand(commandId, success, errorMessage) {
       calls.push({ m: "completeCommand", args: [commandId, success, errorMessage] });
     },
+    async requeueStuck(row, stuckAt) {
+      calls.push({ m: "requeueStuck", args: [row, stuckAt] });
+    },
+    async lastFromUs(instanceName, groupJid) {
+      calls.push({ m: "lastFromUs", args: [instanceName, groupJid] });
+      if (overrides.lastFromUs instanceof Error) throw overrides.lastFromUs;
+      return overrides.lastFromUs ?? null;
+    },
   };
   return { deps, calls, names: () => calls.map((c) => c.m) };
 }
@@ -86,6 +96,7 @@ function cmd(payload: unknown, over: Partial<EngineCommandRow> = {}): EngineComm
     instance_id: INSTANCE,
     type: "send_message",
     payload,
+    attempts: 0,
     ...over,
   };
 }
@@ -164,6 +175,65 @@ test("sem confirmação: alimenta o breaker e não fecha o comando — fechar co
   const out = await sendFromCommand(cmd({ jid: "12036@g.us", text: "oferta" }), f.deps);
   assert.deepEqual(out, { status: "failed", reason: "unconfirmed" });
   assert.deepEqual(f.names(), ["instanceName", "sendText", "recordSendFailure"]);
+});
+
+// --- post preso porque o número travou: confere no registro da Evolution e manda de novo ---
+
+const STUCK = new EvolutionSendError(0, "TimeoutError", true, true);
+
+test("post preso: volta para a fila com a hora do envio, sem fechar o comando, e alimenta o breaker", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-29T13:16:41.200Z") });
+  const f = fakeDeps({ sendThrows: STUCK });
+  const row = cmd({ jid: "12036@g.us", text: "oferta" });
+  const out = await sendFromCommand(row, f.deps);
+  assert.deepEqual(out, { status: "failed", reason: "stuck" });
+  assert.deepEqual(f.names(), ["instanceName", "sendText", "requeueStuck", "recordSendFailure"]);
+  assert.deepEqual(f.calls.find((c) => c.m === "requeueStuck")!.args, [row, new Date("2026-12-29T13:16:41.200Z")]);
+});
+
+test("post preso que não é de grupo fica na dúvida: o registro não acha conversa por número com certeza", async () => {
+  const f = fakeDeps({ sendThrows: STUCK });
+  const out = await sendFromCommand(cmd({ jid: "5511999990002@s.whatsapp.net", text: "oi" }), f.deps);
+  assert.deepEqual(out, { status: "failed", reason: "unconfirmed" });
+  assert.deepEqual(f.names(), ["instanceName", "sendText", "recordSendFailure"]);
+});
+
+const PRESO_EM = Date.parse("2026-12-29T13:16:41.200Z");
+const presa = () => cmd({ jid: "12036@g.us", text: "oferta", presoEm: new Date(PRESO_EM).toISOString() }, { attempts: 1 });
+
+test("a última mensagem nossa no grupo é de antes do post preso: ele não chegou, manda de novo", async () => {
+  const f = fakeDeps({ lastFromUs: PRESO_EM - 20 * 3_600_000 });
+  assert.deepEqual(await sendFromCommand(presa(), f.deps), { status: "sent" });
+  assert.deepEqual(f.names(), ["instanceName", "lastFromUs", "sendText", "recordSend", "completeCommand"]);
+  assert.deepEqual(f.calls.find((c) => c.m === "lastFromUs")!.args, ["gr_" + INSTANCE, "12036@g.us"]);
+});
+
+for (const [caso, lastFromUs] of [
+  ["há mensagem nossa mais nova que o post preso (ele mesmo, ou a loja postou à mão)", PRESO_EM + 90_000],
+  // A Evolution corta os milissegundos: o post de 41,2 s fica registrado como 41 s.
+  ["o registro tem o segundo exato do post preso, sem os milissegundos", Math.floor(PRESO_EM / 1_000) * 1_000],
+  ["o relógio da Evolution está meio minuto atrás", PRESO_EM - 30_000],
+  ["o grupo não tem registro nenhum nosso", null],
+  ["a Evolution não respondeu", new Error("TimeoutError")],
+] as const) {
+  test(`não manda de novo, nem fecha o comando: ${caso}`, async () => {
+    const f = fakeDeps({ lastFromUs });
+    assert.deepEqual(await sendFromCommand(presa(), f.deps), { status: "failed", reason: "unconfirmed" });
+    assert.deepEqual(f.names(), ["instanceName", "lastFromUs"]);
+  });
+}
+
+test("hora do post preso ilegível: não prova nada, não manda de novo", async () => {
+  const f = fakeDeps({ lastFromUs: 0 });
+  const out = await sendFromCommand(cmd({ jid: "12036@g.us", text: "oferta", presoEm: "ontem" }), f.deps);
+  assert.deepEqual(out, { status: "failed", reason: "unconfirmed" });
+  assert.equal(f.names().includes("sendText"), false);
+});
+
+test("preso pela segunda vez: não entra em volta, fica na dúvida", async () => {
+  const f = fakeDeps({ lastFromUs: 0, sendThrows: STUCK });
+  assert.deepEqual(await sendFromCommand(presa(), f.deps), { status: "failed", reason: "unconfirmed" });
+  assert.deepEqual(f.names(), ["instanceName", "lastFromUs", "sendText", "recordSendFailure"]);
 });
 
 // Sem desfecho gravado, o banco fecha o post como "sem confirmação". O que já se sabe tem que ficar gravado
