@@ -159,7 +159,7 @@ test("o primeiro link manda o segundo para o endereço novo, e não troca nada",
 test("o segundo troca o login e as cópias em todas as lojas da pessoa, e só as dela", async () => {
   const cod = codigo("novo");
   assert.deepEqual(await confirmar(cod), { status: 200, corpo: { ok: true, etapa: "novo", email: NOVO } });
-  assert.deepEqual(trocas()[0].corpo, { email: NOVO, email_confirm: true });
+  assert.deepEqual(trocas()[0].corpo, { email: NOVO, email_confirm: true, app_metadata: { email_provado: NOVO } });
   assert.deepEqual(
     copias().map((c) => [c.caminho, c.url.search, c.corpo]).sort(),
     [

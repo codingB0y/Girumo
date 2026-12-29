@@ -109,6 +109,7 @@ test("conta do Google com senha: troca pelos dois links, e o Google segue ligado
   // O Auth acha a conta do Google pelo código dela lá, e não pelo e-mail.
   assert.equal(sql(`select user_id from auth.identities where provider = 'google' and provider_id = '${NO_GOOGLE}'`), id);
   assert.equal(sql(`select email from auth.users where id = '${id}'`), NOVO);
+  assert.equal(sql(`select raw_app_meta_data->>'email_provado' from auth.users where id = '${id}'`), NOVO);
   assert.equal(sql(`select email from public.users where auth_user_id = '${id}'`), NOVO);
   const adesoes = `select coalesce(user_id::text, 'convite') || ' ' || invited_email from public.memberships where tenant_id = '${LOJA}'`;
   assert.deepEqual(sql(adesoes).split("\n").sort(), [`${id} ${NOVO}`, `${outra} ${ATUAL}`, `convite ${ATUAL}`].sort());

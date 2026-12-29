@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { after } from "next/server";
 import { abrirSessao } from "@/lib/auth/abrir-sessao";
+import { cancelarSenhaAntiga, registrarSenhaCancelada, type SenhaCancelada } from "@/lib/auth/email-provado";
 import { buildTenantSlug, resolveDisplayName } from "@/lib/auth/oauth-account";
 import { acceptPendingInvite } from "@/lib/auth/accept-pending-invite";
 import { googleOwnershipProof } from "@/lib/auth/pending-invite";
@@ -21,6 +22,22 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/** A senha antiga da conta, se ainda vale, cai antes de a pessoa entrar. `Response`: não deu, e nada de cookie. */
+async function semSenhaAntiga(...[accessToken, pessoa]: Parameters<typeof cancelarSenhaAntiga>): Promise<SenhaCancelada | null | Response> {
+  try {
+    return await cancelarSenhaAntiga(accessToken, pessoa);
+  } catch (erro) {
+    console.error(`[auth] volta do Google de ${pessoa.id}:`, erro instanceof Error ? erro.message : "erro");
+    return Response.json({ error: "Não foi possível concluir seu acesso. Entre com o Google de novo." }, { status: 503 });
+  }
+}
+
+/** O cookie e, se a senha antiga caiu agora, a linha em `logs`. */
+async function entrar(req: Request, pessoaId: string, tenantId: string, cancelada: SenhaCancelada | null): Promise<void> {
+  if (cancelada) await registrarSenhaCancelada(pessoaId, tenantId);
+  await abrirSessao(req, pessoaId, tenantId);
+}
 
 /**
  * Fecha o login social. O browser ja trocou o consentimento do Google por uma
@@ -73,15 +90,18 @@ export async function POST(req: Request) {
     );
   }
 
-  // Conta ja provisionada: so renova o cookie de compatibilidade.
+  // Conta ja provisionada: renova o cookie de compatibilidade.
   if (membership?.tenant_id) {
-    await abrirSessao(req, authUser.id, String(membership.tenant_id));
+    const cancelada = await semSenhaAntiga(accessToken, authUser);
+    if (cancelada instanceof Response) return cancelada;
+    await entrar(req, authUser.id, String(membership.tenant_id), cancelada);
     return Response.json({
       id: authUser.id,
       email,
       tenantId: String(membership.tenant_id),
       role: membership.role ?? null,
       created: false,
+      ...cancelada,
     });
   }
 
@@ -98,6 +118,10 @@ export async function POST(req: Request) {
   if (!legal.ok) {
     return Response.json({ error: legal.error, code: legal.code }, { status: legal.status });
   }
+
+  // Antes de a pessoa ganhar uma loja: a senha antiga não pode abrir a loja de quem a convidou.
+  const cancelada = await semSenhaAntiga(accessToken, authUser);
+  if (cancelada instanceof Response) return cancelada;
 
   const acceptanceIp = clientIpFromHeaders(req.headers);
   const acceptanceUserAgent = userAgentFromHeaders(req.headers);
@@ -134,7 +158,7 @@ export async function POST(req: Request) {
         return Response.json({ error: acceptanceError }, { status: 500 });
       }
 
-      await abrirSessao(req, authUser.id, invite.tenant_id);
+      await entrar(req, authUser.id, invite.tenant_id, cancelada);
       return Response.json({
         id: authUser.id,
         email,
@@ -142,6 +166,7 @@ export async function POST(req: Request) {
         role: invite.role,
         created: false,
         joinedViaInvite: true,
+        ...cancelada,
       });
     }
   }
@@ -212,7 +237,7 @@ export async function POST(req: Request) {
   await provisionEntrySubscription(supabase, tenantId, "google_oauth");
   await liberarPaginasDaLojaNova(tenantId);
 
-  await abrirSessao(req, authUser.id, tenantId);
+  await entrar(req, authUser.id, tenantId, cancelada);
 
   // Mesmo funil do cadastro por e-mail: sem isto, signup via Google fica
   // invisivel no relatorio. Junto com o e-mail de boas-vindas, roda depois da
@@ -237,7 +262,7 @@ export async function POST(req: Request) {
   });
 
   return Response.json(
-    { id: authUser.id, name, email, tenantId, role: "owner", created: true },
+    { id: authUser.id, name, email, tenantId, role: "owner", created: true, ...cancelada },
     { status: 201 },
   );
 }

@@ -202,7 +202,7 @@ test("aceitou: senha, nome, aceite e sessão, na loja mais antiga; o mesmo link 
   const res = await aceitar(codigo);
   assert.deepEqual([res.status, res.corpo], [200, { tenantId: ANTIGA, accessToken: "acesso", refreshToken: "renova" }]);
 
-  assert.deepEqual(em(`/auth/v1/admin/users/${pessoa}`)[0].corpo, { password: SENHA, email_confirm: true, user_metadata: { name: "Pessoa Exemplo" } });
+  assert.deepEqual(em(`/auth/v1/admin/users/${pessoa}`)[0].corpo, { password: SENHA, email_confirm: true, user_metadata: { name: "Pessoa Exemplo" }, app_metadata: { email_provado: EMAIL } });
   const [ficha] = em("/rest/v1/users");
   assert.equal(ficha.url.searchParams.get("on_conflict"), "tenant_id,auth_user_id");
   assert.deepEqual(ficha.corpo, [ANTIGA, NOVA].map((tenant_id) => ({ tenant_id, auth_user_id: pessoa, name: "Pessoa Exemplo", email: EMAIL })));
