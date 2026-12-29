@@ -903,9 +903,10 @@ resposta mudou: sem registro, a rota responde igual e o motivo vai para o log.
 - O começo (`admin.impersonate.start`), o fim (`…end`) e a recusa (`…revoked`) ficam em `logs` na loja da troca; o motivo
   da recusa vai só para o log do servidor. O fim que não grava
   não prende o admin: ele volta, ou sai, do mesmo jeito.
-- O fim é gravado nas duas saídas: "Voltar ao Admin" e "Sair da conta", esta com `metadata.via: "sair"`. Começo sem fim quer dizer que
-  a troca acabou de outro jeito: pelo prazo de 2 horas, pela sessão encerrada em outro aparelho ou porque alguém entrou por cima dela no
-  mesmo navegador. Se o banco recusou a linha do fim, o motivo está no log do servidor.
+- O fim é gravado nas duas saídas: "Voltar ao Admin" e "Sair da conta", esta com `metadata.via: "sair"`. Começo sem fim, nas primeiras
+  2 horas, pode ser uma troca ainda aberta. Depois disso, ela acabou de outro jeito: pelo prazo, pela sessão encerrada em outro
+  aparelho, porque alguém entrou por cima dela no mesmo navegador ou porque quem a começou deixou de ser admin. Se o banco recusou a
+  linha do fim, o motivo está no log do servidor.
 - Na troca, `POST /api/testimonials` responde `403 { error }`: o depoimento é da pessoa.
 - Na troca, `PATCH /api/auth/account` com e-mail ou senha e `DELETE /api/auth/account` respondem `403 { error }`. O nome pode.
 - Na troca, todo pedido a `/api/billing/*` que não seja `GET` ou `HEAD` responde `403 { error }`, antes do Stripe e do banco; as leituras
