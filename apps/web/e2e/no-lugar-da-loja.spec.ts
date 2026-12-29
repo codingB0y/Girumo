@@ -6,7 +6,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { ehBancoDeTeste } from "./banco-de-teste";
 import { BASE_URL } from "./caminhos";
 import { assinar, segredoDoEnvLocal } from "./segredo-local";
-import { entrar } from "./sessao-helpers";
+import { deOutroEndereco, entrar } from "./sessao-helpers";
 
 /**
  * O admin da Girumo no lugar de uma loja, contra as rotas de verdade: o painel lê e grava a loja da troca, e a do admin fica
@@ -79,6 +79,7 @@ async function entrarNoAdmin(page: Page, email: string) {
   await page.goto("/login?next=%2Fadmin");
   await page.getByTestId("login-email").fill(email);
   await page.getByTestId("login-senha").fill(SENHA);
+  await deOutroEndereco(page);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page.locator(".admin-root")).toBeVisible({ timeout: 30_000 });
 }

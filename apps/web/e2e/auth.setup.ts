@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test as setup } from "@playwright/test";
 import { ESTADO_LOGADO } from "./caminhos";
-import { CREDENCIAIS, TEM_CREDENCIAIS } from "./sessao-helpers";
+import { CREDENCIAIS, deOutroEndereco, TEM_CREDENCIAIS } from "./sessao-helpers";
 
 /**
  * Loga uma vez e guarda o estado para os specs autenticados reusarem.
@@ -25,6 +25,7 @@ setup("autentica uma vez", async ({ page }) => {
   // dos campos, e o setup nao pode depender de qual casca esta ligada.
   await page.getByTestId("login-email").fill(CREDENCIAIS.email);
   await page.getByTestId("login-senha").fill(CREDENCIAIS.senha);
+  await deOutroEndereco(page);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
   await page.getByTestId("painel-root").waitFor({ state: "visible" });
