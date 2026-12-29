@@ -21,7 +21,7 @@ Até aqui isso era aceito ("at-least-once", no comentário de `send-command.ts`)
 | A Evolution respondeu com erro | não | tenta de novo (como já era) |
 | A Evolution mandou e falhou ao gravar no banco dela (400 com `PrismaClient…Error`) | quase certo que sim | fecha com aviso, sem repetir |
 | Sem resposta em 110 s, conexão caída no meio, 502/504 depois de 5 s | não se sabe | fecha com aviso, sem tentar de novo |
-| Sem resposta em 110 s, com o número religado no meio (só grupo) | quase certo que não | confere depois de 5 min e, se não saiu, manda de novo |
+| Sem resposta em 110 s, com o número religado no meio (só grupo) | quase certo que não | confere depois de 10 min e, se não saiu, manda de novo |
 | Lease vencido (worker caiu, banco fora na hora de gravar) | não se sabe | fecha com aviso, sem tentar de novo |
 
 "Fecha com aviso" é `status = 'failed'` com a marca `semConfirmacao` no `payload` (irmã de `foraDoTeto` e `mentionAllCortado`). Não
@@ -85,22 +85,36 @@ manhã saíram, e esse fechou como dúvida: a Evolution nunca respondeu. No labo
 mensagem só vai para o WhatsApp de dentro da trava que a sincronização segura, e na conexão que morreu ninguém solta essa trava.
 
 **Decisão.** Envio de grupo que passou dos 110 s **depois de religar** volta para a fila uma vez, com `presoEm` (a hora do envio) no
-`payload`. Em 5 min o worker pergunta à Evolution qual foi a última mensagem nossa naquele grupo (`POST /chat/findMessages`). Ela só
-registra o que mandou, então:
+`payload`. Depois de 10 min, ele só sai de novo com duas provas de que a primeira tentativa morreu:
 
-| Última mensagem nossa no grupo | O que faz |
+1. **O número já postou em algum grupo depois dele**, há mais de 1 min.
+2. **A última mensagem nossa naquele grupo é de antes dele** (`POST /chat/findMessages`).
+
+| O que o worker encontra | O que faz |
 |---|---|
-| de antes do envio que ficou preso | não saiu: manda de novo |
-| mais nova que ele, ou a menos de 1 min dele | pode ser o próprio post, ou a loja postando à mão: fecha com aviso |
-| nenhuma, ou a Evolution não responde | não prova nada: fecha com aviso |
+| as duas provas | não saiu: manda de novo |
+| nenhum post do número desde então | ele ainda pode estar esperando dentro da Evolution: fecha com aviso |
+| no grupo, mensagem nossa mais nova que ele, ou a menos de 1 min dele | pode ser o próprio post, ou a loja postando à mão: fecha com aviso |
+| no grupo, nenhum registro nosso, ou a Evolution não responde | não prova nada: fecha com aviso |
 
+- **Por que a primeira prova.** A Evolution só registra o que já mandou, e não mostra o que ainda espera dentro dela. Com o Redis dela fora
+  do ar, o envio espera sem prazo e sai quando ele volta. No laboratório, só com a segunda prova, o grupo recebeu **duas cópias**. Os
+  envios passam todos pela mesma conexão com o Redis, em ordem: se um post mais novo passou, o que esperava antes dele também passou.
+- **Por que 10 min.** Um vídeo que ainda subia quando o número foi religado sai depois, pela conexão nova. O Node desiste de um upload
+  parado em 5 min, e o Baileys tenta então o endereço seguinte do WhatsApp: 10 min cobrem dois endereços parados.
+- **O que sobra.** Um envio que passe mais de 12 min subindo para o WhatsApp, sem terminar nem desistir, ainda repetiria o post. O normal
+  são 6 s.
 - **Uma vez só.** Se prender de novo, fecha com aviso.
-- **Por que 5 min.** Um vídeo que ainda subia quando o número foi religado sai depois, pela conexão nova. O envio mais demorado de outubro
-  a dezembro levou 16 s, e em 5 min o Node desiste de um upload parado.
-- **Enquanto espera,** o post aparece "na fila", e a loja pode cancelar.
+- **O último post do bloco, ou a loja de um grupo só,** não tem outro post que sirva de prova: fecha com aviso, como antes.
+- **Enquanto espera,** o painel mostra "Na fila" (ou "Enviando", se outro grupo já recebeu o mesmo post). Excluir a campanha cancela o que
+  está na fila. Se ela foi excluída nos 110 s em que o post ainda estava em voo, ele volta para a fila mesmo assim, como já acontecia com a
+  nova tentativa de quem voltou com erro.
+- **Se a fila cancelar o post nessa espera** (worker fora do ar por 25 min, freio de saídas, convalescença), ele fecha como "Não enviado",
+  e não como dúvida. Só estaria errado se ele tivesse saído bem nesse meio tempo.
 - **Só grupo.** Conversa de pessoa pode estar registrada por outro endereço (o LID), e essa busca não foi conferida.
 - **As outras dúvidas continuam dúvida.** Sem religar, o envio ainda pode sair quando a conexão cair e voltar. Conexão cortada no meio pode
   ser a Evolution caindo logo depois de mandar.
+- **Para desfazer,** esperar não haver comando `queued` com `presoEm`: a versão antiga do worker mandaria sem conferir.
 
 **Religar antes de postar, quando o número está quieto há muito tempo, não serve:** silêncio não é trava. Em 15/12/2026 oito posts saíram de
 primeira depois de 12 a 36 min sem nenhum sinal do número.
@@ -111,7 +125,7 @@ primeira depois de 12 a 36 min sem nenhum sinal do número.
   laboratório, o vídeo que ainda subia para o WhatsApp saiu pela conexão nova, uma vez só.
 - **110 s para desistir.** Depois de religar, o envio preso leva até 60 s para voltar: é o prazo em que o Baileys desiste sozinho de uma
   consulta ao WhatsApp. Volta como **erro da Evolution**, que é certeza de que não saiu. Cabe nos 2 min do lease de `claim_send_commands`,
-  com folga para gravar o desfecho.
+  com folga para gravar o desfecho e, no post preso, para os 5 s da conferência.
 - **Eram 15 s**, e isso cortava envio bom: vídeo leva 6 s na mediana e 1 em cada 100 passa de 14,9 s (outubro a dezembro de 2026).
 
 ## O que fica como está

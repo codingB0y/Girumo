@@ -68,7 +68,8 @@ export interface EvolutionSender {
   sendPoll(instanceName: string, number: string, input: SendPollInput): Promise<void>;
   /**
    * Hora (ms) da última mensagem nossa que a Evolution registrou neste grupo, mandada por aqui ou pelo
-   * celular da loja; null = nenhuma. Ela só registra o que o WhatsApp aceitou. Lança se não responder.
+   * celular da loja; null = nenhuma. Ela registra depois de entregar à conexão com o WhatsApp: o envio que
+   * ainda espera dentro dela não aparece. Lança se não responder.
    */
   lastFromUs(instanceName: string, groupJid: string): Promise<number | null>;
 }
@@ -103,11 +104,8 @@ export const SEND_TIMEOUT_MS = 110_000;
 /** Se religar não resolveu, insistir só faz o número cair e voltar à toa. */
 export const RESTART_COOLDOWN_MS = 10 * 60_000;
 
-/** Perguntar e religar não pode comer o prazo do envio que está esperando. */
-const INSTANCE_CALL_TIMEOUT_MS = 5_000;
-
-/** O registro de mensagens não tem índice por grupo: a Evolution lê todas as do número (0,6 s em um milhão). */
-const RECORD_CALL_TIMEOUT_MS = 30_000;
+/** Perguntar e religar não pode comer o prazo do envio que está esperando, ou que vem logo depois. */
+export const INSTANCE_CALL_TIMEOUT_MS = 5_000;
 
 type InstanceReply = {
   error?: boolean;
@@ -154,13 +152,12 @@ export function createEvolutionSender(config: EvolutionSenderConfig): EvolutionS
     path: string,
     instanceName: string,
     body?: unknown,
-    callTimeoutMs = INSTANCE_CALL_TIMEOUT_MS,
   ): Promise<InstanceReply> {
     const response = await doFetch(`${baseUrl}${path}/${encodeURIComponent(instanceName)}`, {
       method,
       headers: { apikey: config.apiKey, ...(body ? { "Content-Type": "application/json" } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
-      signal: AbortSignal.timeout(callTimeoutMs),
+      signal: AbortSignal.timeout(INSTANCE_CALL_TIMEOUT_MS),
     });
     const reply = response.ok ? ((await response.json()) as InstanceReply | null) : null;
     if (!reply || reply.error) throw new Error(`${path} recusado (${response.status})`);
@@ -279,14 +276,12 @@ export function createEvolutionSender(config: EvolutionSenderConfig): EvolutionS
     },
 
     async lastFromUs(instanceName, groupJid) {
-      // Contrato conferido na v2.3.7: `offset` é o tamanho da página, e a mais nova vem primeiro.
-      const reply = await instanceCall(
-        "POST",
-        "/chat/findMessages",
-        instanceName,
-        { where: { key: { remoteJid: groupJid, fromMe: true } }, offset: 1 },
-        RECORD_CALL_TIMEOUT_MS,
-      );
+      // Contrato conferido na v2.3.7: `offset` é o tamanho da página, e a mais nova vem primeiro. Sem índice
+      // por grupo, ela lê todas as mensagens do número: 0,6 s com um milhão.
+      const reply = await instanceCall("POST", "/chat/findMessages", instanceName, {
+        where: { key: { remoteJid: groupJid, fromMe: true } },
+        offset: 1,
+      });
       if (!reply.messages) throw new Error("/chat/findMessages sem registro");
       const seconds = reply.messages.records?.[0]?.messageTimestamp;
       return typeof seconds === "number" ? seconds * 1_000 : null;

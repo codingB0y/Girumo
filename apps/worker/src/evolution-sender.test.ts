@@ -6,6 +6,7 @@ import test, { type TestContext } from "node:test";
 import {
   createEvolutionSender,
   EvolutionSendError,
+  INSTANCE_CALL_TIMEOUT_MS,
   RESTART_COOLDOWN_MS,
   SEND_TIMEOUT_MS,
   STUCK_AFTER_MS,
@@ -233,6 +234,18 @@ test("os prazos: depois de religar, o envio preso tem os 60 s do Baileys para vo
   await sendErrorOf({ fetchImpl: fakeFetch(new Response("boom", { status: 500 })) });
   assert.deepEqual(prazo.mock.calls.map((c) => c.arguments), [[SEND_TIMEOUT_MS]]);
   assert.deepEqual(alarme.mock.calls.map((c) => c.arguments[1]), [STUCK_AFTER_MS]);
+});
+
+test("os prazos: conferir o post preso e mandar de novo também cabe nos 2 min do lease", async (t) => {
+  const prazo = t.mock.method(AbortSignal, "timeout");
+  const sender = createEvolutionSender({
+    baseUrl: "https://wa.example.com",
+    apiKey: "k",
+    fetchImpl: fakeFetch(new Response('{"messages":{"records":[]}}')),
+  });
+  await sender.lastFromUs("gr_abc", "12036@g.us");
+  assert.deepEqual(prazo.mock.calls.map((c) => c.arguments), [[INSTANCE_CALL_TIMEOUT_MS]]);
+  assert.ok(INSTANCE_CALL_TIMEOUT_MS + SEND_TIMEOUT_MS < 120_000);
 });
 
 // --- número travado: a Evolution diz `open` e o envio não volta ---

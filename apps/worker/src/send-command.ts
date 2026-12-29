@@ -62,6 +62,11 @@ export interface SendDeps {
   completeCommand(commandId: string, success: boolean, errorMessage?: string): Promise<void>;
   /** Devolve à fila o post preso, com `presoEm` no payload, para conferir e só então mandar de novo. */
   requeueStuck(row: EngineCommandRow, stuckAt: Date): Promise<void>;
+  /**
+   * Este número postou em algum grupo depois de `since`, e já faz tempo bastante para o que esperava no
+   * mesmo caminho ter saído também?
+   */
+  postedSince(row: EngineCommandRow, since: Date): Promise<boolean>;
   /** Hora (ms) da última mensagem nossa registrada no grupo; null = nenhuma. Lança se a Evolution não responder. */
   lastFromUs(instanceName: string, groupJid: string): Promise<number | null>;
 }
@@ -175,8 +180,8 @@ export function isRateLimited(error: unknown): boolean {
  * post faltando dá para postar outra vez, post repetido no grupo não dá para tirar.
  *
  * Uma dúvida dá para tirar: o post que ficou preso porque o número travou (`stuck`).
- * Ele volta uma vez para a fila e só sai de novo se a Evolution não tiver registrado
- * nenhuma mensagem nossa naquele grupo desde então.
+ * Ele volta uma vez para a fila e só sai de novo se o número já postou depois dele e a
+ * Evolution não registrou nenhuma mensagem nossa naquele grupo desde então.
  *
  * Quando se sabe, o desfecho é gravado mesmo que a contagem (recordSend,
  * recordSendFailure) falhe; o erro dela propaga depois, para o log.
@@ -261,13 +266,17 @@ export async function sendFromCommand(row: EngineCommandRow, deps: SendDeps): Pr
     return { status: "failed", reason: "no-provider-name" };
   }
 
-  // Post que ficou preso (`requeueStuck`): só sai de novo se a última mensagem nossa no grupo é de antes dele.
-  // Algo mais novo pode ser o próprio post, ou a loja postando à mão; grupo sem registro nenhum, ou Evolution
-  // que não responde, não prova nada. Na dúvida o comando fica sem desfecho, como nos outros casos.
-  const stuckAt = typeof p.presoEm === "string" ? Date.parse(p.presoEm) : null;
-  if (stuckAt !== null) {
-    const last = await deps.lastFromUs(instanceName, number).catch(() => null);
-    const leftOut = last !== null && last < stuckAt - CLOCK_SLACK_MS;
+  // Post que ficou preso (`requeueStuck`): só sai de novo com duas provas.
+  //   1. O número já postou depois dele. Post que só esperava por algo dentro da Evolution (o Redis dela fora
+  //      do ar, por exemplo) sai junto com o próximo; sem próximo, ele ainda pode estar lá esperando.
+  //   2. A última mensagem nossa no grupo é de antes dele. Algo mais novo pode ser o próprio post, ou a loja
+  //      postando à mão; grupo sem registro nenhum, ou Evolution que não responde, não prova nada.
+  // Na dúvida o comando fica sem desfecho, como nos outros casos.
+  const stuckAt = typeof p.presoEm === "string" ? new Date(p.presoEm) : null;
+  if (stuckAt) {
+    const flowing = await deps.postedSince(row, stuckAt);
+    const last = flowing ? await deps.lastFromUs(instanceName, number).catch(() => null) : null;
+    const leftOut = last !== null && last < stuckAt.getTime() - CLOCK_SLACK_MS;
     if (!leftOut) return { status: "failed", reason: "unconfirmed" };
   }
 
@@ -277,7 +286,7 @@ export async function sendFromCommand(row: EngineCommandRow, deps: SendDeps): Pr
   } catch (err) {
     // O retry/backoff é só de quem não saiu. A falha de envio alimenta o breaker do número em todos os casos.
     const unconfirmed = err instanceof EvolutionSendError && err.unconfirmed;
-    const stuck = err instanceof EvolutionSendError && err.stuck && number.endsWith("@g.us") && stuckAt === null;
+    const stuck = err instanceof EvolutionSendError && err.stuck && number.endsWith("@g.us") && !stuckAt;
     if (stuck) await deps.requeueStuck(row, startedAt);
     else if (!unconfirmed) await deps.completeCommand(row.command_id, false, errMessage(err));
     await deps.recordSendFailure(row.instance_id, row.tenant_id, isRateLimited(err));

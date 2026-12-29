@@ -10,14 +10,17 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { EvolutionSender } from "./evolution-sender.js";
 import { log } from "./log.js";
-import { sendFromCommand, type EngineCommandRow, type SendDeps } from "./send-command.js";
+import { SEND_TYPES, sendFromCommand, type EngineCommandRow, type SendDeps } from "./send-command.js";
 import { storageSignedUrls } from "./signed-url-cache.js";
 
 /**
- * Quanto o post preso espera antes de conferir se chegou e sair de novo. Em 5 min o Node desiste de um upload
- * parado (`headersTimeout`), o único jeito de um envio dado como preso ainda sair, pela conexão nova.
+ * Quanto o post preso espera antes de conferir se chegou e sair de novo. Um upload parado ainda pode sair pela
+ * conexão nova, e o Node só desiste dele depois de 5 min em cada endereço do WhatsApp: 10 min cobrem dois.
  */
-export const STUCK_WAIT_MS = 5 * 60_000;
+export const STUCK_WAIT_MS = 10 * 60_000;
+
+/** Depois que um post passa, quanto falta para o que esperava no mesmo caminho sair e ser registrado (sobra muito). */
+const FLOW_SLACK_MS = 60_000;
 
 /** Esperas entre as tentativas de gravar o desfecho. Pouco, para caber no que sobra do lease depois do envio. */
 const COMPLETE_RETRY_MS = [1_000, 3_000];
@@ -114,6 +117,22 @@ export function makeSendDeps(supabase: SupabaseClient, sender: EvolutionSender):
         .eq("command_id", row.command_id)
         .eq("status", "processing");
       if (error) throw new Error(`requeueStuck: ${error.message}`);
+    },
+
+    async postedSince(row, since) {
+      const { data, error } = await supabase
+        .from("engine_commands")
+        .select("command_id")
+        .eq("tenant_id", row.tenant_id)
+        .eq("instance_id", row.instance_id)
+        .in("type", [...SEND_TYPES])
+        .eq("status", "done")
+        .like("payload->>jid", "%@g.us")
+        .gt("claimed_at", since.toISOString())
+        .lt("completed_at", new Date(Date.now() - FLOW_SLACK_MS).toISOString())
+        .limit(1);
+      if (error) throw new Error(`postedSince: ${error.message}`);
+      return data.length > 0;
     },
 
     lastFromUs: (instanceName, groupJid) => sender.lastFromUs(instanceName, groupJid),

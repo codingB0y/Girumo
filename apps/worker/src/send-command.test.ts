@@ -36,6 +36,8 @@ function fakeDeps(
     signedUrl?: string | null;
     /** Banco falhando só na contagem (record_send / record_send_failure). */
     recordThrows?: Error;
+    /** O número já postou depois do post preso? */
+    postedSince?: boolean;
     /** Última mensagem nossa registrada no grupo (ms), ou o erro de quem não respondeu. */
     lastFromUs?: number | null | Error;
   } = {},
@@ -79,6 +81,10 @@ function fakeDeps(
     },
     async requeueStuck(row, stuckAt) {
       calls.push({ m: "requeueStuck", args: [row, stuckAt] });
+    },
+    async postedSince(row, since) {
+      calls.push({ m: "postedSince", args: [row, since] });
+      return overrides.postedSince ?? true;
     },
     async lastFromUs(instanceName, groupJid) {
       calls.push({ m: "lastFromUs", args: [instanceName, groupJid] });
@@ -201,11 +207,20 @@ test("post preso que não é de grupo fica na dúvida: o registro não acha conv
 const PRESO_EM = Date.parse("2026-12-29T13:16:41.200Z");
 const presa = () => cmd({ jid: "12036@g.us", text: "oferta", presoEm: new Date(PRESO_EM).toISOString() }, { attempts: 1 });
 
-test("a última mensagem nossa no grupo é de antes do post preso: ele não chegou, manda de novo", async () => {
+test("o número já postou depois, e a última mensagem nossa no grupo é de antes do post preso: manda de novo", async () => {
   const f = fakeDeps({ lastFromUs: PRESO_EM - 20 * 3_600_000 });
   assert.deepEqual(await sendFromCommand(presa(), f.deps), { status: "sent" });
-  assert.deepEqual(f.names(), ["instanceName", "lastFromUs", "sendText", "recordSend", "completeCommand"]);
+  assert.deepEqual(f.names(), ["instanceName", "postedSince", "lastFromUs", "sendText", "recordSend", "completeCommand"]);
+  assert.deepEqual(f.calls.find((c) => c.m === "postedSince")!.args, [presa(), new Date(PRESO_EM)]);
   assert.deepEqual(f.calls.find((c) => c.m === "lastFromUs")!.args, ["gr_" + INSTANCE, "12036@g.us"]);
+});
+
+// Laboratório de 29/12/2026: com o Redis da Evolution parado, o post preso esperava lá dentro e saiu quando ele
+// voltou. Sem esta trava, a nova tentativa saiu junto, e o grupo recebeu duas cópias.
+test("o número não postou mais nada depois do post preso: ele ainda pode estar esperando, não manda de novo", async () => {
+  const f = fakeDeps({ postedSince: false, lastFromUs: PRESO_EM - 20 * 3_600_000 });
+  assert.deepEqual(await sendFromCommand(presa(), f.deps), { status: "failed", reason: "unconfirmed" });
+  assert.deepEqual(f.names(), ["instanceName", "postedSince"]);
 });
 
 for (const [caso, lastFromUs] of [
@@ -219,7 +234,7 @@ for (const [caso, lastFromUs] of [
   test(`não manda de novo, nem fecha o comando: ${caso}`, async () => {
     const f = fakeDeps({ lastFromUs });
     assert.deepEqual(await sendFromCommand(presa(), f.deps), { status: "failed", reason: "unconfirmed" });
-    assert.deepEqual(f.names(), ["instanceName", "lastFromUs"]);
+    assert.deepEqual(f.names(), ["instanceName", "postedSince", "lastFromUs"]);
   });
 }
 
@@ -233,7 +248,7 @@ test("hora do post preso ilegível: não prova nada, não manda de novo", async 
 test("preso pela segunda vez: não entra em volta, fica na dúvida", async () => {
   const f = fakeDeps({ lastFromUs: 0, sendThrows: STUCK });
   assert.deepEqual(await sendFromCommand(presa(), f.deps), { status: "failed", reason: "unconfirmed" });
-  assert.deepEqual(f.names(), ["instanceName", "lastFromUs", "sendText", "recordSendFailure"]);
+  assert.deepEqual(f.names(), ["instanceName", "postedSince", "lastFromUs", "sendText", "recordSendFailure"]);
 });
 
 // Sem desfecho gravado, o banco fecha o post como "sem confirmação". O que já se sabe tem que ficar gravado
