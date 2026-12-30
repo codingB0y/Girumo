@@ -19,7 +19,8 @@ guardada, com chave em HMAC.
 
 **Recusa:** 401 e 403 param a loja por 30 minutos. Outro 4xx pode ser do CEP digitado: guarda só aquela consulta, e a loja
 só para (5 minutos) depois de três consultas diferentes recusadas sem um acerto no meio. A pausa é por loja, pedido de
-teste e credencial: salvar outro pedido ou reconectar levanta. 429 para todas.
+teste e credencial: salvar outro pedido ou reconectar levanta. 429 para todas. Por que a última consulta não saiu fica em
+`yampi_connections.quote_error` (`F32-motivo-do-frete.md`).
 
 `POST /api/integracoes/yampi/pedido-de-teste`: `{ numero }`, para quem tem `settings:connection`. Vazio limpa.
 
@@ -34,12 +35,14 @@ situação e `updated_at`. Cotou, salva, mesmo que algo tenha mudado.
 
 **Limite do que a Yampi documenta:** `POST /v2/{alias}/logistics/shipping-costs` é descrita só para recalcular ou simular
 o frete de um pedido que já existe. Cotar para o visitante de uma página é uso no limite disso. A documentação não pôde ser
-aberta daqui; o formato veio de resumos de busca, e nenhuma loja real foi consultada.
+aberta daqui; o formato veio de resumos de busca. Em 30/12/2026 a primeira loja consultou com um pedido de teste já cancelado,
+e a Yampi recusou todas; o F32 existe para ler por quê.
 
 **Linhas de log:**
 - `[frete/pedido] loja=<id> resultado=<ok|falha> opcoes=N mudou=<nada|campos|nao_lido> ms=T` — ao salvar o pedido.
   **É a que responde a P10.**
-- `[frete] loja=<id> resultado=<ok|sem_opcao|recusou_NNN|limite|demora|erro> opcoes=N ms=T` — uma por consulta de verdade.
+- `[frete] loja=<id> resultado=<ok|sem_opcao|outro_formato|recusou_NNN|limite|demora|erro> opcoes=N ms=T` — uma por consulta
+  de verdade.
   `resultado=teto` diz que o teto da loja ou o de todas barrou (no máximo uma por minuto e loja).
 
 ## Passagem

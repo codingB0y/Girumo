@@ -116,6 +116,7 @@ test("não salva: pedido não cancelado, inexistente, sem produto, sem frete, Ya
     [() => { yampi[`GET ${LOJA}/orders`] = [200, { data: [] }]; }, 404, /Não achamos/],
     [() => (banco["GET /rest/v1/store_products"] = [200, [produto({ showcase: { visivel: false } })]]), 409, /Produtos/],
     [() => (yampi[`POST ${LOJA}/logistics/shipping-costs`] = [200, { data: [] }]), 409, /nenhuma opção/i],
+    [() => (yampi[`POST ${LOJA}/logistics/shipping-costs`] = [200, { data: [{ outro: "formato" }] }]), 409, /nenhuma opção/i],
     [() => (yampi[`POST ${LOJA}/logistics/shipping-costs`] = [422, { message: "erro interno do provedor" }]), 409, /não aceitou/],
     [() => (yampi[`POST ${LOJA}/logistics/shipping-costs`] = [500, {}]), 502, /não respondeu/],
   ];

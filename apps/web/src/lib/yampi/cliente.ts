@@ -1,6 +1,7 @@
 import { lerTextoComTeto, TETO_RESPOSTA_BYTES } from "@/lib/bling/cliente";
 
 import { lerAlias } from "./credenciais";
+import { motivoDaYampi } from "./motivo";
 
 /**
  * Cliente HTTP da API da Yampi (`https://api.dooki.com.br/v2/{alias}`), um por chamada de módulo.
@@ -14,7 +15,7 @@ import { lerAlias } from "./credenciais";
  * 4xx não repete. O caminho só aceita segmentos simples: nada de `..`, `#` ou segmento vazio.
  *
  * Mensagem de erro fixa, sem a consulta: o erro do `fetch` cita o valor do cabeçalho (o token), e o corpo da
- * resposta pode trazer dado da cliente.
+ * resposta pode trazer dado da cliente. Quem precisa saber por que foi recusado pede `comMotivo` e lê `motivo`, já limpo.
  *
  * Sem `server-only`: fetch, relógio e espera chegam injetados.
  */
@@ -26,6 +27,7 @@ const ESPERA_MAXIMA_MS = 10_000;
 const RETRY_AFTER_PADRAO_MS = 2_000;
 const JANELA_DO_LIMITE_MS = 60_000;
 const ESPERAS_TRANSITORIO = [1_000, 3_000];
+const TETO_DO_MOTIVO_BYTES = 16 * 1024;
 /** `/a/b-c/1.json`: cada segmento começa por letra, dígito, `_` ou `-` (fora `.` e `..`). */
 const CAMINHO_VALIDO = /^(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$/;
 
@@ -33,21 +35,24 @@ export class YampiErro extends Error {
   /** 0 = sem resposta. */
   readonly status: number;
   readonly retryAfterMs: number | null;
-  constructor(status: number, mensagem: string, retryAfterMs: number | null = null) {
+  /** O que a Yampi disse ao recusar, sem dado de ninguém (`motivo.ts`). Só com `comMotivo`; fora disso, null. */
+  readonly motivo: string | null;
+  constructor(status: number, mensagem: string, retryAfterMs: number | null = null, motivo: string | null = null) {
     super(mensagem);
     this.name = "YampiErro";
     this.status = status;
     this.retryAfterMs = retryAfterMs;
+    this.motivo = motivo;
   }
 }
 
 export type Query = Record<string, string | number>;
 
 /**
- * Para quem responde uma visita na hora (frete): prazo próprio e, no 429 ou com a rota bloqueada, erro já, sem
- * esperar nem repetir. Só o POST aceita, que já não repete no resto.
+ * `prazoMs`, para quem responde uma visita na hora (frete): prazo próprio e, no 429 ou com a rota bloqueada, erro já,
+ * sem esperar nem repetir. Só o POST aceita, que já não repete no resto. `comMotivo`: a recusa traz `YampiErro.motivo`.
  */
-export type OpcoesDaChamada = { prazoMs?: number };
+export type OpcoesDaChamada = { prazoMs?: number; comMotivo?: boolean };
 
 export type ClienteYampi = {
   get<T>(caminho: string, query?: Query): Promise<T>;
@@ -79,6 +84,12 @@ function retryAfterMs(res: Response, agora: number): number | null {
   if (Number.isFinite(segundos) && segundos >= 0) return segundos * 1000;
   const data = Date.parse(valor);
   return Number.isNaN(data) ? null : Math.max(0, data - agora);
+}
+
+/** O corpo que não chega, ou que passa do teto, não muda a recusa: ela só fica sem motivo. */
+async function lerMotivo(res: Response): Promise<string | null> {
+  const texto = await lerTextoComTeto(res, TETO_DO_MOTIVO_BYTES).catch(() => null);
+  return texto ? motivoDaYampi(texto) : null;
 }
 
 export function criarClienteYampi(o: OpcoesClienteYampi): ClienteYampi {
@@ -149,7 +160,7 @@ export function criarClienteYampi(o: OpcoesClienteYampi): ClienteYampi {
         await esperar(espera);
         continue;
       }
-      if (!res.ok) throw new YampiErro(res.status, `Yampi: HTTP ${res.status} em ${caminho}`);
+      if (!res.ok) throw new YampiErro(res.status, `Yampi: HTTP ${res.status} em ${caminho}`, null, opcoes.comMotivo ? await lerMotivo(res) : null);
       if (metodo === "DELETE" || res.status === 204) {
         await res.body?.cancel().catch(() => undefined);
         return undefined;

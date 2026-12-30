@@ -61,6 +61,8 @@ export function lerConexaoYampiPorId(id: string): Promise<ConexaoYampi | null> {
   return lerUma("id", id);
 }
 
+const SEM_MOTIVO = { quote_error: null, quote_error_at: null };
+
 /** Conectar (ou reconectar): credencial nova, aviso por criar. O id da linha não muda ao reconectar. */
 export async function salvarConexaoYampi(
   tenantId: string,
@@ -76,6 +78,7 @@ export async function salvarConexaoYampi(
     webhook_secret: null,
     last_error: null,
     last_check_at: null,
+    ...SEM_MOTIVO,
   };
   // O pedido de teste do frete é de uma conta Yampi: trocou de conta (outro alias), ele sai no mesmo upsert.
   const antes = await lerConexaoYampi(tenantId);
@@ -115,6 +118,8 @@ export async function atualizarMesmaConexaoYampi(
     events?: string[];
     quote_order_id?: number | null;
     quote_checked_at?: string | null;
+    quote_error?: null;
+    quote_error_at?: null;
   },
 ): Promise<boolean> {
   if (!userTokenSelado) return false;
@@ -155,12 +160,24 @@ export async function lerFreteConferidoEm(tenantId: string): Promise<string | nu
   return (data as Array<{ quote_checked_at: string | null }> | null)?.[0]?.quote_checked_at ?? null;
 }
 
-/** Grava (ou limpa, com null) o pedido de teste. false = a conexão mudou no meio. */
+/** Grava (ou limpa, com null) o pedido de teste; o motivo da recusa era do outro. false = a conexão mudou no meio. */
 export function salvarPedidoDeFrete(tenantId: string, userTokenSelado: string | null, pedidoId: number | null): Promise<boolean> {
   return atualizarMesmaConexaoYampi(tenantId, userTokenSelado, {
     quote_order_id: pedidoId,
     quote_checked_at: pedidoId === null ? null : new Date().toISOString(),
+    ...SEM_MOTIVO,
   });
+}
+
+/**
+ * Por que a última consulta de frete com aquele pedido de teste não saiu; null = saiu, e só escreve se havia motivo. Outro
+ * pedido salvo no meio da consulta não herda o motivo do anterior.
+ */
+export async function guardarMotivoDoFrete(tenantId: string, pedidoId: number, motivo: string | null): Promise<void> {
+  const mudanca = motivo === null ? SEM_MOTIVO : { quote_error: motivo, quote_error_at: new Date().toISOString() };
+  const linha = getSupabaseAdmin().from(TABLE).update(mudanca).eq("tenant_id", tenantId).eq("quote_order_id", pedidoId);
+  const { error } = await (motivo === null ? linha.not("quote_error", "is", null) : linha);
+  if (error) throw new Error(error.message);
 }
 
 /** O aviso criado na Yampi: id e segredo selado. A conexão volta a `ativa`. false = a conexão mudou no meio. */

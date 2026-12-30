@@ -4,7 +4,7 @@ import { beforeEach, test } from "node:test";
 import { ALIAS, CONEXAO_ID, ENV, TENANT, linhaDaConexao, servirYampi, type EstadoYampiFalso, type RespostaFalsa } from "@/test/yampi-falso";
 
 import { YampiErro } from "./api";
-import { cotarFreteYampi } from "./frete";
+import { cotarFreteYampi, NAO_ENTENDIDA } from "./frete";
 import type { ConexaoYampi } from "./tipos";
 
 let banco: Record<string, RespostaFalsa | RespostaFalsa[]> = {};
@@ -86,6 +86,7 @@ test("opção torta sai; nome e prazo têm teto; no máximo oito", async () => {
       [200, { data: Array.from({ length: 30 }, () => boa) }],
       [200, {}],
       [200, { data: null }],
+      [200, { data: {} }],
       [200, []],
     ],
   };
@@ -93,16 +94,38 @@ test("opção torta sai; nome e prazo têm teto; no máximo oito", async () => {
   const muitas = await cotar();
   assert.equal(muitas.length, 8);
   assert.ok(muitas[0].nome.length <= 60 && (muitas[0].prazo ?? "").length <= 40);
-  for (let i = 0; i < 3; i++) assert.deepEqual(await cotar(), []);
+  for (let i = 0; i < 4; i++) assert.deepEqual(await cotar(), []);
 });
 
-test("recusas e falhas: YampiErro com o status, uma chamada só, sem CEP nem pedido na mensagem", async () => {
+test("sem o `data` em volta, vale a resposta inteira", async () => {
+  yampi = { [ROTA]: [200, [{ service_name: "PAC", price: 23.5, delivery_time: 7 }]] };
+  assert.deepEqual(await cotar(), [{ nome: "PAC", preco: 23.5, prazo: "7 dias" }]);
+});
+
+test("a Yampi aceitou e nada se lê: não vira \"sem frete\", e o motivo é a forma, sem valor nenhum", async () => {
+  const casos: Array<[corpo: unknown, forma: string]> = [
+    [{ data: [{ service: "PAC", price: 23.5, cep: PEDIDO.cep }] }, "[{service:string,price:number,cep:string}]"],
+    [{ data: { quotes: [{ price: 1 }] } }, "{quotes:[{price:number}]}"],
+    [{ message: `CEP ${PEDIDO.cep}` }, "{message:string}"],
+    [{ data: "x" }, "string"],
+  ];
+  for (const [corpo, forma] of casos) {
+    yampi = { [ROTA]: [200, corpo] };
+    const e = await cotar().then(() => null, (erro: unknown) => erro);
+    assert.ok(e instanceof YampiErro);
+    assert.deepEqual([e.status, e.motivo], [NAO_ENTENDIDA, forma]);
+    assert.equal(e.message.includes(PEDIDO.cep), false);
+  }
+});
+
+test("recusas e falhas: YampiErro com o status, uma chamada só, sem CEP nem pedido na mensagem nem no motivo", async () => {
   for (const status of [404, 422, 500]) {
     estado.chamadasYampi.length = 0;
     yampi = { [ROTA]: [status, { message: `CEP ${PEDIDO.cep} pedido ${PEDIDO.pedidoId}` }] };
     const e = await cotar().then(() => null, (erro: unknown) => erro);
     assert.ok(e instanceof YampiErro && e.status === status, String(status));
-    assert.equal(/01001000|760000001/.test(e.message), false);
+    assert.equal(/01001000|760000001/.test(`${e.message} ${e.motivo}`), false);
+    assert.equal(e.motivo, status === 500 ? null : "CEP … pedido …");
     assert.equal(estado.chamadasYampi.length, 1);
   }
 });

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { ItemDoCarrinho } from "@/lib/stores/store-products";
 import { YampiErro } from "@/lib/yampi/api";
-import type { PedidoDeFrete } from "@/lib/yampi/frete";
+import { NAO_ENTENDIDA, type PedidoDeFrete } from "@/lib/yampi/frete";
 import type { ConexaoYampi } from "@/lib/yampi/tipos";
 
 import { modeloGrupoVip } from "../grupo-vip";
@@ -36,6 +36,9 @@ function mundo(o: Partial<DepsDoFrete> = {}) {
   const cotacoes: PedidoDeFrete[] = [];
   const lidas: string[] = [];
   const tetos: string[] = [];
+  /** O que ficou para depois da resposta, e o que cada tarefa gravou ao correr. */
+  const depois: Array<() => Promise<unknown>> = [];
+  const motivos: Array<[tenant: string, pedido: number, motivo: string | null]> = [];
   const memoria = criarMemoria();
   const deps: DepsDoFrete = {
     comBanco: () => true,
@@ -51,11 +54,14 @@ function mundo(o: Partial<DepsDoFrete> = {}) {
     conexao: async (t) => ({ tenantId: t, alias: `alias-${t}`, status: "ativa", userTokenSelado: "v1.um" }) as ConexaoYampi,
     pedidoDeReferencia: async () => PEDIDO,
     cotar: async (_c, p) => { cotacoes.push(p); return [OPCAO]; },
+    guardarMotivo: async (...m) => { motivos.push(m); },
+    depois: (tarefa) => { depois.push(tarefa); },
     memoria,
     agora: () => relogio,
     ...o,
   };
-  return { deps, cotacoes, lidas, tetos, memoria, passar: (ms: number) => { relogio += ms; } };
+  const correrDepois = async () => { for (const tarefa of depois.splice(0)) await tarefa(); };
+  return { deps, cotacoes, lidas, tetos, memoria, motivos, depois, correrDepois, passar: (ms: number) => { relogio += ms; } };
 }
 
 function pedido(corpo: object = {}, o: { host?: string; headers?: Record<string, string>; cru?: string } = {}): Request {
@@ -231,7 +237,7 @@ test("401 e 403 pausam a loja na hora, por 30 minutos; outra loja segue", async 
 
 test("um CEP recusado não desliga a loja: só ele fica guardado; três diferentes seguidos pausam 5 minutos", async (t) => {
   t.mock.method(console, "log", () => undefined);
-  for (const status of [400, 404, 422]) {
+  for (const status of [400, 404, 422, NAO_ENTENDIDA]) {
     const m = recusando();
     m.estado.erro = new YampiErro(status, "x");
     for (let i = 0; i < 4; i++) await m.vez("loja-a", "99999999");
@@ -296,6 +302,68 @@ test("429 pausa todas pelo tempo pedido; demora e 500 não pausam", async (t) =>
   assert.equal(m.estado.chamadas, 5);
 });
 
+test("por que a consulta não saiu fica guardado com a loja e o pedido dela; a que sai apaga", async (t) => {
+  t.mock.method(console, "log", () => undefined);
+  const m = recusando();
+  const casos: Array<[erro: Error | null, motivo: string | null]> = [
+    [new YampiErro(422, "x", null, "Pedido cancelado. [ABCD-1234]"), "HTTP 422: Pedido cancelado. [ABCD-1234]"],
+    [new YampiErro(404, "x"), "HTTP 404"],
+    [null, null],
+    [new YampiErro(NAO_ENTENDIDA, "x", null, "[{service:string}]"), "HTTP 200: [{service:string}]"],
+    [new YampiErro(0, "x"), "sem resposta"],
+    [new YampiErro(500, "x"), "HTTP 500"],
+  ];
+  for (const [erro, motivo] of casos) {
+    m.estado.erro = erro;
+    await m.vez();
+    assert.deepEqual(m.motivos, [], "quem pediu o frete não espera a gravação");
+    await m.correrDepois();
+    assert.deepEqual(m.motivos.splice(0), [[A, PEDIDO, motivo]]);
+  }
+  m.estado.erro = null;
+  await m.vez("loja-b");
+  await m.correrDepois();
+  assert.deepEqual(m.motivos.splice(0), [[B, PEDIDO, null]]);
+});
+
+test("frete que a Yampi aceita e não oferece também apaga o motivo", async (t) => {
+  t.mock.method(console, "log", () => undefined);
+  const m = mundo({ cotar: async () => [] });
+  await pedir(m);
+  await m.correrDepois();
+  assert.deepEqual(m.motivos, [[A, PEDIDO, null]]);
+});
+
+test("o motivo só muda com uma consulta de verdade, e o 401 e a falha daqui não são dela", async (t) => {
+  t.mock.method(console, "log", () => undefined);
+  for (const erro of [new YampiErro(401, "x"), new Error("x")]) {
+    const m = recusando();
+    m.estado.erro = erro;
+    await m.vez();
+    assert.equal(m.estado.chamadas, 1);
+    assert.equal(m.depois.length, 0);
+  }
+  const m = mundo();
+  await pedir(m);
+  await pedir(m);
+  assert.equal(m.depois.length, 1, "a resposta guardada não grava de novo");
+  const cheio = mundo({ limitar: async (id) => id.startsWith("frete-chamada") });
+  await pedir(cheio);
+  assert.equal(cheio.depois.length, 0);
+});
+
+test("gravar o motivo falhou, na hora ou depois: a resposta é a mesma, e a linha não diz o que era", async (t) => {
+  t.mock.method(console, "log", () => undefined);
+  const linhas: string[] = [];
+  t.mock.method(console, "warn", (...a: unknown[]) => { linhas.push(a.map(String).join(" ")); });
+  const doBanco = mundo({ guardarMotivo: async () => { throw new Error(`linha ${CEP}`); } });
+  assert.deepEqual(await pedir(doBanco), [200, { opcoes: [OPCAO] }]);
+  await doBanco.correrDepois();
+  const semDepois = mundo({ depois: () => { throw new Error("fora de um pedido"); } });
+  assert.deepEqual(await pedir(semDepois), [200, { opcoes: [OPCAO] }]);
+  assert.deepEqual(linhas, [`[frete] loja=${A} não guardou o motivo`, `[frete] loja=${A} não guardou o motivo`]);
+});
+
 test("teto da loja ou de todas: uma linha por minuto, sem CEP; o de IP não escreve", async (t) => {
   const linhas: string[] = [];
   t.mock.method(console, "log", (...a: unknown[]) => { linhas.push(a.join(" ")); });
@@ -323,6 +391,7 @@ test("uma linha de log por consulta de verdade; CEP e pedido só vão à Yampi",
     {},
     { cotar: async () => [] },
     { cotar: async () => { throw new YampiErro(422, `CEP ${CEP} pedido ${PEDIDO}`); } },
+    { cotar: async () => { throw new YampiErro(NAO_ENTENDIDA, `CEP ${CEP}`); } },
     { cotar: async () => { throw new YampiErro(429, `CEP ${CEP}`); } },
     { cotar: async () => { throw new YampiErro(0, `CEP ${CEP}`); } },
     { cotar: async () => { throw new Error(`CEP ${CEP} pedido ${PEDIDO}`); } },
@@ -332,7 +401,8 @@ test("uma linha de log por consulta de verdade; CEP e pedido só vão à Yampi",
     const m = mundo(caso);
     const res = await receberFrete(pedido(), m.deps);
     respostas.push(await res.text());
-    vistos.push(...m.tetos, ...m.memoria.cache.keys(), ...m.memoria.pausas.keys());
+    await m.correrDepois();
+    vistos.push(...m.tetos, ...m.memoria.cache.keys(), ...m.memoria.pausas.keys(), ...m.motivos.map(([, , motivo]) => String(motivo)));
   }
   const tudo = JSON.stringify([linhas, respostas, vistos]);
   assert.equal(tudo.includes(CEP), false);
@@ -342,6 +412,7 @@ test("uma linha de log por consulta de verdade; CEP e pedido só vão à Yampi",
     `[frete] loja=${A} resultado=ok opcoes=1 ms=T`,
     `[frete] loja=${A} resultado=sem_opcao opcoes=0 ms=T`,
     `[frete] loja=${A} resultado=recusou_422 opcoes=0 ms=T`,
+    `[frete] loja=${A} resultado=outro_formato opcoes=0 ms=T`,
     `[frete] loja=${A} resultado=limite opcoes=0 ms=T`,
     `[frete] loja=${A} resultado=demora opcoes=0 ms=T`,
     `[frete] loja=${A} resultado=erro opcoes=0 ms=T`,

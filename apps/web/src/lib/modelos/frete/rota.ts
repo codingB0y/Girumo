@@ -2,16 +2,17 @@ import "server-only";
 
 import { createHmac, randomBytes } from "node:crypto";
 
+import { after } from "next/server";
 import { z } from "zod";
 
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
 import { listarItensDoCarrinho } from "@/lib/stores/store-products";
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
-import { lerPedidoDeFrete } from "@/lib/stores/yampi-conexoes";
+import { guardarMotivoDoFrete, lerPedidoDeFrete } from "@/lib/stores/yampi-conexoes";
 import { YampiErro } from "@/lib/yampi/api";
 import { conexaoYampiAtiva } from "@/lib/yampi/conexao";
-import { cotarFreteYampi, type OpcaoDeFrete, type PedidoDeFrete } from "@/lib/yampi/frete";
+import { cotarFreteYampi, NAO_ENTENDIDA, type OpcaoDeFrete, type PedidoDeFrete } from "@/lib/yampi/frete";
 
 import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, paginaPublicada } from "../cache";
 import { erro, json, lerPedidoDaPorta, lojaQueVende, MINUTO, type DepsDaPorta } from "../porta-da-venda";
@@ -30,6 +31,9 @@ import { conferirSacola, esquemaDoPedido } from "../sacola/conferir";
  *
  * Quem pede é anônimo, e o CEP é dele: uma recusa que pode ser do CEP guarda só aquela consulta. A loja para na
  * recusa da credencial (401, 403) ou depois de três consultas diferentes recusadas sem um acerto no meio.
+ *
+ * Por que a última consulta não saiu fica na conexão da loja (`quote_error`), nas palavras da Yampi já limpas; a que sai
+ * apaga. É gravado depois da resposta.
  */
 
 const VALIDADE_MS = 30 * MINUTO;
@@ -68,6 +72,8 @@ const DEPS = {
   conexao: conexaoYampiAtiva,
   pedidoDeReferencia: lerPedidoDeFrete,
   cotar: cotarFreteYampi,
+  guardarMotivo: guardarMotivoDoFrete,
+  depois: (tarefa: () => Promise<unknown>): void => after(tarefa),
   memoria: criarMemoria(),
   agora: () => Date.now(),
 };
@@ -110,6 +116,16 @@ function guardar(deps: DepsDoFrete, chave: string, opcoes: OpcaoDeFrete[]): void
   cache.set(chave, { opcoes, ate: deps.agora() + VALIDADE_MS });
 }
 
+/** Corre depois da resposta e nunca muda ela. A linha é fixa: o erro do banco pode trazer o que se ia gravar. */
+function contarMotivo(deps: DepsDoFrete, tenantId: string, pedidoId: number, motivo: string | null): void {
+  const naoGuardou = () => console.warn(`[frete] loja=${tenantId} não guardou o motivo`);
+  try {
+    deps.depois(() => deps.guardarMotivo(tenantId, pedidoId, motivo).catch(naoGuardou));
+  } catch {
+    naoGuardou();
+  }
+}
+
 type Consulta = {
   tenantId: string;
   chave: string;
@@ -123,20 +139,25 @@ async function cotarUmaVez(deps: DepsDoFrete, { tenantId, chave, alvo, conexao, 
   const { memoria } = deps;
   const inicio = deps.agora();
   const anotar = (resultado: string, opcoes: number) => registrar(tenantId, resultado, opcoes, deps.agora() - inicio);
+  const contar = (motivo: string | null) => contarMotivo(deps, tenantId, pedido.pedidoId, motivo);
   try {
     const opcoes = await deps.cotar(conexao, pedido);
     anotar(opcoes.length ? "ok" : "sem_opcao", opcoes.length);
     memoria.recusas.delete(alvo);
     guardar(deps, chave, opcoes);
+    contar(null);
     return opcoes;
   } catch (e) {
-    // Só o status: a mensagem de um erro pode trazer o CEP ou o pedido.
+    // Só o status e o motivo já limpo: a mensagem de um erro pode trazer o CEP ou o pedido.
     const status = e instanceof YampiErro ? e.status : null;
+    const motivo = e instanceof YampiErro ? e.motivo : null;
+    // O 401 já está dito na própria conexão.
+    if (status !== null && status !== 401) contar(status === 0 ? "sem resposta" : `HTTP ${status}${motivo ? `: ${motivo}` : ""}`);
     if (status === 429) {
       const espera = (e as YampiErro).retryAfterMs ?? MINUTO;
       memoria.pausas.set(TODAS, deps.agora() + Math.min(espera, PAUSA_MAXIMA_MS));
       anotar("limite", 0);
-    } else if (status !== null && status >= 400 && status < 500) {
+    } else if (status === NAO_ENTENDIDA || (status !== null && status >= 400 && status < 500)) {
       if (status === 401 || status === 403) memoria.pausas.set(alvo, deps.agora() + PAUSA_DA_CREDENCIAL_MS);
       else {
         guardar(deps, chave, []);
@@ -147,7 +168,7 @@ async function cotarUmaVez(deps: DepsDoFrete, { tenantId, chave, alvo, conexao, 
           memoria.recusas.delete(alvo);
         }
       }
-      anotar(`recusou_${status}`, 0);
+      anotar(status === NAO_ENTENDIDA ? "outro_formato" : `recusou_${status}`, 0);
     } else {
       anotar(status === 0 ? "demora" : "erro", 0);
     }

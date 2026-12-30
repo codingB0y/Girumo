@@ -885,3 +885,7 @@ apps/web/supabase/migrations/20261228150000_envio_sem_confirmacao.sql
 # [Convite da loja]
 # 28/12: a ficha em public.users de quem ganhou a loja pelo admin, que nunca nascia. So insert do que falta: a baseline nao muda (conta: infra/tests/ficha-de-quem-ganhou-a-loja-check.sql).
 apps/web/supabase/migrations/20261228220000_ficha_de_quem_ganhou_a_loja.sql
+
+# [Jornada F32]
+# 30/12: por que o frete nao saiu (ultima consulta recusada pela Yampi), na conexao da loja (conta: infra/tests/jornada-frete-check.sql).
+apps/web/supabase/migrations/20261230020000_motivo_do_frete.sql
