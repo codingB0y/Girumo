@@ -10,9 +10,9 @@ import { lerMarca } from "./marca";
 import { modeloOferta } from "./oferta";
 import { modeloProduto } from "./produto";
 import { modeloQuiz } from "./quiz";
-import { MODELOS_PRONTOS } from "./registro";
 import { conferirSacola } from "./sacola/conferir";
 import { modeloDeTeste } from "./teste/modelo-de-teste";
+import { modeloTexto } from "./texto";
 import type { Campo, Conteudo, ItemDeLista, Modelo, PapelDosProdutos } from "./tipos";
 
 const P = (nome: string, o: Partial<SituacaoDoProduto> = {}): SituacaoDoProduto => ({ nome, aparece: true, temEstoque: true, temLink: true, ...o });
@@ -311,16 +311,15 @@ test("um cartão por produto: vários tamanhos sem página de produto vão para 
     "Sem link de pagamento: “Conjunto”. Sem o WhatsApp da loja cadastrado, o botão abre o chat da página ou, sem chat, aparece como “Indisponível”.");
 });
 
-test("frete sem pedido de teste: avisa em toda página que pede o CEP, só nela, e depois do que é da página", () => {
-  for (const { modelo } of Object.values(MODELOS_PRONTOS)) {
-    // A marca acompanha o script: é ele que pergunta o frete.
-    assert.equal(Boolean(modelo.mostraFrete), Boolean(modelo.script?.includes("/api/p/site/frete")), modelo.id);
-    const pagina = { modelo, conteudo: modelo.exemplo, escondidas: [] };
-    const antes = avisosDaPublicacao(pagina, DADOS);
-    assert.deepEqual(avisosDaPublicacao(pagina, { ...DADOS, freteParado: false }), antes, modelo.id);
-    const depois = avisosDaPublicacao(pagina, { ...DADOS, freteParado: true });
-    assert.deepEqual(depois.slice(0, antes.length), antes, modelo.id);
-    assert.deepEqual(depois.slice(antes.length).map((a) => [a.campo, a.link?.href]),
-      modelo.mostraFrete ? [["frete", "/painel/configuracoes?secao=integracoes#yampi-frete"]] : [], modelo.id);
+test("página de texto sem link nas políticas da loja: avisa por último, e só ela", () => {
+  const conteudo: Conteudo = { ...modeloTexto.exemplo, topo_destino: { tipo: "pagina", caminho: "/rascunho" } };
+  const avisos = (politicas: string[] | undefined, modelo = modeloTexto) =>
+    avisosDaPublicacao({ modelo, conteudo: modelo === modeloTexto ? conteudo : modelo.exemplo, escondidas: [] }, { ...DADOS, pagina: "/no-ar", politicas });
+  assert.deepEqual(avisos([]).map((a) => [a.campo, a.link?.href]), [["topo_destino", undefined], ["politica", "/painel/pages/site/dados"]]);
+  assert.match(avisos(["/outra"])[1]!.texto, /escreva \/no-ar no link\.$/);
+  // O caminho, um endereço antigo dele ou o endereço inteiro levam à página. Fora da publicação não se sabe, e não se diz nada.
+  for (const politicas of [["/outra", "/no-ar"], ["/antiga"], ["https://loja-exemplo.com.br/no-ar"], undefined]) {
+    assert.deepEqual(avisos(politicas).map((a) => a.campo), ["topo_destino"], String(politicas));
   }
+  assert.deepEqual(avisos([], modeloOferta), []);
 });

@@ -80,7 +80,7 @@ export async function salvarConexaoYampi(
     last_check_at: null,
     ...SEM_MOTIVO,
   };
-  // O pedido de teste do frete é de uma conta Yampi: trocou de conta (outro alias), ele sai no mesmo upsert.
+  // O pedido do frete é de uma conta Yampi: trocou de conta (outro alias), ele sai no mesmo upsert.
   const antes = await lerConexaoYampi(tenantId);
   if (antes && antes.alias !== d.alias) Object.assign(linha, { quote_order_id: null, quote_checked_at: null });
   const { data, error } = await getSupabaseAdmin().from(TABLE).upsert(linha, { onConflict: "tenant_id" }).select(COLS);
@@ -116,10 +116,6 @@ export async function atualizarMesmaConexaoYampi(
     webhook_id?: string;
     webhook_secret?: string;
     events?: string[];
-    quote_order_id?: number | null;
-    quote_checked_at?: string | null;
-    quote_error?: null;
-    quote_error_at?: null;
   },
 ): Promise<boolean> {
   if (!userTokenSelado) return false;
@@ -135,8 +131,8 @@ export async function atualizarMesmaConexaoYampi(
 }
 
 /**
- * O pedido de teste (já cancelado) com que a loja deixa o site calcular o frete. Fica fora de `ConexaoYampi`: só o
- * frete o lê. null = a loja não informou.
+ * O pedido com que o site pergunta o frete à Yampi. Nenhuma tela o grava desde o F33: ela recusa o de teste, já cancelado,
+ * que era o único aceito aqui. Fica fora de `ConexaoYampi`: só o frete o lê. null = não há.
  */
 export async function lerPedidoDeFrete(tenantId: string): Promise<number | null> {
   const { data, error } = await getSupabaseAdmin().from(TABLE).select("quote_order_id").eq("tenant_id", tenantId).limit(1);
@@ -146,32 +142,9 @@ export async function lerPedidoDeFrete(tenantId: string): Promise<number | null>
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-/** A Yampi está conectada e falta o pedido de teste: as páginas da loja pedem o CEP e não calculam o frete. */
-export async function faltaPedidoDeFrete(tenantId: string): Promise<boolean> {
-  const { data, error } = await getSupabaseAdmin().from(TABLE).select("tenant_id").eq("tenant_id", tenantId).in("status", VIVAS).is("quote_order_id", null).limit(1);
-  if (error) throw new Error(error.message);
-  return (data ?? []).length > 0;
-}
-
-/** Quando o pedido de teste foi conferido; null = não há pedido salvo. */
-export async function lerFreteConferidoEm(tenantId: string): Promise<string | null> {
-  const { data, error } = await getSupabaseAdmin().from(TABLE).select("quote_checked_at").eq("tenant_id", tenantId).limit(1);
-  if (error) throw new Error(error.message);
-  return (data as Array<{ quote_checked_at: string | null }> | null)?.[0]?.quote_checked_at ?? null;
-}
-
-/** Grava (ou limpa, com null) o pedido de teste; o motivo da recusa era do outro. false = a conexão mudou no meio. */
-export function salvarPedidoDeFrete(tenantId: string, userTokenSelado: string | null, pedidoId: number | null): Promise<boolean> {
-  return atualizarMesmaConexaoYampi(tenantId, userTokenSelado, {
-    quote_order_id: pedidoId,
-    quote_checked_at: pedidoId === null ? null : new Date().toISOString(),
-    ...SEM_MOTIVO,
-  });
-}
-
 /**
- * Por que a última consulta de frete com aquele pedido de teste não saiu; null = saiu, e só escreve se havia motivo. Outro
- * pedido salvo no meio da consulta não herda o motivo do anterior.
+ * Por que a última consulta de frete com aquele pedido não saiu; null = saiu, e só escreve se havia motivo. Outro pedido
+ * salvo no meio da consulta não herda o motivo do anterior.
  */
 export async function guardarMotivoDoFrete(tenantId: string, pedidoId: number, motivo: string | null): Promise<void> {
   const mudanca = motivo === null ? SEM_MOTIVO : { quote_error: motivo, quote_error_at: new Date().toISOString() };

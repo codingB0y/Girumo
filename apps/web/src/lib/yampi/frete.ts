@@ -8,9 +8,10 @@ import type { ConexaoYampi } from "./tipos";
 /**
  * A consulta de frete (M9b). É a peça trocável: o resto do frete só conhece `PedidoDeFrete` e `OpcaoDeFrete`.
  *
- * `POST /logistics/shipping-costs` recalcula o frete de um pedido que existe: `pedidoId` é o pedido de teste,
- * cancelado, que a própria loja informou, nunca o de uma cliente. Da resposta só saem nome, preço e prazo, campo a
- * campo: o resto não passa daqui, e de uma recusa só passa o motivo limpo (`motivo.ts`).
+ * `POST /logistics/shipping-costs` recalcula o frete de um pedido que existe: `pedidoId` é um pedido da própria loja, nunca
+ * o de uma cliente. **Sem uso hoje:** a Yampi recusa pedido cancelado (P10, 30/12/2026), e nenhuma loja tem outro salvo. Da
+ * resposta só saem nome, preço e prazo, campo a campo: o resto não passa daqui, e de uma recusa só passa o motivo limpo
+ * (`motivo.ts`).
  */
 
 export type OpcaoDeFrete = { nome: string; preco: number; prazo: string | null };

@@ -565,7 +565,6 @@ const produtos = (id: string, nome: string, max: number): Campo => ({ id, nome, 
 export const modeloLoja: Modelo = {
   id: "loja",
   mostraBrinde: true,
-  mostraFrete: true,
   versao: 1,
   nome: "Loja",
   descricao: "A loja com prateleiras de produtos, sacola e pagamento",

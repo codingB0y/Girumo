@@ -117,7 +117,7 @@ const FRASES: readonly { grupo: string; texto: string; recurso: PlanFeature }[] 
   { grupo: "Vendas", texto: "Venda e origem no e-mail de segunda", recurso: "journey" },
   { grupo: "Site", texto: "11 modelos: loja, produto, catálogo, quiz, oferta, blog", recurso: "full_site" },
   { grupo: "Site", texto: "Chat que pergunta antes da vendedora", recurso: "chat" },
-  { grupo: "Site", texto: "Com a Yampi: sacola, aviso de esgotado e, depois de um pedido de teste, o frete", recurso: "full_site" },
+  { grupo: "Site", texto: "Com a Yampi: sacola e aviso de esgotado", recurso: "full_site" },
   { grupo: "Site", texto: "Teste de dois títulos ou botões", recurso: "full_site" },
   { grupo: "Site", texto: "Seu domínio, seu ícone e seu título no Google", recurso: "full_site" },
   { grupo: "Site", texto: "Aviso de cookies já ligado nas suas páginas", recurso: "full_site" },

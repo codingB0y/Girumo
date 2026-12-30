@@ -3,7 +3,7 @@ import { beforeEach, test } from "node:test";
 
 import { ENV, TENANT, linhaDaConexao, servirYampi, type EstadoYampiFalso, type RespostaFalsa } from "@/test/yampi-falso";
 
-import { guardarMotivoDoFrete, lerPedidoDeFrete, salvarConexaoYampi, salvarPedidoDeFrete } from "./yampi-conexoes";
+import { guardarMotivoDoFrete, lerPedidoDeFrete, salvarConexaoYampi } from "./yampi-conexoes";
 
 let banco: Record<string, RespostaFalsa | RespostaFalsa[]> = {};
 const estado: EstadoYampiFalso = { papel: () => "owner", banco: () => banco, yampi: () => ({}), chamadas: [], chamadasYampi: [], linhaDoTempo: [] };
@@ -24,20 +24,6 @@ test("lê o pedido de referência só da própria loja; bigint em texto vira nú
   assert.equal(await lerPedidoDeFrete(TENANT), null);
   assert.equal(await lerPedidoDeFrete(TENANT), null);
   assert.equal(estado.chamadas[0].url.searchParams.get("tenant_id"), `eq.${TENANT}`);
-});
-
-test("salvar filtra loja, token e conexão viva; limpar apaga os dois campos, e o motivo da recusa sai nos dois casos", async () => {
-  banco = { [`PATCH ${ROTA}`]: [[200, [{ tenant_id: TENANT }]], [200, []]] };
-  assert.equal(await salvarPedidoDeFrete(TENANT, "v1.a.b.c", 760000001), true);
-  assert.equal(await salvarPedidoDeFrete(TENANT, "v1.a.b.c", null), false);
-  const [um, dois] = patches();
-  assert.equal(um.url.searchParams.get("tenant_id"), `eq.${TENANT}`);
-  assert.equal(um.url.searchParams.get("user_token"), "eq.v1.a.b.c");
-  assert.match(um.url.searchParams.get("status") ?? "", /^in\./);
-  assert.equal((um.corpo as { quote_order_id: number }).quote_order_id, 760000001);
-  assert.ok((um.corpo as { quote_checked_at: string }).quote_checked_at);
-  assert.deepEqual([(um.corpo as Record<string, unknown>).quote_error, (um.corpo as Record<string, unknown>).quote_error_at], [null, null]);
-  assert.deepEqual(dois.corpo, { quote_order_id: null, quote_checked_at: null, quote_error: null, quote_error_at: null });
 });
 
 test("o motivo da recusa: só na loja e no pedido que foi consultado; o acerto só escreve se havia um", async () => {
