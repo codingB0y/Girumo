@@ -6,7 +6,7 @@ import { salvarPedidoDeFrete } from "@/lib/stores/yampi-conexoes";
 
 import { yampiGet, YampiErro } from "./api";
 import { conexaoYampiAtiva } from "./conexao";
-import { cotarFreteYampi } from "./frete";
+import { cotarFreteYampi, NAO_ENTENDIDA } from "./frete";
 import type { ConexaoYampi } from "./tipos";
 
 /**
@@ -72,6 +72,7 @@ async function acharPedido(conexao: ConexaoYampi, digitado: string): Promise<num
 function falhaDaYampi(e: unknown): FalhaDoPedido {
   if (!(e instanceof YampiErro)) throw e;
   if (e.status === 401) return "credencial";
+  if (e.status === NAO_ENTENDIDA) return "sem_opcao";
   return e.status === 0 || e.status === 429 || e.status >= 500 ? "yampi_fora" : "recusou";
 }
 

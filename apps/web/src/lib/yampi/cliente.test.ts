@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { criarClienteYampi, YampiErro, type OpcoesClienteYampi } from "./cliente";
+import { criarClienteYampi, YampiErro, type ClienteYampi, type OpcoesClienteYampi, type OpcoesDaChamada } from "./cliente";
 
 const TOKEN = ["Zk3pQ9vL2x", "W8cR5tN7mB4y"].join(""); // em pedaços: o scan de secrets
 const CHAVE_SECRETA = ["h6jD1fG0aS", "e2uV7oK9nT3q"].join("");
@@ -125,6 +125,25 @@ test("o erro nunca carrega token, chave nem o corpo da resposta, e a mensagem n�
   assert.ok(erro500 instanceof YampiErro);
   assert.doesNotMatch(erro500.message, /fulana/);
   assert.match(erro500.message, /HTTP 500 em \/orders$/);
+});
+
+test("comMotivo: a recusa traz o que a Yampi disse, já limpo; a mensagem segue fixa, e sem pedir não vem nada", async () => {
+  const recusa = () => json({ message: "Pedido 760000001 não encontrado. [ABCD-1234]" }, 422);
+  const recusado = (c: ClienteYampi, opcoes?: OpcoesDaChamada) => c.post("/logistics/shipping-costs", {}, opcoes).catch((e: unknown) => e as YampiErro);
+  const com = (await recusado(cliente([recusa()]).c, { comMotivo: true })) as YampiErro;
+  assert.deepEqual([com.status, com.motivo], [422, "Pedido … não encontrado. [ABCD-1234]"]);
+  assert.equal(com.message, "Yampi: HTTP 422 em /logistics/shipping-costs");
+  const sem = (await recusado(cliente([recusa()]).c)) as YampiErro;
+  assert.deepEqual([sem.status, sem.motivo], [422, null]);
+});
+
+test("comMotivo: corpo que não chega ou passa do teto não muda a recusa", async () => {
+  const cortado = new Response(new ReadableStream({ pull(c) { c.error(new Error("caiu")); } }), { status: 404 });
+  for (const res of [cortado, json({ message: "x".repeat(20_000) }, 404), new Response(null, { status: 404 })]) {
+    const e = await cliente([res]).c.post("/logistics/shipping-costs", {}, { comMotivo: true }).catch((x: unknown) => x as YampiErro);
+    assert.ok(e instanceof YampiErro);
+    assert.deepEqual([e.status, e.motivo], [404, null]);
+  }
 });
 
 test("post manda JSON; apagar aceita 204; resposta que não é JSON vira YampiErro 502", async () => {

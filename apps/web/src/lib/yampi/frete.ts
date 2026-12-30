@@ -1,6 +1,7 @@
 import "server-only";
 
-import { yampiPost } from "./api";
+import { yampiPost, YampiErro } from "./api";
+import { formaDe } from "./motivo";
 import { nomeDoServico } from "./nome-do-servico";
 import type { ConexaoYampi } from "./tipos";
 
@@ -9,7 +10,7 @@ import type { ConexaoYampi } from "./tipos";
  *
  * `POST /logistics/shipping-costs` recalcula o frete de um pedido que existe: `pedidoId` é o pedido de teste,
  * cancelado, que a própria loja informou, nunca o de uma cliente. Da resposta só saem nome, preço e prazo, campo a
- * campo: o resto (e o corpo de um erro) não passa daqui.
+ * campo: o resto não passa daqui, e de uma recusa só passa o motivo limpo (`motivo.ts`).
  */
 
 export type OpcaoDeFrete = { nome: string; preco: number; prazo: string | null };
@@ -53,9 +54,17 @@ function opcao(v: unknown): OpcaoDeFrete[] {
   return nome && preco !== null ? [{ nome, preco: Math.round(preco * 100) / 100, prazo: prazo(o.delivery_time, o.formated_delivery_time) }] : [];
 }
 
-/** Da mais barata para a mais cara. Lança `YampiErro` (0 = sem resposta no prazo). Lista vazia = a Yampi não ofereceu frete. */
+/** Status do `YampiErro` de quando a Yampi aceitou a consulta e nada do que veio se lê: o formato é outro (vai no `motivo`). */
+export const NAO_ENTENDIDA = 200;
+
+const vazio = (v: unknown) => !v || (typeof v === "object" && Object.keys(v).length === 0);
+
+/**
+ * Da mais barata para a mais cara. Lança `YampiErro` (0 = sem resposta no prazo), com o `motivo` na recusa. Lista vazia =
+ * a Yampi não ofereceu frete.
+ */
 export async function cotarFreteYampi(conexao: ConexaoYampi, p: PedidoDeFrete): Promise<OpcaoDeFrete[]> {
-  const resposta = await yampiPost<{ data?: unknown } | null>(
+  const resposta = await yampiPost<unknown>(
     conexao,
     "/logistics/shipping-costs",
     {
@@ -65,8 +74,13 @@ export async function cotarFreteYampi(conexao: ConexaoYampi, p: PedidoDeFrete): 
       skus_ids: p.itens.map((i) => Number(i.sku)),
       quantities: p.itens.map((i) => i.quantidade),
     },
-    { prazoMs: PRAZO_MS },
+    { prazoMs: PRAZO_MS, comMotivo: true },
   );
-  const data = resposta?.data;
-  return (Array.isArray(data) ? data : [data]).flatMap(opcao).sort((a, b) => a.preco - b.preco).slice(0, OPCOES_MAX);
+  // A documentação mostra `{ data }`; sem ele, vale a resposta inteira.
+  const conteudo = resposta && typeof resposta === "object" && "data" in resposta ? resposta.data : resposta;
+  const opcoes = (Array.isArray(conteudo) ? conteudo : [conteudo]).flatMap(opcao);
+  if (opcoes.length === 0 && !vazio(conteudo)) {
+    throw new YampiErro(NAO_ENTENDIDA, "Yampi: resposta de frete em outro formato", null, formaDe(conteudo));
+  }
+  return opcoes.sort((a, b) => a.preco - b.preco).slice(0, OPCOES_MAX);
 }

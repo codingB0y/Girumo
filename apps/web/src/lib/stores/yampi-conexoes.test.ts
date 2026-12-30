@@ -81,7 +81,7 @@ test("salvarConexaoYampi: upsert por tenant_id, status aviso_desativado, aviso e
   assert.equal(pedidos[1].url.searchParams.get("on_conflict"), "tenant_id");
   assert.deepEqual(corpo(1), {
     tenant_id: "loja-a", alias: "loja-exemplo", user_token: "v1.t", user_secret_key: "v1.k", status: "aviso_desativado",
-    webhook_id: null, webhook_secret: null, last_error: null, last_check_at: null,
+    webhook_id: null, webhook_secret: null, last_error: null, last_check_at: null, quote_error: null, quote_error_at: null,
   });
   assert.equal(c.id, LINHA.id);
 });
