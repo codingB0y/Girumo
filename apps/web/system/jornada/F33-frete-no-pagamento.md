@@ -1,6 +1,6 @@
 # Jornada F33: o frete fica na tela de pagamento
 
-A Girumo não calcula mais o frete pela Yampi em loja nenhuma, e para de pedir à loja um pedido de teste que a Yampi recusa.
+A Girumo não calcula o frete pela Yampi em loja nenhuma, e para de pedir à loja um pedido de teste que a Yampi recusa.
 
 ## Contrato
 
@@ -13,7 +13,7 @@ A Girumo não calcula mais o frete pela Yampi em loja nenhuma, e para de pedir �
 - Banco: nada muda. As colunas `quote_*` de `yampi_connections` ficam, vazias em toda loja.
 
 O cartão da Yampi diz a toda loja conectada: "A Girumo não calcula o frete pelo CEP: quem compra vê o valor na tela de
-pagamento da Yampi." A página de venda e a troca de plano param de prometer o frete.
+pagamento da Yampi." A troca de plano, no painel, para de prometer o frete (as páginas de venda nunca prometeram).
 
 ## Passagem
 
