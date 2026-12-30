@@ -517,6 +517,38 @@ test("visita depois do dia da venda não serve de origem", async () => {
   assert.equal(writes().length, 0);
 });
 
+test("visita de depois da compra, no mesmo dia, não serve de origem: vale a hora da venda ou a do pagamento, a que vier antes", async () => {
+  const l = loja();
+  // A visita começou há 3 horas.
+  visitante(l, "7k3f2");
+  const paga = (paid_at: string | null) => {
+    const id = pedido(l, { source: "bling", created_by: null, created_at: hoursAgo(1) });
+    table("journey_sales").push({ id: randomUUID(), tenant_id: l.id, order_id: id, person_id: null, forgotten_at: null, paid_at });
+    return id;
+  };
+  for (const id of [pedido(l, { created_at: hoursAgo(5) }), paga(hoursAgo(4))]) {
+    const res = await marcar(id, l.dono, { codigo: "7K3F2" });
+    assert.equal(res.status, 409);
+    assert.deepEqual(await res.json(), { error: "Essa visita é de depois da venda: não foi ela que trouxe essa compra." });
+  }
+  assert.equal(writes().length, 0);
+  // Paga depois da visita, ou sem a hora do pagamento: liga.
+  for (const id of [paga(hoursAgo(2)), paga(null)]) assert.equal((await marcar(id, l.dono, { codigo: "7K3F2" })).status, 200);
+  sempreNaLoja(l);
+});
+
+test("venda que só tem o dia (12:00 em ponto de São Paulo) aceita a visita da noite desse dia, e não a do dia seguinte", async () => {
+  const l = loja();
+  const dia = (n: number) => new Date(Date.now() - n * 24 * 3_600_000 - 3 * 3_600_000).toISOString().slice(0, 10);
+  const as = (d: string, hora: string) => new Date(`${d}T${hora}-03:00`).toISOString();
+  const id = visitante(l, "7k3f2");
+  for (const v of table("journey_visits")) if (v.visitor_id === id) Object.assign(v, { started_at: as(dia(2), "20:00:00"), last_at: as(dia(2), "20:10:00") });
+
+  assert.equal((await marcar(pedido(l, { created_at: as(dia(3), "12:00:00") }), l.dono, { codigo: "7K3F2" })).status, 409);
+  assert.equal(writes().length, 0);
+  assert.equal((await marcar(pedido(l, { created_at: as(dia(2), "12:00:00") }), l.dono, { codigo: "7K3F2" })).status, 200);
+});
+
 test("código de outro cadastro não vira \"ligado\": 409 e nada é escrito na venda", async () => {
   const l = loja();
   const id = visitante(l, "7k3f2");

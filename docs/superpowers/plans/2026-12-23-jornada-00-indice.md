@@ -316,7 +316,7 @@ Na loja com o número do atendimento ligado (W2), o servidor manda `conversa` no
 | `interesse` | `did` tem `produto`, `video`, `chat`, `sacola`, `frete`, `checkout`, `whatsapp` ou `conversa` |
 | `contato` | a pessoa tem chave de telefone ou e-mail |
 | `grupo_entrada` | `leads.entered_at` do mesmo telefone, da visita até 7 dias depois (o relatório de hoje conta do cadastro; aqui é da visita, porque nem todo mundo se cadastra) |
-| `pedido`, `pago` | venda da pessoa com data dentro do período, não cancelada (ou `paga`), com visita dela no funil antes do fim do dia da venda e dentro da janela |
+| `pedido`, `pago` | venda da pessoa com data dentro do período, não cancelada (ou `paga`), com visita dela no funil até a hora da venda (V8) e dentro da janela |
 
 Sai de `did`, e não de `journey_events`, porque o evento é apagado em 90 dias e o relatório vai a 400.
 
@@ -628,7 +628,8 @@ export type Credito = {
   anuncio: string | null; anuncioId: string | null; palavra: string | null; pagina: string | null;
 };
 export type VendaParaCredito = {
-  em: Date; primeiraCompra: boolean; visitas: VisitaParaCredito[];
+  em: Date; pagaEm: Date | null;                                 // a hora do pagamento, que só a Yampi diz (V8)
+  primeiraCompra: boolean; visitas: VisitaParaCredito[];
   entradaNoGrupo: { em: Date; grupo: string } | null;
   estavaNoGrupo: boolean;                                        // pela lista de membros, sem a data da entrada (V5)
   declarada: string | null;
@@ -637,9 +638,11 @@ export type VendaParaCredito = {
 export function creditos(v: VendaParaCredito, janelaDias: number): { ultimo: Credito; primeiro: Credito };
 ```
 
-- **último**: a visita mais nova com `tipo` diferente de `direto`, do começo da janela até o fim do dia do pedido; só
-  havendo direta, a direta mais nova.
+- **último**: a visita mais nova com `tipo` diferente de `direto`, do começo da janela até a hora do pedido; só havendo
+  direta, a direta mais nova.
 - **primeiro**: a visita mais antiga da pessoa que não seja direta, sem janela; só havendo direta, a direta mais antiga.
+- **Até a hora do pedido**, nos dois (V8): a dele ou a do pagamento, a que vier antes, com 5 minutos de folga; o pedido que
+  só tem o dia vale até o fim dele. O funil faz a mesma conta no banco, em `journey_rel_sale_visits`.
 - **Sem visita, a mesma escada nos dois:** recompra (herda origem e certeza da primeira compra, se ela tem origem) →
   grupo (entrou antes do pedido) → declarada → grupo (já estava nele no dia da compra, V5) → nenhuma. Recompra com visita
   dentro da janela credita a visita.

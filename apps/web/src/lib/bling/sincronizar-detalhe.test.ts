@@ -53,7 +53,7 @@ function jornada(f: BlingFalso, o: { ligada?: boolean; codigos?: Record<string, 
 
 /** Pedidos à espera na loja (o primeiro é o mais novo) e o detalhe que o Bling devolve de cada um. */
 function esperar(f: BlingFalso, m: Mundo, pedidos: (Partial<VendaSemDetalhe> & { pedido: number })[], detalhe: (id: number) => Response = (id) => json(200, { data: { id, itens: [] } }), loja = LOJA): void {
-  m.esperando.set(loja, [...(m.esperando.get(loja) ?? []), ...pedidos.map((p) => ({ em: new Date(AGORA - HORA), numeroNaYampi: null, numeroNoBling: null, jaTinhaCodigo: false, ...p }))]);
+  m.esperando.set(loja, [...(m.esperando.get(loja) ?? []), ...pedidos.map((p) => ({ em: new Date(AGORA - HORA), pagaEm: null, numeroNaYampi: null, numeroNoBling: null, jaTinhaCodigo: false, ...p }))]);
   for (const { pedido } of pedidos) f.bling.forcadas.push({ caminho: new RegExp(`^/pedidos/vendas/${pedido}$`), vezes: Infinity, resposta: () => detalhe(pedido) });
 }
 
@@ -219,7 +219,7 @@ test("401 no detalhe: renova uma vez pela rodada, e o par novo vai para o banco"
   const m = jornada(f);
   const passo = f.deps.detalhes;
   f.deps.detalhes = (...a) => { f.bling.aceitos = new Set(); return passo(...a); };
-  m.esperando.set(LOJA, [{ pedido: 5001, em: new Date(AGORA), numeroNaYampi: null, numeroNoBling: null, jaTinhaCodigo: false }]);
+  m.esperando.set(LOJA, [{ pedido: 5001, em: new Date(AGORA), pagaEm: null, numeroNaYampi: null, numeroNoBling: null, jaTinhaCodigo: false }]);
   f.bling.pedidos.set(5001, pedidoDoBling(5001));
   const versao = f.conexao!.tokenVersion;
   const { r } = await rodar(f);
@@ -234,7 +234,7 @@ test("renovação que falha no detalhe: o resultado não conta falha, e o pedido
   const m = jornada(f);
   const passo = f.deps.detalhes;
   f.deps.detalhes = (...a) => { f.bling.aceitos = new Set(); f.bling.oauth = () => json(500, {}); return passo(...a); };
-  m.esperando.set(LOJA, [{ pedido: 5001, em: new Date(AGORA), numeroNaYampi: null, numeroNoBling: null, jaTinhaCodigo: false }]);
+  m.esperando.set(LOJA, [{ pedido: 5001, em: new Date(AGORA), pagaEm: null, numeroNaYampi: null, numeroNoBling: null, jaTinhaCodigo: false }]);
   const { r } = await rodar(f);
   assert.deepEqual([r.falhas, r.parou], [0, undefined]);
   assert.deepEqual(m.estado().falhas, []);
@@ -334,12 +334,28 @@ test("duas lojas com o mesmo pedido e o mesmo código: cada uma só mexe no seu"
   assert.deepEqual([m.estados.get(LOJA)?.com_codigo, m.estados.get(OUTRA)?.com_codigo], [0, 1]);
 });
 
-test("a visita vale até o fim do dia do pedido em São Paulo", async () => {
+test("a visita vale até a hora do pedido; pago antes, até o pagamento; pedido que só tem o dia, até o fim dele", async () => {
   const f = criarBlingFalso();
   const m = jornada(f);
-  esperar(f, m, [{ pedido: 5001, em: new Date("2026-10-11T01:30:00Z") }], (id) => json(200, { data: { id, observacoesInternas: "(7K3F2)" } }));
+  esperar(f, m, [
+    { pedido: 5001, em: new Date("2026-10-11T01:30:00Z") },
+    { pedido: 5002, em: new Date("2026-10-11T01:30:00Z"), pagaEm: new Date("2026-10-10T23:10:00Z") },
+    { pedido: 5003, em: new Date("2026-10-10T15:00:00Z") },
+  ], (id) => json(200, { data: { id, observacoesInternas: "(7K3F2)" } }));
   await rodar(f);
-  assert.equal(m.buscas[0].ate.toISOString(), "2026-10-11T02:59:59.999Z");
+  assert.deepEqual(m.buscas.map((b) => b.ate.toISOString()), ["2026-10-11T01:30:00.000Z", "2026-10-10T23:10:00.000Z", "2026-10-11T02:59:59.999Z"]);
+});
+
+test("pedido de hoje que só tem o dia: a visita vale até agora", async () => {
+  const f = criarBlingFalso();
+  const m = jornada(f);
+  // `AGORA` é meio-dia em ponto de São Paulo, a hora de quem só tem o dia. A leitura é às 18h.
+  const seis = AGORA + 6 * HORA;
+  f.agora = seis;
+  esperar(f, m, [{ pedido: 5001, em: new Date(AGORA) }], (id) => json(200, { data: { id, observacoesInternas: "(7K3F2)" } }));
+  await rodar(f);
+  const ate = m.buscas[0].ate.getTime();
+  assert.ok(ate >= seis && ate <= seis + MINUTO, m.buscas[0].ate.toISOString());
 });
 
 test("sobra tempo para outra rodada: o pedido avisado durante o detalhe não espera o próximo cron", async () => {

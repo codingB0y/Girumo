@@ -1,4 +1,5 @@
--- Conferência do T1 da Jornada (migração *_jornada_relatorio.sql), nos DOIS bancos, depois de aplicar.
+-- Conferência do T1 da Jornada (migração *_jornada_relatorio.sql) e do V8 (*_jornada_visita_ate_o_pedido.sql), nos DOIS
+-- bancos, depois de aplicar.
 -- Rodar de apps\web:
 --   supabase link --project-ref <ref> --yes      # dev wfjuwogxaupyadwhvoxy / prod nidoatbxaylrkcgbszns
 --   supabase db query --linked -o json -f ..\..\infra\tests\jornada-relatorio-check.sql
@@ -124,7 +125,7 @@ insert into public.orders (id, tenant_id, phone, value, created_at, source)
 select pg_temp.i(o), t, '', valor, pg_temp.sp(em), 'bling' from (values
   (401, pg_temp.ta(), 100.10, '2026-12-10 12:00'), (402, pg_temp.ta(), 200.20, '2026-12-20 12:00'), (403, pg_temp.ta(), 50, '2026-12-12 12:00'),
   (406, pg_temp.ta(), 10, '2026-12-31 23:30'), (416, pg_temp.ta(), 1000, '2027-01-01 00:10'), (417, pg_temp.ta(), 70, '2026-11-30 23:59'),
-  (407, pg_temp.ta(), 30, '2026-12-05 12:00'), (427, pg_temp.ta(), 40, '2026-12-08 09:00'), (408, pg_temp.ta(), 5, '2026-12-02 12:00'),
+  (407, pg_temp.ta(), 30, '2026-12-05 12:00'), (427, pg_temp.ta(), 40, '2026-12-08 11:00'), (408, pg_temp.ta(), 5, '2026-12-02 12:00'),
   (451, pg_temp.tb(), 7777, '2026-12-10 12:00')) as x(o, t, valor, em);
 insert into public.order_items (tenant_id, order_id, position, name, quantity, unit_price)
   values (pg_temp.ta(), pg_temp.i(402), 0, 'Kit B', 2, 100.10);
@@ -137,7 +138,7 @@ select pg_temp.i(s), t, o, b, y, p, st, pg_temp.sp(em), valor, prim, it::jsonb f
   (505, pg_temp.ta(), null, null, 'y1', pg_temp.i(105), 'aberta', '2026-12-16 12:00', 80, true, null),
   (515, pg_temp.ta(), null, null, 'y2', pg_temp.i(105), 'paga', '2026-12-17 12:00', 60, false, null),
   (507, pg_temp.ta(), pg_temp.i(407), 7, null, pg_temp.i(107), 'paga', '2026-12-05 12:00', 30, true, null),
-  (527, pg_temp.ta(), pg_temp.i(427), 27, null, pg_temp.i(107), 'paga', '2026-12-08 09:00', 40, false, null),
+  (527, pg_temp.ta(), pg_temp.i(427), 27, null, pg_temp.i(107), 'paga', '2026-12-08 11:00', 40, false, null),
   (508, pg_temp.ta(), pg_temp.i(408), 8, null, pg_temp.i(108), 'paga', '2026-12-02 12:00', 5, true, null),
   (509, pg_temp.ta(), null, 9, null, pg_temp.i(101), 'cancelada', '2026-12-06 12:00', 999, null, null),
   (510, pg_temp.ta(), null, null, null, pg_temp.i(101), 'paga', '2026-12-06 12:00', 999, null, null),
@@ -417,6 +418,25 @@ insert into public.journey_sales (id, tenant_id, order_id, yampi_order_id, perso
 -- A venda sem pessoa vem ligada a um navegador, de alguém ou anônimo.
 update public.journey_sales s set visitor_id = pg_temp.i(2001 + (('x' || right(replace(s.id::text, '-', ''), 4))::bit(16)::int * 7) % 120)
  where s.tenant_id = pg_temp.i(9) and s.person_id is null;
+-- Um quarto das vendas só tem o dia (12:00 em ponto), quase metade foi paga até 3 horas antes ou depois, e cada uma ganha
+-- uma visita até 7 horas antes ou depois: é em volta da compra que o corte decide.
+update public.orders o
+   set created_at = date_trunc('day', o.created_at at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo' + interval '12 hours'
+ where o.tenant_id = pg_temp.i(9) and random() < 0.25;
+update public.journey_sales s
+   set paid_at = coalesce((select o.created_at from public.orders o where o.id = s.order_id), s.sold_at) + (random() - 0.5) * interval '6 hours'
+ where s.tenant_id = pg_temp.i(9) and random() < 0.45;
+insert into public.journey_visits (tenant_id, visitor_id, visit_key, person_id, started_at, surface, landing_host, landing_path, kind, channel, did, pages, origin)
+  select pg_temp.i(9), g.id, 'v' || lpad(right(s.id::text, 4), 25, '0'), g.person_id,
+         coalesce(o.created_at, s.sold_at) + (random() - 0.5) * interval '14 hours', 'site', 'h', x.p, 'organico', 'Canal',
+         '{pagina,sacola}', array['h' || x.p], 'etiqueta'
+    from public.journey_sales s
+    left join public.orders o on o.id = s.order_id
+    cross join lateral (select w.id, w.person_id from public.journey_visitors w
+                         where w.tenant_id = pg_temp.i(9) and (w.id = s.visitor_id or (s.visitor_id is null and w.person_id = s.person_id))
+                         order by w.id limit 1) g
+    cross join lateral (select (array['/vip', '/x1', '/loja', '/catalogo', '/quiz', '/bio'])[1 + ('x' || right(s.id::text, 2))::bit(8)::int % 6] as p) x
+   where s.tenant_id = pg_temp.i(9);
 insert into public.journey_sale_credits (tenant_id, sale_id, model, via, certainty, kind, channel)
   select pg_temp.i(9), pg_temp.i(4000 + n), m, 'visita', 'telefone', 'pago', 'Canal' || n % 3 from generate_series(1, 110) n, unnest(array['ultimo', 'primeiro']) m;
 insert into public.ad_spend (tenant_id, utm_campaign, starts_on, ends_on, amount) values (pg_temp.i(9), 'C1', '2026-07-01', '2026-12-31', 1000), (pg_temp.i(9), 'C2', '2026-10-01', '2026-10-31', 77.77);
@@ -426,14 +446,18 @@ create function pg_temp.ingenua(p_funil text, de date, ate date) returns jsonb l
   v as (select coalesce(w.person_id, w.visitor_id) as quem, w.* from public.journey_visits w
          where w.tenant_id = pg_temp.i(9) and w.origin <> 'retroativo' and (p_funil = 'todos' or 'h/' || p_funil = any (w.pages))),
   s as (select coalesce(x.person_id, g.person_id, x.visitor_id) as quem, coalesce(o.created_at, x.sold_at) as em, coalesce(o.value, x.value) as valor,
-               o.id is not null or x.status = 'paga' as paga
+               o.id is not null or x.status = 'paga' as paga, x.paid_at as pago
           from public.journey_sales x left join public.orders o on o.id = x.order_id left join public.journey_visitors g on g.id = x.visitor_id
          where x.tenant_id = pg_temp.i(9) and (o.id is not null or x.status <> 'cancelada')
-        union all select null, o.created_at, o.value, true from public.orders o
+        union all select null, o.created_at, o.value, true, null from public.orders o
          where o.tenant_id = pg_temp.i(9) and not exists (select 1 from public.journey_sales x where x.order_id = o.id)),
-  d as (select s.*, (select array_agg(v.id) from v where v.quem = s.quem
-                      and (v.started_at at time zone 'America/Sao_Paulo')::date between (s.em at time zone 'America/Sao_Paulo')::date - 90
-                                                                                    and (s.em at time zone 'America/Sao_Paulo')::date) as vis
+  d as (select s.*, (select array_agg(v.id) from v cross join lateral (select v.started_at - interval '5 minutes' as com_folga) r
+                      where v.quem = s.quem
+                        and (v.started_at at time zone 'America/Sao_Paulo')::date >= (s.em at time zone 'America/Sao_Paulo')::date - 90
+                        and (s.pago is null or r.com_folga <= s.pago)
+                        and case when (s.em at time zone 'America/Sao_Paulo')::time = '12:00'
+                                 then (r.com_folga at time zone 'America/Sao_Paulo')::date <= (s.em at time zone 'America/Sao_Paulo')::date
+                                 else r.com_folga <= s.em end) as vis
           from s, ini where s.em >= ini.i and s.em < ini.f),
   c as (select v.quem, v.id from v, ini where v.started_at >= ini.i and v.started_at < ini.f
         union select d.quem, u.id from d, unnest(d.vis) as u(id)),
@@ -497,6 +521,60 @@ begin
     if (abs(v_gasto - (r ->> 'gasto')::numeric) > 0.04) is not false then raise exception 'FALHOU: gasto dos funis % e total %', v_gasto, r ->> 'gasto'; end if;
   end loop;
   if (v_vazias > 40) is not false then raise exception 'FALHOU: o sorteio não provou nada (% faixas vazias)', v_vazias; end if;
+end $$;
+
+-- 7) Até quando a visita conta como caminho até o pedido (V8): a hora dele ou a do pagamento, a que vier antes, com 5 minutos
+--    de folga; o que só tem o dia (12:00 em ponto de São Paulo), até o fim dele. Cada caso é uma pessoa com uma venda e uma
+--    visita. O crédito faz a mesma conta: src/lib/jornada/credito.integration.test.ts compara os dois.
+insert into public.organizations (id, tenant_id, name, slug)
+  values (pg_temp.i(8), pg_temp.i(8), 'Loja Exemplo D', 'check-jornada-30a7-td');
+create temp table casos (n int primary key, o text, vendida text, paga text, visita text, conta boolean, em_orders text, anonima boolean default false) on commit drop;
+insert into casos (n, o, vendida, paga, visita, conta) values
+  (1, 'um minuto antes do pedido', '2026-12-10 15:00', null, '2026-12-10 14:59', true),
+  (2, 'a folga do relógio', '2026-12-10 15:00', null, '2026-12-10 15:05', true),
+  (3, 'passou da folga', '2026-12-10 15:00', null, '2026-12-10 15:05:00.001', false),
+  (4, 'voltou à noite', '2026-12-10 15:00', null, '2026-12-10 22:00', false),
+  (5, 'pago antes da hora do pedido: voltou depois de pagar', '2026-12-10 15:00', '2026-12-10 13:31', '2026-12-10 13:53', false),
+  (6, 'pago antes: a folga é do pagamento', '2026-12-10 15:00', '2026-12-10 13:31', '2026-12-10 13:36', true),
+  (7, 'pago depois: voltou só para pagar', '2026-12-10 15:00', '2026-12-10 18:00', '2026-12-10 17:00', false),
+  (8, 'só o dia: a noite conta', '2026-12-10 12:00', null, '2026-12-10 23:59', true),
+  (9, 'só o dia: a folga passa da meia-noite', '2026-12-10 12:00', null, '2026-12-11 00:04:59.999', true),
+  (10, 'só o dia: o dia seguinte não', '2026-12-10 12:00', null, '2026-12-11 00:05', false),
+  (11, 'só o dia, com pagamento: vale o pagamento', '2026-12-10 12:00', '2026-12-10 16:00', '2026-12-10 20:00', false),
+  (12, 'um segundo depois do meio-dia já é hora', '2026-12-10 12:00:01', null, '2026-12-10 12:10', false),
+  (13, 'meio-dia de Londres não é o de São Paulo', '2026-12-10 09:00', null, '2026-12-10 10:00', false),
+  (14, 'o começo da janela segue pelo dia', '2026-12-10 15:00', null, '2026-09-11 00:00', true),
+  (15, 'antes da janela', '2026-12-10 15:00', null, '2026-09-10 23:59:59', false);
+insert into casos (n, o, vendida, visita, conta, em_orders) values
+  (16, 'a hora que vale é a de orders', '2026-12-10 22:00', '2026-12-10 16:00', false, '2026-12-10 15:00'),
+  (17, 'orders só tem o dia', '2026-12-10 09:00', '2026-12-10 16:00', true, '2026-12-10 12:00');
+insert into casos (n, o, vendida, visita, conta, anonima) values
+  (18, 'venda só do navegador: a folga', '2026-12-10 15:00', '2026-12-10 15:05', true, true),
+  (19, 'venda só do navegador: passou da folga', '2026-12-10 15:00', '2026-12-10 15:05:00.001', false, true),
+  (20, 'venda só do navegador: antes da janela', '2026-12-10 15:00', '2026-09-10 23:59:59', false, true);
+insert into public.journey_people (id, tenant_id) select pg_temp.i(5000 + n), pg_temp.i(8) from casos where not anonima;
+insert into public.journey_visitors (id, tenant_id, visitor_key, person_id)
+  select pg_temp.i(6000 + n), pg_temp.i(8), lpad(n::text, 26, '0'), case when not anonima then pg_temp.i(5000 + n) end from casos;
+insert into public.journey_visits (id, tenant_id, visitor_id, visit_key, person_id, started_at, surface, landing_host, landing_path, kind, channel, did, pages, origin)
+  select pg_temp.i(7000 + n), pg_temp.i(8), pg_temp.i(6000 + n), lpad(n::text, 26, '0'), case when not anonima then pg_temp.i(5000 + n) end,
+         pg_temp.sp(visita), 'site', 'h', '/loja', 'organico', 'Canal', '{pagina}', '{h/loja}', 'etiqueta' from casos;
+insert into public.orders (id, tenant_id, phone, value, created_at)
+  select pg_temp.i(9000 + n), pg_temp.i(8), '', 10, pg_temp.sp(em_orders) from casos where em_orders is not null;
+insert into public.journey_sales (id, tenant_id, order_id, yampi_order_id, person_id, visitor_id, visitor_via, status, sold_at, paid_at, value)
+  select pg_temp.i(8000 + n), pg_temp.i(8), case when em_orders is not null then pg_temp.i(9000 + n) end, 'd' || n,
+         case when not anonima then pg_temp.i(5000 + n) end, case when anonima then pg_temp.i(6000 + n) end, case when anonima then 'codigo' end,
+         'aberta', pg_temp.sp(vendida), pg_temp.sp(paga), 10 from casos;
+
+do $$
+declare
+  v_ruins text;
+begin
+  select string_agg(format('%s (%s)', c.n, c.o), '; ' order by c.n) into v_ruins
+    from casos c
+    left join public.journey_rel_sale_visits(pg_temp.i(8), pg_temp.sp('2026-12-01'), pg_temp.sp('2027-01-01'), 'todas') r
+      on r.venda = pg_temp.i(8000 + c.n)
+   where (r.visita is not distinct from pg_temp.i(7000 + c.n)) is distinct from c.conta;
+  if v_ruins is not null then raise exception 'FALHOU: até quando a visita conta: %', v_ruins; end if;
 end $$;
 
 rollback;

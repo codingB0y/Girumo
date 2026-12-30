@@ -2,7 +2,7 @@ import "server-only";
 
 import { situacoesOuPadrao } from "@/lib/bling/classificar";
 import { CANAL_DA_PLATAFORMA } from "@/lib/jornada/anuncio-codigo";
-import { CANAL_JA_ERA_CLIENTE } from "@/lib/jornada/credito";
+import { CANAL_JA_ERA_CLIENTE, pedidoFeitoAte } from "@/lib/jornada/credito";
 import { postadoEmGrupo } from "@/lib/jornada/entrada";
 import { aparelhosDivididos, navegadorEsquecido } from "@/lib/jornada/quem-montar";
 import { abrirLote, DEPS_DO_BLING, gravarPedidoDoBling, telefoneDePessoa } from "@/lib/jornada/vendas/bling";
@@ -25,9 +25,6 @@ import type { AnuncioDoCodigo, CodigoAchado, OrigemDeclarada, RastroDaVenda, Vis
  * a permissão (loja ligada, autora, prazo) é a rota.
  */
 
-const DIA_MS = 24 * 3_600_000;
-// São Paulo não tem horário de verão desde 2019: UTC−3 fixo.
-const FUSO_MS = 3 * 3_600_000;
 const BUSCAS_POR_PESSOA = 20;
 const BUSCAS_POR_LOJA = 60;
 const ITENS_DA_PREVIA = 10;
@@ -125,9 +122,9 @@ async function creditarJa(deps: DepsDaOrigem, tenantId: string, saleId: string):
 }
 
 /**
- * O código de um anúncio ou o de uma visita (a até o fim do dia do pedido). O anúncio vem antes: o código da visita sai
- * da chave que o navegador manda, e o do anúncio é público, então quem o copiasse tomaria a venda. A visita só identifica
- * navegador que ainda não é de ninguém.
+ * O código de um anúncio ou o de uma visita que começou até a hora do pedido. O anúncio vem antes: o código da visita
+ * sai da chave que o navegador manda, e o do anúncio é público, então quem o copiasse tomaria a venda. A visita só
+ * identifica navegador que ainda não é de ninguém.
  */
 export async function ligarCodigo(
   tenantId: string,
@@ -138,8 +135,9 @@ export async function ligarCodigo(
 ): Promise<"ligado" | "nao_achei" | "depois_da_venda" | "outra_pessoa" | "esquecida"> {
   if (await deps.anuncio(tenantId, codigo)) return ligarAnuncio(tenantId, userId, pedido, codigo, deps);
   const em = new Date(pedido.created_at);
-  const fimDoDia = new Date((Math.floor((em.getTime() - FUSO_MS) / DIA_MS) + 1) * DIA_MS + FUSO_MS - 1);
-  const achado = await deps.visitante(tenantId, codigo, fimDoDia);
+  // Só a Yampi diz quando a venda foi paga. Enquanto a linha dela não se junta com a deste pedido, vale só a hora dele.
+  const pagaEm = (await deps.linha(tenantId, pedido.id))?.paid_at;
+  const achado = await deps.visitante(tenantId, codigo, pedidoFeitoAte(em, pagaEm ? new Date(pagaEm) : null));
   // A prévia busca até agora: um código que ela mostrou não pode "não existir" só porque a visita é posterior.
   if (!achado) return (await deps.visitante(tenantId, codigo, new Date())) ? "depois_da_venda" : "nao_achei";
   const linha = await garantirLinha(tenantId, pedido, deps);

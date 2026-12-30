@@ -3,9 +3,11 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 
+import { soAsPedidas } from "@/test/postgrest-filtrante";
+
 import { creditarVendas, gravarVenda, vendasParaCreditar, vendasSemLinha } from "./jornada-vendas";
 
-/** O cliente real do Supabase contra um PostgREST de mentira, que responde por tabela e corta em `range`. */
+/** O cliente real do Supabase contra um PostgREST de mentira, que responde por tabela, só com as colunas pedidas, e corta em `range`. */
 
 type Linha = Record<string, unknown>;
 type Pedido = { caminho: string; url: URL; corpo: Record<string, unknown> | null };
@@ -40,7 +42,7 @@ const postgrest = createServer((req, res) => {
       res.end(JSON.stringify({ code: "XX000", message: "banco fora do ar", details: null, hint: null }));
       return;
     }
-    res.end(JSON.stringify(caminho.startsWith("rpc/") ? rpcs[caminho.slice(4)] ?? null : responde(url, tabelas[caminho] ?? [])));
+    res.end(JSON.stringify(caminho.startsWith("rpc/") ? rpcs[caminho.slice(4)] ?? null : soAsPedidas(responde(url, tabelas[caminho] ?? []), url)));
   });
 });
 
@@ -156,6 +158,16 @@ test("venda com visitante achado pelo código: as visitas dele, menos as de outr
   preparar(cenario(null), { journey_credit_save: 1 });
   await creditarVendas("loja-a", ["v1"]);
   assert.deepEqual(resumo(), [["v1", null, "ultimo:visita:confirmada:de-outra", "primeiro:visita:confirmada:sem-dona"]]);
+});
+
+test("a visita feita depois de pagar não toma o crédito, mesmo antes da hora em que o Bling viu o pedido", async () => {
+  const visitas = [visita("comprou", { started_at: "2026-12-10T16:19:00+00:00" }), visita("voltou", { started_at: "2026-12-10T16:53:00+00:00" })];
+  const ultimo = async (paid_at: string | null) => {
+    preparar({ journey_sales: [venda("v1", { sold_at: "2026-12-10T18:00:00.5+00:00", paid_at })], journey_visits: visitas }, { journey_credit_save: 1 });
+    await creditarVendas("loja-a", ["v1"]);
+    return gravados()[0].credits[0].visit_id;
+  };
+  assert.deepEqual([await ultimo("2026-12-10T16:31:15+00:00"), await ultimo(null)], ["comprou", "voltou"]);
 });
 
 test("a ligação fraca da venda não rebaixa a visita que já era confirmada", async () => {

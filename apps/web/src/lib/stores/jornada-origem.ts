@@ -18,7 +18,7 @@ export type PedidoDaVenda = {
   id: string; source: string; created_by: string | null; created_at: string; value: number | string;
   phone: string; lead_id: string | null;
 };
-export type LinhaDaOrigem = { id: string; person_id: string | null; forgotten_at: string | null; declared: string | null };
+export type LinhaDaOrigem = { id: string; person_id: string | null; forgotten_at: string | null; declared: string | null; paid_at: string | null };
 /** Sem telefone, e-mail, id de clique nem cidade: nada disso pode chegar à prévia. */
 export type VisitaDoVisitante = {
   started_at: string; kind: TipoDaEntrada | null; channel: string | null; ad: string | null;
@@ -63,7 +63,7 @@ export async function blingDoPedido(tenantId: string, orderId: string): Promise<
 export async function linhaDaVenda(tenantId: string, orderId: string): Promise<LinhaDaOrigem | null> {
   const { data, error } = await getSupabaseAdmin()
     .from("journey_sales")
-    .select("id, person_id, forgotten_at, declared")
+    .select("id, person_id, forgotten_at, declared, paid_at")
     .eq("tenant_id", tenantId)
     .eq("order_id", orderId)
     .limit(1);
