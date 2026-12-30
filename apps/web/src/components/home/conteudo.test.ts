@@ -91,7 +91,7 @@ test("cada tamanho leva o que o de baixo leva", () => {
 });
 
 test("o que ainda não está pronto não aparece entre o que se vende", () => {
-  assert.doesNotMatch(VENDIDO, /recuperar|carrinho|pix\b|rastreio|2 celulares/i);
+  assert.doesNotMatch(VENDIDO, /recuperar|carrinho|pix\b|rastreio|2 celulares|frete/i);
 });
 
 test("as dúvidas têm chave própria, terminam em pergunta e respondem", () => {

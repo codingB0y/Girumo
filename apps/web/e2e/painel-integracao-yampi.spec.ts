@@ -36,29 +36,17 @@ test("o dono vê o cartão da Yampi na porta Integrações, no estado que a rota
   }
 });
 
-test("o aviso do frete ao publicar uma página leva ao campo do pedido de teste, no fim da aba", async ({ page }) => {
+test("loja conectada: o cartão diz onde o frete aparece e não pede nada para preencher", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route((url) => url.pathname === "/api/integracoes/yampi", (rota) => rota.fulfill({
     json: {
       disponivel: true,
-      conexao: {
-        status: "ativa", alias: "loja-exemplo", token_final: "0000", ultimo_aviso_em: null, ultima_conferencia_em: null,
-        ultimo_erro: null, frete_conferido_em: null,
-      },
+      conexao: { status: "ativa", alias: "loja-exemplo", token_final: "0000", ultimo_aviso_em: null, ultima_conferencia_em: null, ultimo_erro: null },
     },
   }));
-  // O cartão de cima é o mais alto e aqui chega por último: ele empurra o campo, e a tela tem de ir junto.
-  let soltar = () => {};
-  const presa = new Promise<void>((pronto) => { soltar = pronto; });
-  await page.route((url) => url.pathname === "/api/integracoes/site", async (rota) => {
-    await presa;
-    await rota.continue();
-  });
-  await page.goto("/painel/configuracoes?secao=integracoes#yampi-frete");
-  const campo = page.getByLabel("Pedido de teste para calcular o frete");
-  await expect(campo).toBeFocused({ timeout: 30_000 });
-  await expect(campo).toBeInViewport();
-  soltar();
-  await expect(page.getByText("Chave da integração", { exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(campo).toBeInViewport();
+  await page.goto("/painel/configuracoes?secao=integracoes");
+  const yampi = page.getByRole("region", { name: "Yampi · loja-exemplo" });
+  await expect(yampi.getByRole("button", { name: "Testar conexão" })).toBeVisible({ timeout: 30_000 });
+  await expect(yampi).toContainText("quem compra vê o valor na tela de pagamento da Yampi");
+  await expect(yampi.getByRole("textbox")).toHaveCount(0);
 });

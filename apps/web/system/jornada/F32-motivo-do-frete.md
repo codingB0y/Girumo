@@ -17,7 +17,7 @@ em `yampi_connections`, vazias em toda loja.
 | 429 ou 5xx | `HTTP 429`, `HTTP 500` |
 | 401 | nada: a conexão já fica como `credencial_invalida` |
 
-Salvar outro pedido de teste, limpar o pedido ou conectar a Yampi de novo apaga as duas.
+Conectar a Yampi de novo apaga as duas. Nenhuma tela salva pedido desde o F33.
 
 `YampiErro.motivo` só vem para quem chama a API com `comMotivo` (hoje, só o frete). A mensagem do erro e as linhas de log
 continuam fixas, sem nada do que a Yampi escreveu.
@@ -26,10 +26,12 @@ continuam fixas, sem nada do que a Yampi escreveu.
 
 - **Por que existe:** a recusa virava `recusou_NNN` no log e o resto se perdia. Não dava para saber se o problema era o pedido
   de teste, o CEP ou o frete configurado na Yampi.
-- **Nenhuma tela mostra ainda.** O cartão da Yampi continua dizendo "O site mostra o frete" para toda loja com pedido salvo.
+- **O que ele mostrou (30/12/2026):** `HTTP 422: 422 Unprocessable Entity · order_id (Pedido inválido para realizar nova
+  cotação de frete)`, igual em três CEPs. O que isso mudou: `F33-frete-no-pagamento.md`.
+- **Nenhuma tela mostra.**
 - **O que não entra:** CEP, número de pedido, telefone, documento, e-mail e link viram `…` (`lib/yampi/motivo.ts`). Da forma
   de uma resposta saem nomes e tipos, nunca um valor.
 - **Não atrasa quem compra:** a gravação corre em `after()`. Se falhar, sai uma linha fixa no log e a resposta é a mesma.
 - **Formato desconhecido deixou de contar como "sem frete":** guarda a consulta, conta para a pausa das três recusas e sai no
   log como `outro_formato`. O conserto, se acontecer, é a função `opcao` de `lib/yampi/frete.ts`.
-- A gravação só vale para o pedido de teste que foi consultado: outro salvo no meio não herda o motivo.
+- A gravação só vale para o pedido que foi consultado: outro salvo no meio não herda o motivo.

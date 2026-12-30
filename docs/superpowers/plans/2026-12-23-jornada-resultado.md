@@ -27,7 +27,7 @@ Tudo o que manda dado para fora ou usa o número da loja nasce desligado, loja p
 |---|---|---|---|
 | Páginas prontas (`site_enabled`) | ligado em todas as lojas | admin da Girumo | nada; a loja publica quando quiser |
 | Medição (`journey_enabled`) | desligado | admin, cartão Jornada; depois a loja instala por Resultados › Rastreamento | a política de privacidade da loja dizer que mede |
-| Frete na página | "O frete aparece na tela de pagamento" | Configurações › Integrações › Yampi, pedido de teste | um pedido da própria loja, já cancelado. Nunca o de uma cliente (`M9b.md`) |
+| Frete na página | "O frete aparece na tela de pagamento" | não liga: a Yampi recusou o pedido de teste (P10) | uma loja sem cálculo próprio pedir. Os dois caminhos estão em `F33-frete-no-pagamento.md` |
 | Domínio principal da loja | não existe | Configurações › Conexão › Domínio do site | endereços antigos cadastrados, e foto e vídeo fora do domínio que vai mudar |
 | Anúncios da Meta (gasto) | desligado | admin, "Anúncios da Meta"; depois a loja conecta em Resultados › Anúncios | preço da Zernio depois de 31/12/2026 (`G2.md`) |
 | Busca de graça (Search Console) | desligado | Resultados › Rastreamento | o dono da propriedade soma o e-mail leitor da Girumo (`G3.md`) |
@@ -48,7 +48,7 @@ Tudo o que manda dado para fora ou usa o número da loja nasce desligado, loja p
 | P7 | **Confirmado:** o catálogo inteiro da piloto foi lido em 1 s, sem campo estranho | `M7.md` |
 | P8 | **Confirmado** na primeira conta ligada: palavra por clique, custo por palavra e termos pesquisados, dia a dia. A soma ainda não foi comparada com o painel do Google | `G1b.md` |
 | P9 | **Confirmado** na primeira loja que ligou: a conexão que ela já tinha criou e encheu as listas, e o Google reconheceu mais de 90% das pessoas em cada uma, duas a três horas depois do envio. Abaixo de 100 pessoas a lista fica como pequena e ninguém é mandado. Conta nova ou de gasto baixo só pode excluir e observar | `C3.md` |
-| P10 | não provado: nenhuma loja informou o pedido de teste. Reserva: cotar pelo Melhor Envio (permissão nova) | `M9b.md` |
+| P10 | **Reprovada** em 30/12/2026. A Yampi não calcula em cima de um pedido de teste já cancelado: "Pedido inválido para realizar nova cotação de frete", em três CEPs. Vale a reserva: o frete aparece na tela de pagamento | `F32-motivo-do-frete.md`, `F33-frete-no-pagamento.md` |
 | P11 | **Não dá para desfazer.** No Google o pedido cancelado passa a valer zero e continua contado; na Meta fica como foi | `C2a.md` |
 | P12 | **Eram duas políticas.** O #798 deixou uma só no domínio de links; falta olhar o cabeçalho de um link de loja no ar | `A1-csp-dos-links.md` |
 
@@ -71,8 +71,7 @@ Tudo o que manda dado para fora ou usa o número da loja nasce desligado, loja p
   produto, estoque e brinde são lidos na hora. Teste que grava direto no banco lê o valor velho: salvar pela rota.
 - **Número na página é número de verdade:** estoque, "tantas pessoas viram", frete e brinde só aparecem quando existem, e
   o que é promessa pede a confirmação da loja ao publicar.
-- **Quem publica fica sabendo do que falta** (`avisos-ao-publicar.md`), sem travar. Modelo que pergunta o CEP leva
-  `mostraFrete`; um teste cobra.
+- **Quem publica fica sabendo do que falta** (`avisos-ao-publicar.md`), sem travar.
 - **Mudou a regra do crédito, ou o que ela lê?** Subir `REGRA` em `lib/jornada/vendas/credito.ts`: o cron refaz todas as
   vendas da loja uma vez, sem migração (`V5-comprou-no-grupo.md`).
 - **Todo envio à Meta ou ao Google passa por `podeSair`** (C2a). Arquivo novo que fale com eles sem perguntar reprova.
@@ -101,5 +100,5 @@ Comparar peso só com os dois lados comprimidos: o servidor local não comprime.
 
 - O corte "Palavra" do Funil usa a chave antiga (sem tirar acento). Em produção as duas dão os mesmos grupos.
 - Visita que chega de aplicativo (`android-app://…`) conta como direta. Nenhuma conversa do chat guardou uma entrada dessas.
-- Frete pelo Melhor Envio (só se a P10 reprovar), volta da conversa do WhatsApp para a Meta, e envio de vídeo para a
-  biblioteca (hoje é link).
+- Frete calculado na página pelo Melhor Envio ou por um pedido em rascunho na Yampi (só se uma loja sem cálculo próprio
+  pedir: `F33-frete-no-pagamento.md`), volta da conversa do WhatsApp para a Meta, e envio de vídeo para a biblioteca (hoje é link).

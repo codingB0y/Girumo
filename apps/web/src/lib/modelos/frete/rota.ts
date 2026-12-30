@@ -34,11 +34,14 @@ import { conferirSacola, esquemaDoPedido } from "../sacola/conferir";
  *
  * Por que a última consulta não saiu fica na conexão da loja (`quote_error`), nas palavras da Yampi já limpas; a que sai
  * apaga. É gravado depois da resposta.
+ *
+ * **Hoje nenhuma loja tem pedido salvo**, e a resposta é só a retirada: a Yampi recusou o pedido cancelado, o único que a
+ * loja podia informar (`system/jornada/F33-frete-no-pagamento.md`).
  */
 
 const VALIDADE_MS = 30 * MINUTO;
 const PAUSA_DA_CREDENCIAL_MS = 30 * MINUTO;
-/** Recusas de consultas diferentes, sem acerto no meio, que fazem a loja parar um pouco (pedido de teste quebrado). */
+/** Recusas de consultas diferentes, sem acerto no meio, que fazem a loja parar um pouco (pedido que a Yampi não aceita). */
 const RECUSAS_PARA_PAUSAR = 3;
 const PAUSA_DAS_RECUSAS_MS = 5 * MINUTO;
 const PAUSA_MAXIMA_MS = 15 * MINUTO;
@@ -129,7 +132,7 @@ function contarMotivo(deps: DepsDoFrete, tenantId: string, pedidoId: number, mot
 type Consulta = {
   tenantId: string;
   chave: string;
-  /** Loja, pedido de teste e credencial: outro pedido ou reconectar levanta a pausa. */
+  /** Loja, pedido e credencial: outro pedido ou reconectar levanta a pausa. */
   alvo: string;
   conexao: Parameters<DepsDoFrete["cotar"]>[0];
   pedido: PedidoDeFrete;
