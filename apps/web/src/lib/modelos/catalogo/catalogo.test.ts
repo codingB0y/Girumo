@@ -238,6 +238,8 @@ test("com a página de produto no ar, o cartão leva a ela com a mesma cara e se
   assert.match(com, /<a class="ver" href="\/s\/loja-exemplo\/produto\/kit-exemplo-7">/);
   assert.doesNotMatch(com, /popovertarget="k-|class="ficha"/);
   assert.match(sem, /<button class="ver" type="button" popovertarget="k-kit-exemplo-7">/);
+  // Espaço entre o nome escondido e a seta vira um vão a mais no `flex`.
+  for (const html of [com, sem]) assert.match(html, /<span class="sr">: Kit Exemplo 7<\/span><i aria-hidden="true">→<\/i>/);
   // A loja que não mostra preço aqui não o mostra pela porta de trás.
   const escondido = pagina(um, { mapa: COM_PRODUTO, conteudo: { mostrar_preco: false } });
   assert.equal(escondido.html, pagina(um, { mapa: { ...COM_PRODUTO, produto: null }, conteudo: { mostrar_preco: false } }).html);

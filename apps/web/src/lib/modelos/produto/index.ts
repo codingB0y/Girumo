@@ -286,6 +286,9 @@ function quantos(p: Produto, i: number): string {
   return pecas && varias && nome ? `${pecas} ${escapeHtml(nome)}` : "";
 }
 
+/** A etiqueta alarga para a palavra caber inteira. Acima de 13 letras ela sairia da tela do celular: aí a palavra quebra. */
+const NOME_COMPRIDO = /\S{14}/;
+
 function etiqueta(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[]): string {
   const rotulo = porSku(p, (i) => (selo(p, i) ? `<p class="selo">${escapeHtml(selo(p, i))}</p>` : ""));
   const linhas = porSku(p, (i) => {
@@ -298,7 +301,9 @@ function etiqueta(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[]): s
     const cheio = sku.precoPromocional !== null && sku.preco > sku.precoPromocional ? dinheiro(sku.preco) : "";
     // O risco não é lido em voz alta.
     const antes = cheio && `<span class="gs-sr">de </span><s>${cheio}</s>`;
-    const [moeda, numero] = (m.preco_peca || m.preco!).split("\u00a0") as [string, string];
+    const [moeda, valor] = (m.preco_peca || m.preco!).split("\u00a0") as [string, string];
+    // O preço por peça é o número grande: sai sempre com os centavos.
+    const numero = m.preco_peca && !valor.includes(",") ? `${valor},00` : valor;
     const embaixo = m.preco_peca && m.unidade ? `<span>${m.unidade}</span>` : "";
     const total = m.preco_peca
       ? `<p class="total">${texto(c.conteudo, "etiqueta_total")} ${antes && `${antes} <span class="gs-sr">por </span>`}<b>${m.preco}</b></p>`
@@ -306,7 +311,7 @@ function etiqueta(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[]): s
     const carimbo = carimboDe(c, sku.estoque, sku.temEstoque).html;
     return `<p class="preco${numero.length > 6 ? " longo" : ""}"><small>${moeda}</small><b>${numero}</b>${embaixo}</p>${total}${carimbo}`;
   });
-  return `<div class="pendura"><div class="etiqueta">${rotulo}<h1 id="kit-nome">${escapeHtml(p.cartao.nome)}</h1>${linhas}<hr class="picote">${preco}</div></div>`;
+  return `<div class="pendura${NOME_COMPRIDO.test(p.cartao.nome) ? " comprido" : ""}"><div class="etiqueta">${rotulo}<h1 id="kit-nome">${escapeHtml(p.cartao.nome)}</h1>${linhas}<hr class="picote">${preco}</div></div>`;
 }
 
 function filme(c: ContextoDaPagina, p: Produto): string {

@@ -181,7 +181,7 @@ footer p{margin:0 0 4px}
 .vend-preco b{display:block;font-size:26px;font-weight:900;letter-spacing:-.04em;line-height:1.05;color:var(--marca-principal-no-fundo)}
 .vend-total{margin-top:4px;font-size:12.5px}
 .vend-total b{white-space:nowrap}
-.vend-btn{align-self:end;justify-content:center;min-height:50px;margin:0;font-size:16px}
+.vend-btn{align-self:end;justify-content:center;min-height:50px;margin:0;padding:12px 16px;font-size:16px}
 @media (min-width:860px){.vendidos{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}.vend{grid-template-columns:1fr;grid-template-rows:auto 1fr auto}.vend-foto{grid-row:auto}}
 .link-mais{display:inline-flex;align-items:center;gap:8px;margin-top:24px;font-weight:800;color:var(--azul);text-decoration:none}
 .link-mais i{font-style:normal;transition:transform .3s var(--ease)}
