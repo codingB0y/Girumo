@@ -454,6 +454,9 @@ test("produto sem foto: abre, vende e não mostra imagem quebrada nem fotos vazi
   await expect(comprar(page)).toHaveAttribute("href", /TOKEN970401:1/);
   const [dados] = await dadosDaBusca(page);
   expect(dados).not.toHaveProperty("image");
+  // Sozinha na linha, a etiqueta não leva o teto de quando divide a tela com a foto.
+  await page.setViewportSize({ width: 360, height: 740 });
+  expect(await page.locator(".pendura").evaluate((e) => (e as HTMLElement).offsetWidth)).toBe(300);
   await semSobra(page);
   await page.screenshot({ path: test.info().outputPath("sem-foto.png") });
 });
@@ -485,22 +488,31 @@ test("em 360px, nome sem espaço e preço comprido cabem na etiqueta", async ({ 
   await page.screenshot({ path: test.info().outputPath("preco-comprido.png") });
 });
 
+/** Em quantas linhas a palavra do nome saiu e onde ela termina na tela. */
+const medirPalavra = (page: Page, palavra: string) =>
+  page.locator(".etiqueta h1").evaluate(async (h1, procurada) => {
+    await document.fonts.ready;
+    const texto = h1.firstChild!;
+    const trecho = document.createRange();
+    trecho.setStart(texto, texto.textContent!.indexOf(procurada));
+    trecho.setEnd(texto, texto.textContent!.length);
+    return { pedacos: trecho.getClientRects().length, direita: trecho.getBoundingClientRect().right };
+  }, palavra);
+
 test("no celular a etiqueta alarga: a palavra do nome sai inteira e dentro da tela", async ({ page }) => {
   for (const width of [320, 360, 390, 412]) {
     await page.setViewportSize({ width, height: 800 });
     expect((await page.goto(pagina("kit-aconchegante", "b")))?.status()).toBe(200);
-    const palavra = await page.locator(".etiqueta h1").evaluate(async (h1) => {
-      await document.fonts.ready;
-      const texto = h1.firstChild!;
-      const trecho = document.createRange();
-      trecho.setStart(texto, texto.textContent!.indexOf("Aconchegante"));
-      trecho.setEnd(texto, texto.textContent!.length);
-      return { pedacos: trecho.getClientRects().length, direita: trecho.getBoundingClientRect().right };
-    });
+    const palavra = await medirPalavra(page, "Aconchegante");
     expect(palavra.pedacos, `${width} px`).toBe(1);
     expect(palavra.direita, `${width} px`).toBeLessThanOrEqual(width);
     await semSobra(page);
   }
+  // Letras largas demais para a tela mais estreita: a etiqueta para na borda, e a palavra quebra em vez de sair.
+  await page.setViewportSize({ width: 320, height: 800 });
+  const larga = "M".repeat(13);
+  await page.locator(".etiqueta h1").evaluate((h1, palavra) => void (h1.textContent = `Kit ${palavra}`), larga);
+  expect((await medirPalavra(page, larga)).direita).toBeLessThanOrEqual(320);
 });
 
 test("com o mouse, a seta das fotos aparece e passa a faixa", async ({ page }) => {
@@ -514,6 +526,12 @@ test("com o mouse, a seta das fotos aparece e passa a faixa", async ({ page }) =
   await expect(page.locator(".lb:popover-open")).toHaveCount(0);
 });
 
+test("pelo teclado, a faixa em foco já mostra a seta das fotos", async ({ page }) => {
+  await abrir(page, "kit-solo");
+  await page.locator(".trilho").focus();
+  await expect(page.getByRole("button", { name: "Próxima foto" })).toHaveCSS("opacity", "1");
+});
+
 test.describe("no toque", () => {
   test.use({ hasTouch: true, isMobile: true });
 
@@ -525,6 +543,15 @@ test.describe("no toque", () => {
     const { x, y, width, height } = (await caixa.boundingBox())!;
     await page.touchscreen.tap(x + width - 26, y + height / 2);
     await expect(page.locator(".lb:popover-open")).toBeVisible();
+  });
+
+  test("com teclado ligado ao aparelho, a seta em foco aparece e passa a faixa", async ({ page }) => {
+    await abrir(page, "kit-solo");
+    const seta = page.getByRole("button", { name: "Próxima foto" });
+    await seta.focus();
+    await expect(seta).toHaveCSS("opacity", "1");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => page.locator(".trilho").evaluate((t) => t.scrollLeft)).toBeGreaterThan(0);
   });
 });
 
