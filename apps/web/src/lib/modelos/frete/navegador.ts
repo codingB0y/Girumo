@@ -47,6 +47,8 @@ export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], p
   const resultado = criar("div", { class: "gf-resultado", "aria-live": "polite" });
   linha.append(campo, botao);
   onde.classList.add("gf");
+  // O site da loja que fica na frente da página tira o balão do chat de cima do que está em `.fb`.
+  if (naPagina) onde.classList.add("fb");
   onde.prepend(rotulo);
   onde.append(linha, erro, resultado);
 

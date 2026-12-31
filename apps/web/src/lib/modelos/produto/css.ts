@@ -15,14 +15,15 @@ g-v[hidden]{display:none}
 .status.espera{visibility:hidden}
 .status.vivo i{background:var(--laranja);animation:pulso 1.8s infinite}
 @keyframes pulso{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--laranja) 75%,transparent)}70%{box-shadow:0 0 0 9px color-mix(in srgb,var(--laranja) 0%,transparent)}100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--laranja) 0%,transparent)}}
-.vitrine{display:grid;grid-template-columns:46% minmax(0,1fr);gap:14px;align-items:start}
-.pendura{position:relative;padding-top:22px;transform:rotate(1.5deg);transform-origin:50% 0;filter:drop-shadow(0 16px 18px rgb(8 22 40 / .35));animation:balanca 1.4s var(--ease) .1s both}
-.pendura:only-child{grid-column:1/-1;width:min(100%,300px);justify-self:center}
+.vitrine{display:grid;grid-template-columns:46% 1fr;gap:14px;align-items:start}
+.pendura{position:relative;max-width:calc(54vw - 1px);padding-top:22px;transform:rotate(1.5deg);transform-origin:50% 0;filter:drop-shadow(0 16px 18px rgb(8 22 40 / .35));animation:balanca 1.4s var(--ease) .1s both}
+.pendura.comprido{min-width:0}
+.pendura:only-child{grid-column:1/-1;width:min(100%,300px);max-width:none;justify-self:center}
 .pendura::before{content:"";position:absolute;z-index:2;top:-8px;left:50%;width:2px;height:48px;margin-left:-1px;border-radius:2px;background:linear-gradient(transparent,var(--mostarda) 30%)}
 @keyframes balanca{0%{transform:rotate(11deg)}35%{transform:rotate(-5deg)}62%{transform:rotate(3.5deg)}82%{transform:rotate(-1deg)}100%{transform:rotate(1.5deg)}}
 .etiqueta{position:relative;padding:32px 14px 16px;background:var(--kraft);color:var(--tinta);clip-path:polygon(24% 0,76% 0,100% 11%,100% 100%,0 100%,0 11%);border-radius:0 0 10px 10px}
 .etiqueta::before{content:"";position:absolute;top:13px;left:50%;width:13px;height:13px;margin-left:-6.5px;border-radius:50%;background:var(--azul);box-shadow:inset 0 2px 3px rgb(0 0 0 / .45)}
-.etiqueta h1{margin:0;font-size:clamp(19px,5.7vw,25px);font-weight:800;line-height:1.08;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:anywhere}
+.etiqueta h1{margin:0;font-size:clamp(19px,5.7vw,25px);font-weight:800;line-height:1.08;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:break-word}
 .etiqueta .preco.longo b{font-size:clamp(23px,6.6vw,30px)}
 .picote{margin:12px -14px;border:0;border-top:2px dashed color-mix(in srgb,var(--tinta) 28%,transparent)}
 .preco s,.total s{color:var(--tinta-2)}
@@ -49,11 +50,11 @@ g-v[hidden]{display:none}
 .trilho::-webkit-scrollbar{display:none}
 .trilho button{flex:0 0 72%;padding:0;border:0;border-radius:16px;overflow:hidden;background:var(--gelo);scroll-snap-align:start;cursor:zoom-in}
 .trilho img{width:100%;aspect-ratio:576/600;object-fit:cover}
-.seta{position:absolute;z-index:1;top:50%;width:44px;height:44px;margin-top:-22px;border:0;border-radius:50%;background:rgb(0 0 0 / .6);color:#fff;font-size:22px;line-height:1;cursor:pointer;opacity:0}
+.seta{position:absolute;z-index:1;top:50%;width:44px;height:44px;margin-top:-22px;border:0;border-radius:50%;background:rgb(0 0 0 / .6);color:#fff;font-size:22px;line-height:1;cursor:pointer;opacity:0;pointer-events:none}
 .seta.ant{left:4px}
 .seta.prox{right:4px}
-.seta:focus-visible,.trilho-caixa:focus-within .seta{opacity:1}
-@media (hover:hover){.trilho-caixa:hover .seta{opacity:1}}
+.seta:focus-visible{opacity:1}
+@media (hover:hover) and (pointer:fine){.trilho-caixa:hover .seta,.trilho-caixa:focus-within .seta{opacity:1;pointer-events:auto}}
 .lb{max-width:min(92vw,560px);width:100%;margin:auto;padding:0;border:0;border-radius:16px;background:transparent}
 .lb::backdrop{background:rgb(4 10 20 / .9)}
 .lb img{width:100%;border-radius:16px}

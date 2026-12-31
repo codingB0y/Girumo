@@ -183,6 +183,21 @@ for (const largura of [360, 390, 768, 1280]) {
 
 const QUADRO = "iframe[data-girumo-chat-quadro]";
 
+test("em 320 px o botão de compra não corta a palavra no meio", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(PAGINA);
+  const pedacos = await page.locator(".vend-btn").evaluateAll(async (botoes) => {
+    await document.fonts.ready;
+    return botoes.map((b) => {
+      const trecho = document.createRange();
+      trecho.selectNode(b.firstChild!);
+      return `${b.firstChild!.textContent!.trim()}: ${trecho.getClientRects().length}`;
+    });
+  });
+  expect(pedacos).toEqual(PRODUTOS.map(() => "Comprar: 1"));
+  expect(await semSobra(page)).toBeLessThanOrEqual(0);
+});
+
 test("chat no botão, no celular: o balão espera a barra e fica acima dela; o toque abre a conversa por cima da página", async ({ page }) => {
   expect((await page.goto(NO_BOTAO))?.status()).toBe(200);
   const quadro = page.locator(`body > ${QUADRO}`), barra = page.locator(".barra"), botao = page.locator(".at-atende .btn-wa");

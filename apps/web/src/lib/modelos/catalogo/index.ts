@@ -247,9 +247,9 @@ function linhaDoCartao(c: ContextoDaPagina, p: Cartao): string {
   return juntas(quantidade || p.vitrine.resumo, p.vitrine.idades);
 }
 
-/** O que o botão do cartão diz. */
+/** O que o botão do cartão diz. Sem espaço antes da seta: num `flex` ele vira mais um vão, e o texto quebra na tela estreita. */
 const rotuloDoCartao = (c: ContextoDaPagina, p: Cartao) =>
-  `${texto(c.conteudo, "botao_ver")}<span class="sr">: ${escapeHtml(p.nome)}</span> <i aria-hidden="true">→</i>`;
+  `${texto(c.conteudo, "botao_ver")}<span class="sr">: ${escapeHtml(p.nome)}</span><i aria-hidden="true">→</i>`;
 
 /**
  * A página do produto neste catálogo (`aqui`) ou, sem ela, a de compra no ar: o cartão leva a ela no lugar de abrir a

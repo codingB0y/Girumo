@@ -11,13 +11,13 @@ conectada, de venda de verdade ou de alguém da loja.
 
 | Entrega | Peça → PR |
 |---|---|
-| 1. De onde vem cada venda | J1 #700 · J2 #699 · J3 #703 · J1b #724 · J4 #709 · J4b #730 #734 · J5 #714 · J6 #717 · V1 #708 · V2a #710 · V2b #715 · V2c #723 · V2d #746 #748 · V3 #719 · V4 #780 · V5 #854 · V6 #859 #862 · V7 #973 · V8 (`V8-visita-ate-o-pedido.md`) · link para postar (F30) #972 · T1 #712 · T2 #718 · T3 #731 · T4 #726 · T5 #735 |
+| 1. De onde vem cada venda | J1 #700 · J2 #699 · J3 #703 · J1b #724 · J4 #709 · J4b #730 #734 · J5 #714 · J6 #717 · V1 #708 · V2a #710 · V2b #715 · V2c #723 · V2d #746 #748 · V3 #719 · V4 #780 · V5 #854 · V6 #859 #862 · V7 #973 · V8 #987 · link para postar (F30) #972 · T1 #712 · T2 #718 · T3 #731 · T4 #726 · T5 #735 |
 | 2. Modelos e loja | M1 #702 · M2 #704 · M3 #722 · M4 #728 · M5a #741 · M5b #742 · M6 #740 · M7 #713 · M8 #743 · M9a #729 · M9b #753 · M10 #767 · M10b #779 · M11 #776 · M12 #747 · M13 #739 · M14a #720 · M14b #738 · M15 #789 · M16 #732 · M16b #766 · M16c #774 · M17 #775 · avisos ao publicar #763 · página de texto #826 |
 | 3. Verba no lugar certo | G1a #716 · G1b #737 · G2 #768 · G3 #765 · G4 #777 · campanha pelo conjunto #770 · C1 #745 · C2a #764 · C2b #771 · C2c #788 #793 #799 · C3 #772 · C4 #783 · C5 #781 · C5b #796 · retorno por rede e nome da campanha (T6 a T11) #950 #951 #952 #953 #955 #956 #959 |
 | 4. Atendimento e extras | W0 #773 · W0b #787 · W1 #782 · W2 #792 · X1 #727 · X2 #751 · X3 #749 · X4 #769 |
 | Igual à página original (F1 a F7) | #804 a #853, com o arquivo `F<n>-*.md` de cada assunto |
 | Igual no que não se vê (F8 a F12) | o que o buscador lê #865 · ícone do site #868 · título do produto no Google #869 · quiz com o texto de cada situação #872 · descrição de cada foto do produto #873 |
-| No domínio da loja, com o site dela na frente (F15 a F29) | endereços que a Girumo atende #925 #926 #927 · produto no endereço de sempre #924 · chat no botão #928 · um aviso só por cadastro #929 · a cópia sabe quando mudou #930 · blog: feed, mapa e aviso aos buscadores #931 #932 · uma página por produto no catálogo #934 #935 · nome do trecho #936 · imagem do link do blog #937 · capa do vídeo #938 · cores e janelas em todo navegador #940 #941 · borda do celular #944 · link e dados da loja #945 |
+| No domínio da loja, com o site dela na frente (F15 a F29 e F34) | endereços que a Girumo atende #925 #926 #927 · produto no endereço de sempre #924 · chat no botão #928 · um aviso só por cadastro #929 · a cópia sabe quando mudou #930 · blog: feed, mapa e aviso aos buscadores #931 #932 · uma página por produto no catálogo #934 #935 · nome do trecho #936 · imagem do link do blog #937 · capa do vídeo #938 · cores e janelas em todo navegador #940 #941 · borda do celular #944 · link e dados da loja #945 · detalhes do celular (`F34-detalhes-do-celular.md`) |
 | Acertos | A1 #785 #790 #798 #801 #803 · produto que vende sem estoque #797 · loja nova nasce com as páginas #800 · política da Girumo #786 · texto da política ao ligar uma lista (F13) #874 · aviso ao desconectar ou trocar a conta do Google (F14) #875 · prévia do editor à vista (F25) #939 · nome da transportadora (F31) #975 · por que o frete não saiu (F32) #984 · frete na tela de pagamento (F33) #985 |
 
 ## Como cada coisa nasce, e onde liga
@@ -94,7 +94,8 @@ onde sobrou diferença:
 
 - movimento (roda com movimento reduzido), o que aparece ao rolar e a barra fixa;
 - o que abre depois do toque: gaveta, vídeo, menu, CEP;
-- larguras entre o celular e o computador;
+- larguras entre o celular e o computador, e o celular mais estreito que 390 px;
+- nome de produto com palavra comprida, e o que o site da frente põe por cima da página (o balão do chat);
 - frases que só o script escreve, e as telas de falha;
 - produto esgotado, um tamanho só, brinde ligado;
 - cor clara sobre clara: branco e off-white passam pelo mesmo limiar;

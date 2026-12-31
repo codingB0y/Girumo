@@ -96,6 +96,18 @@ test("a geral abre com um cartão por produto, sem erro de política de seguran�
   await expect(page).toHaveTitle("Atacado da Loja Exemplo");
   await semCorte(page);
   expect(erros.filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
+  // Na tela mais estreita, o texto do botão continua numa linha.
+  await page.setViewportSize({ width: 320, height: 800 });
+  const linhas = await page.locator(".card .ver").evaluateAll(async (botoes) => {
+    await document.fonts.ready;
+    return botoes.map((b) => {
+      const trecho = document.createRange();
+      trecho.selectNode(b.firstChild!);
+      return trecho.getClientRects().length;
+    });
+  });
+  expect(linhas).toEqual([1, 1]);
+  await semCorte(page);
 });
 
 test("o filtro está na URL, volta ao recarregar e no voltar; categoria vazia leva à geral e inventada dá 404", async ({ page }) => {

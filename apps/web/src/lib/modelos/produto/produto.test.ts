@@ -308,6 +308,23 @@ test("preço comprido ganha letra menor", () => {
   assert.doesNotMatch(corpo(), /class="preco longo"/);
 });
 
+test("na etiqueta o preço por peça sai com os centavos; o total e as outras frases, como antes", () => {
+  const html = corpo({ produtos: [sku("u1", { preco: 600 })], conteudo: { ...BASE, fim_linha: "{preco_peca} a unidade", extras: [extra("u1")] } });
+  assert.match(html, /<p class="preco"><small>R\$<\/small><b>20,00<\/b><span>a peça<\/span><\/p>/);
+  assert.match(html, /<p class="total">[^<]*<b>R\$\u00a0600<\/b><\/p>/);
+  assert.match(visivel(html), /R\$ 20 a unidade/);
+  assert.match(corpo(), /<b>17,90<\/b>/);
+  // Sem o preço por peça, o número grande é o do produto inteiro.
+  assert.match(corpo({ conteudo: { ...BASE, extras: [] } }), /<p class="preco"><small>R\$<\/small><b>537<\/b><\/p>/);
+});
+
+test("a etiqueta só alarga por nome que cabe na tela: palavra acima de 13 letras quebra", () => {
+  const classe = (nome: string) => /<div class="(pendura[^"]*)">/.exec(corpo({ produtos: [sku("u1", { nome })] }))?.[1];
+  assert.equal(classe("Kit Aconchegantes"), "pendura");
+  assert.equal(classe("Kit Personalizados"), "pendura comprido");
+  assert.equal(classe("Kit de peças curtas com um nome inteiro bem grande"), "pendura");
+});
+
 test("a prévia sem catálogo mostra parecidos de exemplo; no ar, nunca", () => {
   const html = secao(corpo({ produtos: [], modo: "previa", filho: null, conteudo: BASE }), "parecidos");
   assert.equal([...html.matchAll(/<li>/g)].length, 2);
