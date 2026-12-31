@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -344,6 +346,12 @@ test.describe("com uma página por produto", () => {
   });
 
   test("o filtro do fim da lista fica inteiro à vista quando a letra da loja chega; a faixa já rolada não se mexe", async ({ page }) => {
+    // Até a letra da loja chegar vale a da máquina, que em algumas é mais larga que ela. Aqui é a da loja a 80%: mais estreita em todas.
+    const daLoja = readFileSync(resolve(__dirname, "../public/fonts/bio/lexend/lexend-latin.woff2")).toString("base64");
+    await page.addInitScript((letra) => {
+      const bytes = Uint8Array.from(atob(letra), (c) => c.charCodeAt(0));
+      document.fonts.add(new FontFace("Segoe UI", bytes.buffer, { weight: "100 900", sizeAdjust: "80%" } as FontFaceDescriptors));
+    }, daLoja);
     let chegou = () => {};
     let letra = Promise.resolve();
     await page.route(/\.woff2/, async (r) => {
