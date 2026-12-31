@@ -62,6 +62,12 @@ Invoke-NativeStep "TypeScript E2E" {
   & $npmExe --workspace apps/web exec tsc -- --noEmit --project tsconfig.e2e.json
 }
 
+# O `tsx` dos testes nao confere tipo. Sem este passo, o erro so apareceria no Docker do worker, depois do
+# merge: a imagem nova nao fica pronta e a antiga segue no ar.
+Invoke-NativeStep "TypeScript worker" {
+  & $npmExe --workspace apps/worker exec tsc -- --noEmit
+}
+
 Invoke-NativeStep "Build web" {
   & $npmExe --workspace apps/web run build
 }

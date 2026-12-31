@@ -29,28 +29,28 @@ outputDirectory: .next
 framework: nextjs
 ```
 
-## As versoes que o site instala
+## As versoes que o site e o worker instalam
 
-A Vercel so enxerga `apps/web`, e instala com `npm ci` pela trava de la (`apps/web/package-lock.json`). Os testes instalam
-pela trava da raiz (`package-lock.json`). Para o site ir ao ar com o que foi testado, **a trava do site nasce da trava da
-raiz**, e nunca e editada nem refeita a mao: um `npm install` dentro de `apps/web` mexe so na da raiz.
+A Vercel so enxerga `apps/web`, e o Docker do worker so `apps/worker`. Cada um instala com `npm ci` pela trava da propria
+pasta (`package-lock.json`), e os testes instalam pela trava da raiz. Para ir ao ar o que foi testado, **as travas das duas
+pastas nascem da trava da raiz**, e nunca sao editadas nem refeitas a mao: um `npm install` dentro delas mexe so na da raiz.
 
-Mudou uma dependencia (no `apps/web/package.json`, ou so a versao na trava da raiz)? Na raiz do repositorio:
+Mudou uma dependencia (no `package.json` de uma das duas, ou so a versao na trava da raiz)? Na raiz do repositorio:
 
 ```bash
-npm run site:lock        # acerta a trava da raiz e gera a do site a partir dela
-npm run check:site-lock  # confere, sem rede; e o passo que o job `verify` roda
+npm run deploy:lock        # acerta a trava da raiz e gera as duas a partir dela
+npm run check:deploy-lock  # confere, sem rede; e o passo que o job `verify` roda
 ```
 
-e envie as duas travas no mesmo commit. O comando e Node puro e da o mesmo resultado no Windows, no Mac e no Linux.
+e envie no mesmo commit as travas que mudarem. O comando e Node puro e da o mesmo resultado no Windows, no Mac e no Linux.
 
-- Pacote que perde o topo do `node_modules` ganha uma copia dentro de quem o usa. Por isso as duas travas nao sao iguais
-  linha a linha; o que a conferencia cobra e que cada dependencia chegue a mesma versao nas duas.
+- Pacote que perde o topo do `node_modules` ganha uma copia dentro de quem o usa. Por isso as travas nao sao iguais a da raiz
+  linha a linha; o que a conferencia cobra e que cada dependencia chegue a mesma versao nela e na da pasta.
 - Ela tambem reprova dependencia que so esta no `package.json` e peca nativa que falte (`@next/swc`, `@img/sharp`,
   `lightningcss`, `@tailwindcss/oxide`: a maquina da Vercel e linux x64 com glibc).
-- Por fim, ela ensaia o `npm ci` do site (`--dry-run`) numa pasta fora do repositorio. `overrides` no `package.json` da raiz
-  nao chega ao site: precisa estar tambem no de `apps/web`.
-- Se o `npm ci` falha, o deploy falha e o site fica na versao anterior, enquanto o worker sobe na nova.
+- Por fim, ela ensaia o `npm ci` de cada um (`--dry-run`) numa pasta fora do repositorio. `overrides` no `package.json` da
+  raiz nao chega a eles: precisa estar tambem no da pasta.
+- Sao dois deploys separados, um na Vercel e outro no Coolify. Se um falha, ele fica na versao anterior e o outro sobe na nova.
 
 ### Node
 
@@ -180,7 +180,7 @@ Se retornar `degraded`, revisar:
 ## Falhas Comuns
 
 - Build falha por caminho: conferir `vercel.json`.
-- `npm ci` falha na Vercel: a trava do site nao acompanha o `package.json`. Rodar `npm run site:lock`.
+- `npm ci` falha na Vercel ou no Coolify: a trava da pasta nao acompanha o `package.json`. Rodar `npm run deploy:lock`.
 - Build verde no CI e vermelho na Vercel, depois de muitos minutos: memoria. Ver "Memoria do build".
 - `/api/health` degraded: envs ou Supabase incompletos.
 - Login falha: conferir Supabase Auth URL Configuration.

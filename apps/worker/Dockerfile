@@ -1,19 +1,22 @@
 # Build standalone (contexto = apps/worker): o worker não importa nenhum
 # workspace irmão, então instala só as próprias deps. Mesmo padrão do
 # hubflow-engine/Dockerfile.
+#
+# `npm ci`, nunca `npm install`: as versões são as da trava desta pasta, que nasce
+# da trava da raiz (`npm run deploy:lock`). Vai ao ar o que os testes rodaram.
 
 FROM node:22.14.0-alpine3.21 AS build
 WORKDIR /app
-COPY package.json ./
-RUN npm install
+COPY package.json package-lock.json ./
+RUN npm ci
 COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build
 
 FROM node:22.14.0-alpine3.21 AS deps
 WORKDIR /app
-COPY package.json ./
-RUN npm install --omit=dev
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
 
 FROM node:22.14.0-alpine3.21 AS runner
 WORKDIR /app

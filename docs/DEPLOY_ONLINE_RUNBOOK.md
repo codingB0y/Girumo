@@ -172,7 +172,7 @@ apps/web
 O `apps/web/vercel.json` usa:
 
 ```txt
-installCommand: npm install
+installCommand: npm ci
 buildCommand: NODE_OPTIONS=--max-old-space-size=4096 npm run build
 outputDirectory: .next
 ```

@@ -78,6 +78,10 @@ worker roda só a captura de leads.
 Depende da migration `20260727130000_engine_event_processing_status.sql` estar
 aplicada (destrava o claim). Ver `deploy/supabase/apply-order.txt`.
 
+As versões dos pacotes são as de `apps/worker/package-lock.json`, que nasce da trava da raiz para o worker subir com o que os
+testes rodaram. Mudou uma dependência? `npm run deploy:lock` na raiz. Como funciona: "As versoes que o site e o worker
+instalam", em `deploy/vercel/README.md`.
+
 ## Testes
 
 Módulos puros (`participants`, `lead-capture`) testados contra as fixtures reais
