@@ -1,6 +1,6 @@
 /**
- * O script da página: entrada dos blocos ao rolar, fechar o menu, e contar a ficha aberta. Sem ele, filtro, ficha e
- * botão funcionam. Estático, sem dado de loja.
+ * O script da página: entrada dos blocos ao rolar, o filtro na hora, fechar o menu, e contar a ficha aberta. Sem ele,
+ * filtro, ficha e botão funcionam. Estático, sem dado de loja.
  *
  * `whatsapp` com o SKU quem conta é a etiqueta. `produto` também, quando a página tem um produto só; com vários, ela não
  * sabe qual foi aberto, e é aqui que se conta, uma vez por produto.
@@ -49,13 +49,35 @@ export const SCRIPT = `(function () {
     try { f = d.querySelector(".ficha:popover-open"); } catch (x) { return; }
     if (f && !f.contains(e.target)) f.querySelector(".x").focus();
   });
-  // Na categoria do fim da lista, o filtro marcado nasce fora da tela.
+  // Na categoria do fim da lista, o filtro marcado nasce fora da tela. A letra da loja, quando chega, alarga os botões:
+  // vale medir de novo, menos na faixa que a pessoa já rolou.
   var atual = d.querySelector(".chip[aria-current]");
   if (atual) {
     var trilho = atual.parentNode;
-    var sobra = atual.getBoundingClientRect().right - trilho.getBoundingClientRect().right;
-    if (sobra > 0) trilho.scrollLeft += sobra + 20;
+    var aVista = function () {
+      var sobra = atual.getBoundingClientRect().right - trilho.getBoundingClientRect().right;
+      if (sobra > 0) trilho.scrollLeft += sobra + 20;
+    };
+    aVista();
+    var parado = trilho.scrollLeft;
+    if (d.fonts) d.fonts.ready.then(function () { if (trilho.scrollLeft === parado) aVista(); });
   }
+  // Na geral o filtro mostra e esconde os grupos, sem abrir outra página. O endereço acompanha, para recarregar, voltar de
+  // um kit e mandar o link manterem o filtro; a consulta fica nele, que a etiqueta e os anúncios podem não ter lido ainda.
+  d.addEventListener("click", function (e) {
+    var chip = e.target.closest(".chip[data-grupo]");
+    if (!chip || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    var grupo = chip.getAttribute("data-grupo");
+    d.querySelectorAll(".chip").forEach(function (o) {
+      if (o === chip) o.setAttribute("aria-current", "page");
+      else o.removeAttribute("aria-current");
+    });
+    d.querySelectorAll("#kits [data-grupo]").forEach(function (o) { o.hidden = grupo !== "" && o.getAttribute("data-grupo") !== grupo; });
+    d.querySelector(".conta-kits").textContent = chip.getAttribute("data-conta");
+    try { if (chip.pathname) history.replaceState(history.state, "", chip.pathname + location.search + chip.hash); } catch (x) {}
+    d.getElementById("kits").scrollIntoView();
+  });
 
   var m = d.querySelector(".cab-menu");
   if (m) {

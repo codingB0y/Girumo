@@ -26,9 +26,9 @@ function catalogo(conteudo: Conteudo, filho: string | null = null, produtos = PR
   ).replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/g, "");
   return { contexto, html };
 }
-const titulos = (html: string) => [...html.matchAll(/<div class="grupo-t"><h2>([^<]*)<\/h2>/g)].map((m) => m[1]);
+const titulos = (html: string) => [...html.matchAll(/<div class="grupo-t"[^>]*><h2>([^<]*)<\/h2>/g)].map((m) => m[1]);
 const cartoes = (html: string) => [...html.matchAll(/<article class="card rv"[^>]*>[\s\S]*?<h3>([^<]*)<\/h3>/g)].map((m) => m[1].replace("Kit Exemplo ", ""));
-const chips = (html: string) => [...html.matchAll(/<a class="chip"(?: href="([^"]*)#kits")?(?: aria-current="page")?>([^<]*)<small>(\d+)<\/small>/g)]
+const chips = (html: string) => [...html.matchAll(/<a class="chip"(?: href="([^"]*)#kits")?(?: data-grupo="[^"]*" data-conta="[^"]*")?(?: aria-current="page")?>([^<]*)<small>(\d+)<\/small>/g)]
   .map((m) => [m[1]?.replace("/s/loja-exemplo/catalogo", "") ?? "", m[2].trim(), Number(m[3])]);
 
 test("grupo com produtos: na ordem da loja, antes das categorias, e o produto só no primeiro grupo que o escolheu", () => {

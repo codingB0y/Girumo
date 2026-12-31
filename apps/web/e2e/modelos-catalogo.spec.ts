@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -7,9 +9,9 @@ import { modeloCatalogo } from "../src/lib/modelos/catalogo";
 import { ehBancoDeTeste } from "./banco-de-teste";
 
 /**
- * O catálogo de verdade, com banco (Jornada, M13): a página geral e as de categoria saindo de uma linha, o filtro pela
- * URL, a ficha, o botão do WhatsApp e o que a etiqueta conta. No fim, o catálogo em que cada produto tem a própria página
- * (F21). Uma loja FIXA para cada um. Dado todo inventado.
+ * O catálogo de verdade, com banco (Jornada, M13): a página geral e as de categoria saindo de uma linha, o filtro que
+ * troca os cartões na hora e fica na URL (F35), a ficha, o botão do WhatsApp e o que a etiqueta conta. No fim, o catálogo
+ * em que cada produto tem a própria página (F21). Uma loja FIXA para cada um. Dado todo inventado.
  */
 
 const URL_SUPABASE = process.env.E2E_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "";
@@ -82,7 +84,7 @@ test.beforeAll(async () => {
 
 test.beforeEach(() => test.skip(!TEM_BANCO, "precisa do banco de teste (E2E_SUPABASE_URL e a chave service_role)"));
 
-const titulos = (page: Page) => page.locator("article.card h3");
+const titulos = (page: Page) => page.locator("article.card h3").filter({ visible: true });
 const chip = (page: Page, nome: string) => page.getByRole("navigation", { name: "Filtrar por categoria" }).getByRole("link", { name: new RegExp(`^${nome} `) });
 const semCorte = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 
@@ -110,18 +112,58 @@ test("a geral abre com um cartão por produto, sem erro de política de seguran�
   await semCorte(page);
 });
 
-test("o filtro está na URL, volta ao recarregar e no voltar; categoria vazia leva à geral e inventada dá 404", async ({ page }) => {
-  await page.goto(PAGINA);
+test("o filtro troca os cartões na hora, sem abrir outra página, e está na URL: recarregar mantém", async ({ page }) => {
+  await page.goto(`${PAGINA}?src=exemplo`);
+  const marcados = page.locator(".chip[aria-current=page]");
+  const conta = page.locator(".conta-kits");
+  await expect(conta).toHaveText("2 kits");
+  const passos = await page.evaluate(() => {
+    Object.assign(window, { aMesma: true });
+    return history.length;
+  });
   await chip(page, "Meninos/Meninas").click();
-  await expect(page).toHaveURL(new RegExp(`${PAGINA}/meninos-meninas#kits$`));
   await expect(titulos(page)).toHaveText(["Vestido Exemplo"]);
-  await expect(page).toHaveTitle("Meninos/Meninas · Atacado da Loja Exemplo");
-  await expect(chip(page, "Meninos/Meninas")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { name: "Conjuntos", exact: true })).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Meninos/Meninas", exact: true })).toBeVisible();
+  await expect(marcados).toHaveText(["Meninos/Meninas 1"]);
+  await expect(conta).toHaveText("1 kit");
+  // A grade sobe para baixo do topo e do filtro, que ficam presos.
+  await expect.poll(() => page.locator("#kits").evaluate((g) => Math.round(g.getBoundingClientRect().top))).toBeLessThan(150);
+  // De onde a pessoa veio continua no endereço.
+  await expect(page).toHaveURL(new RegExp(`${PAGINA}/meninos-meninas\\?src=exemplo#kits$`));
+
+  await chip(page, "Conjuntos").click();
+  await expect(titulos(page)).toHaveText(["Conjunto Exemplo"]);
+  await chip(page, "Todos").click();
+  await expect(titulos(page)).toHaveText(["Conjunto Exemplo", "Vestido Exemplo"]);
+  await expect(marcados).toHaveText(["Todos 2"]);
+  await expect(conta).toHaveText("2 kits");
+  await expect(page).toHaveURL(new RegExp(`${PAGINA}\\?src=exemplo#kits$`));
+  // A mesma página do começo, e nenhum passo a mais para quem toca em voltar.
+  expect(await page.evaluate(() => [(window as unknown as { aMesma?: boolean }).aMesma, history.length])).toEqual([true, passos]);
+
+  await chip(page, "Meninos/Meninas").click();
+  await expect(page).toHaveURL(/meninos-meninas/);
   await page.reload();
   await expect(titulos(page)).toHaveText(["Vestido Exemplo"]);
-  await page.goBack();
+  await expect(page).toHaveTitle("Meninos/Meninas · Atacado da Loja Exemplo");
+  await expect(marcados).toHaveText(["Meninos/Meninas 1"]);
+  // Aqui só esta categoria está na página: os outros filtros abrem a deles.
+  await chip(page, "Todos").click();
   await expect(titulos(page)).toHaveCount(2);
+  await expect(page).toHaveTitle("Atacado da Loja Exemplo");
+});
 
+test("abrir o filtro em outra aba abre a página daquela categoria e não mexe nesta", async ({ page }) => {
+  await page.goto(PAGINA);
+  const [outra] = await Promise.all([page.context().waitForEvent("page"), chip(page, "Conjuntos").click({ modifiers: ["ControlOrMeta"] })]);
+  await expect(titulos(outra)).toHaveText(["Conjunto Exemplo"]);
+  await expect(titulos(page)).toHaveCount(2);
+  await expect(page).toHaveURL(new RegExp(`${PAGINA}$`));
+});
+
+test("categoria vazia leva à geral e inventada dá 404", async ({ page }) => {
+  await page.goto(PAGINA);
   await expect(chip(page, "Coleção Antiga")).toHaveCount(0);
   await page.goto(`${PAGINA}/colecao-antiga`);
   await expect(page).toHaveURL(new RegExp(`${PAGINA}$`));
@@ -165,8 +207,11 @@ test("pelo teclado: abre a ficha, Esc fecha e o foco volta ao botão", async ({ 
   await expect(ver).toBeFocused();
 });
 
-/** Abre `endereco` com a etiqueta, faz os `passos` e confere os eventos de produto e de WhatsApp. */
-async function conta(browser: Browser, endereco: string, passos: (page: Page) => Promise<void>, esperados: string[]): Promise<void> {
+type Evento = { t: string; p: string; l?: string; r?: string };
+const doProduto = (e: Evento) => (e.t === "produto" || e.t === "whatsapp" ? `${e.t}:${e.r}` : "");
+
+/** Abre `endereco` com a etiqueta, faz os `passos` e confere os eventos: os de produto e de WhatsApp, ou os que `ler` escolher. */
+async function conta(browser: Browser, endereco: string, passos: (page: Page) => Promise<void>, esperados: string[], ler = doProduto): Promise<void> {
   // A etiqueta é injetada com a configuração respondida aqui: a Jornada da loja segue desligada no banco.
   const contexto = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 800 }, bypassCSP: true });
   await contexto.addInitScript(() => {
@@ -193,7 +238,7 @@ async function conta(browser: Browser, endereco: string, passos: (page: Page) =>
   const eventos = async () => {
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
     const corpos = await page.evaluate(() => (window as unknown as { enviados: string[] }).enviados);
-    return corpos.flatMap((c) => (JSON.parse(c) as { e?: { t: string; r?: string }[] }).e ?? []).filter((e) => e.t === "produto" || e.t === "whatsapp").map((e) => `${e.t}:${e.r}`);
+    return corpos.flatMap((c) => (JSON.parse(c) as { e?: Evento[] }).e ?? []).map(ler).filter(Boolean);
   };
   await expect.poll(async () => (await eventos()).sort()).toEqual(esperados);
   await contexto.close();
@@ -210,6 +255,19 @@ test("com a etiqueta: abrir a ficha e tocar no WhatsApp contam `produto` e `what
       await expect(ficha).toBeHidden();
     }
   }, ["produto:980001", "whatsapp:980001"]);
+});
+
+test("com a etiqueta: um toque no filtro conta um clique e a página daquela categoria, como quando ela abria", async ({ browser }) => {
+  await conta(
+    browser,
+    PAGINA,
+    async (page) => {
+      await chip(page, "Meninos/Meninas").click();
+      await expect(titulos(page)).toHaveCount(1);
+    },
+    [`clique ${PAGINA} Meninos/Meninas 1`, `pagina ${PAGINA}`, `pagina ${PAGINA}/meninos-meninas`],
+    (e) => (e.t === "clique" ? `clique ${e.p} ${e.l}` : e.t === "pagina" ? `pagina ${e.p}` : ""),
+  );
 });
 
 test.describe("com uma página por produto", () => {
@@ -231,6 +289,11 @@ test.describe("com uma página por produto", () => {
     ],
     conteudo: {
       ...modeloCatalogo.exemplo, cartao_abre: "aqui", prod_mensagem: "Quero o {produto}: {kit}, {idades}, por {total}. ({codigo})", prod_sob: "Frase de exemplo embaixo do botão.",
+      grupos: [
+        { chip: "Pra usar no campo o ano todo", titulo: "No campo", produtos: ["981002"] },
+        { chip: "Pra quando o tempo esfria", titulo: "No frio", produtos: ["981003"] },
+        { chip: "Pra levar no fim de semana", titulo: "Na praia", produtos: ["981001"] },
+      ],
       extras: [{ produto: ["981001"], pecas: "10", quantidade: "10 peças", revenda: "R$ 35,00" }],
       paginas: [{ produto: ["981001"], codigo: "PRAIA" }],
     },
@@ -269,6 +332,49 @@ test.describe("com uma página por produto", () => {
     await expect(titulos(page)).toHaveText(["Kit Campo", "Kit Frio", "Kit Praia"]);
     expect((await page.goto(`${CATALOGO}/kit-inventado`))?.status()).toBe(404);
     expect(erros.filter((e) => !/status of 404/.test(e))).toEqual([]);
+  });
+
+  test("quem filtra, abre um kit e volta encontra o filtro como deixou", async ({ page }) => {
+    await page.goto(CATALOGO);
+    await chip(page, "Pra quando o tempo esfria").click();
+    await expect(titulos(page)).toHaveText(["Kit Frio"]);
+    await page.getByRole("link", { name: /Ver o kit.*Kit Frio/ }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kit Frio");
+    await page.goBack();
+    await expect(titulos(page)).toHaveText(["Kit Frio"]);
+    await expect(page.locator(".chip[aria-current=page]")).toHaveText(["Pra quando o tempo esfria 1"]);
+  });
+
+  test("o filtro do fim da lista fica inteiro à vista quando a letra da loja chega; a faixa já rolada não se mexe", async ({ page }) => {
+    // Até a letra da loja chegar vale a da máquina, que em algumas é mais larga que ela. Aqui é a da loja a 80%: mais estreita em todas.
+    const daLoja = readFileSync(resolve(__dirname, "../public/fonts/bio/lexend/lexend-latin.woff2")).toString("base64");
+    await page.addInitScript((letra) => {
+      const bytes = Uint8Array.from(atob(letra), (c) => c.charCodeAt(0));
+      document.fonts.add(new FontFace("Segoe UI", bytes.buffer, { weight: "100 900", sizeAdjust: "80%" } as FontFaceDescriptors));
+    }, daLoja);
+    let chegou = () => {};
+    let letra = Promise.resolve();
+    await page.route(/\.woff2/, async (r) => {
+      await letra;
+      await r.continue();
+    });
+    const marcado = page.locator(".chip[aria-current=page]");
+    const sobra = () => marcado.evaluate((c) => c.getBoundingClientRect().right - c.parentElement!.getBoundingClientRect().right);
+    const rolado = () => marcado.evaluate((c) => c.parentElement!.scrollLeft);
+    for (const pessoaRolou of [false, true]) {
+      letra = new Promise((ok) => (chegou = ok));
+      await page.goto(`${CATALOGO}/pra-levar-no-fim-de-semana`, { waitUntil: "domcontentloaded" });
+      await expect(marcado).toHaveText("Pra levar no fim de semana 1");
+      expect(await sobra()).toBeLessThanOrEqual(0);
+      if (pessoaRolou) await marcado.evaluate((c) => (c.parentElement!.scrollLeft = 0));
+      const largura = await marcado.evaluate((c) => c.getBoundingClientRect().width);
+      chegou();
+      await page.waitForLoadState("load");
+      await page.evaluate(() => document.fonts.ready.then(() => new Promise(requestAnimationFrame)));
+      expect(await marcado.evaluate((c) => c.getBoundingClientRect().width)).toBeGreaterThan(largura);
+      if (pessoaRolou) expect(await rolado()).toBe(0);
+      else expect(await sobra()).toBeLessThanOrEqual(0);
+    }
   });
 
   test("a barra do celular aparece quando o botão sai da tela, e some quando ele volta", async ({ page }) => {

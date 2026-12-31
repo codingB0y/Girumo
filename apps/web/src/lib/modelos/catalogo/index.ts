@@ -3,8 +3,8 @@
  * rodapé. Uma linha de `site_pages` atende a página geral, uma por categoria e, no catálogo que as liga, uma por produto
  * (`pagina-do-produto.ts`).
  *
- * Produto, foto e preço vêm do catálogo da loja na montagem. O filtro é um link (uma página por categoria) e a ficha é
- * um `popover`: os dois funcionam sem JavaScript.
+ * Produto, foto e preço vêm do catálogo da loja na montagem. O filtro é um link (uma página por categoria), que na geral
+ * o script troca por mostrar e esconder, e a ficha é um `popover`: os dois funcionam sem JavaScript.
  */
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
@@ -307,21 +307,25 @@ function ficha(c: ContextoDaPagina, p: Cartao): string {
   );
 }
 
+/** Só a geral tem todos os grupos no HTML: é nela que o filtro troca os cartões sem abrir outra página (`script.ts`). */
+const naGeral = (c: ContextoDaPagina, dados: string) => (c.filho === null ? dados : "");
+
 /** Sem JavaScript o filtro é o que é: um link para a página de cada categoria, já na altura da grade. */
 function filtro(c: ContextoDaPagina, lista: readonly Grupo[]): string {
   // Na página inicial da loja não há `/<categoria>`: o endereço seria de outra página.
   if (c.caminho === "/" || !caminhoValido(c.caminho) || !lista.length) return "";
   const total = lista.reduce((n, g) => n + g.cartoes.length, 0);
-  const chip = (nome: string, n: number, caminho: string, atual: boolean) => {
-    const href = c.modo === "previa" ? "" : ` href="${escapeHtml(c.endereco(caminho))}#kits"`;
-    return `<a class="chip"${href}${atual ? ' aria-current="page"' : ""}>${escapeHtml(nome)} <small>${n}</small></a>`;
+  const chip = (nome: string, n: number, slug: string, atual: boolean) => {
+    const href = c.modo === "previa" ? "" : ` href="${escapeHtml(c.endereco(slug ? `${c.caminho}/${slug}` : c.caminho))}#kits"`;
+    const dados = naGeral(c, ` data-grupo="${escapeHtml(slug)}" data-conta="${escapeHtml(quantos(c, n))}"`);
+    return `<a class="chip"${href}${dados}${atual ? ' aria-current="page"' : ""}>${escapeHtml(nome)} <small>${n}</small></a>`;
   };
   const atual = lista.find((g) => g.slug === c.filho);
   return (
     '<nav class="filtro" aria-label="Filtrar por categoria"><div class="in">' +
-    chip("Todos", total, c.caminho, !atual) +
-    lista.map((g) => chip(g.chip, g.cartoes.length, `${c.caminho}/${g.slug}`, g === atual)).join("") +
-    `<span class="conta-kits">${escapeHtml(quantos(c, atual ? atual.cartoes.length : total))}</span></div></nav>`
+    chip("Todos", total, "", !atual) +
+    lista.map((g) => chip(g.chip, g.cartoes.length, g.slug, g === atual)).join("") +
+    `<span class="conta-kits" aria-live="polite">${escapeHtml(quantos(c, atual ? atual.cartoes.length : total))}</span></div></nav>`
   );
 }
 
@@ -334,9 +338,13 @@ function grade(c: ContextoDaPagina, lista: readonly Grupo[], aqui: readonly Cart
   }
   const muitos = visiveis.reduce((n, g) => n + g.cartoes.length, 0) > MUITOS ? " muitos" : "";
   const blocos = visiveis
-    .map((g) =>
-      `<div class="grupo-t"><h2>${escapeHtml(g.titulo)}</h2>${g.texto ? `<p>${escapeHtml(g.texto)}</p>` : ""}</div>` +
-      `<div class="cards${muitos}">${g.cartoes.map((p) => cartao(c, p, aqui)).join("")}</div>`)
+    .map((g) => {
+      const dados = naGeral(c, ` data-grupo="${escapeHtml(g.slug)}"`);
+      return (
+        `<div class="grupo-t"${dados}><h2>${escapeHtml(g.titulo)}</h2>${g.texto ? `<p>${escapeHtml(g.texto)}</p>` : ""}</div>` +
+        `<div class="cards${muitos}"${dados}>${g.cartoes.map((p) => cartao(c, p, aqui)).join("")}</div>`
+      );
+    })
     .join("");
   const nota = texto(c.conteudo, "nota").replaceAll("{mes}", mesDeAgora());
   return (
