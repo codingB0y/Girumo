@@ -50,10 +50,11 @@ jobs:
       # Antes do verify-local de proposito: leva ~1s e nao precisa de deps.
       - run: npm run --workspace apps/web brand:check
 
-      # O site instala pela trava de apps/web (a Vercel so enxerga essa pasta); este job instalou pela
-      # da raiz. Aqui as duas tem de dar as mesmas versoes, senao o que foi testado nao e o que vai
-      # ao ar. ~1s, sem rede. Reprovou: `npm run site:lock` e commit das duas travas.
-      - run: npm run check:site-lock
+      # O site e o worker instalam pela trava da propria pasta (a Vercel so enxerga apps/web, e o Docker
+      # do worker so apps/worker); este job instalou pela da raiz. As tres tem de dar as mesmas versoes,
+      # senao o que foi testado nao e o que vai ao ar. ~2s, sem rede. Reprovou: `npm run deploy:lock` e
+      # commit das travas que mudarem.
+      - run: npm run check:deploy-lock
 
       # Lint da casca "Vitrine Aberta" (spec 2026-09-07, regras 1 e 9): raio, blur,
       # confete, itálico e teto de Acid em fundo no painel do cliente. ~1s.
