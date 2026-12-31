@@ -337,6 +337,16 @@ test("alvos de 44 px na quantidade e no Tirar, na loja e no produto", async ({ p
       const caixa = (await gaveta(page).getByRole("button", { name: nome }).boundingBox())!;
       expect(Math.min(caixa.width, caixa.height), `${endereco} ${nome}`).toBeGreaterThanOrEqual(44);
     }
+    // A área de toque é maior que a palavra: ela acaba onde o preço acaba.
+    const fora = await gaveta(page).evaluate((g) => {
+      const fim = (classe: string) => {
+        const texto = document.createRange();
+        texto.selectNodeContents(g.querySelector(classe)!);
+        return texto.getBoundingClientRect().right;
+      };
+      return Math.abs(fim(".gs-tirar") - fim(".gs-preco"));
+    });
+    expect(fora, `${endereco} Tirar`).toBeLessThanOrEqual(1);
     await page.evaluate(() => localStorage.clear());
   }
 });

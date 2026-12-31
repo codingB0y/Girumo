@@ -107,7 +107,7 @@ const SO_DAS_CONTAS = `
 .gs.gs-c .gs-qtd button{width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:0;background:none;font-size:20px;font-weight:700}
 .gs.gs-c .gs-qtd button[aria-disabled=true]{opacity:1;color:color-mix(in srgb,var(--tinta) 30%,transparent)}
 .gs-c .gs-qtd .gs-n{display:block;min-width:26px;height:auto;border:0;background:none;text-align:center;font-variant-numeric:tabular-nums}
-.gs.gs-c .gs-mexe .gs-tirar{grid-column:2;justify-self:end;min-width:44px;min-height:44px;margin:0;padding:0}
+.gs.gs-c .gs-mexe .gs-tirar{grid-column:2;justify-self:end;min-width:44px;min-height:44px;margin:0;padding:0;text-align:right}
 .gs.gs-c .gf{display:block;max-height:none;overflow:visible;margin:16px 16px 0;line-height:1.5}
 .gs.gs-c .gf[hidden]{display:none}
 .gs-c .gf>label{display:block;margin:0 0 8px;font-size:14px;font-weight:700}

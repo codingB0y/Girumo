@@ -30,7 +30,7 @@ function pagina(produtos: ProdutoNaPagina[], o: { conteudo?: Conteudo; filho?: s
   return { contexto, inteira, html: inteira.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/g, "") };
 }
 const cartoes = (html: string) => [...html.matchAll(/<article class="card rv"[^>]*>[\s\S]*?<h3>([^<]*)<\/h3>/g)].map((m) => m[1]);
-const chips = (html: string) => [...html.matchAll(/<a class="chip"( href="[^"]*")?( aria-current="page")?>([^<]*)<small>(\d+)<\/small>/g)]
+const chips = (html: string) => [...html.matchAll(/<a class="chip"( href="[^"]*")?(?: data-grupo="[^"]*" data-conta="[^"]*")?( aria-current="page")?>([^<]*)<small>(\d+)<\/small>/g)]
   .map((m) => ({ href: m[1]?.slice(7, -1), atual: Boolean(m[2]), nome: m[3].trim(), quantos: Number(m[4]) }));
 
 test("categorias com acento e barra viram filtro por link; a mesma slug junta; sem categoria é Outros", () => {
@@ -54,6 +54,20 @@ test("página de categoria mostra só ela, com o filtro marcado; a lista de grup
   assert.deepEqual(cartoes(html), ["Kit Exemplo 2"]);
   assert.deepEqual(chips(html).map((c) => [c.nome, c.atual]), [["Todos", false], ["Só vestido", true], ["Conjuntos", false]]);
   assert.match(html, /<h2>Vestidos da estação<\/h2><p>Do 2 ao 10\.<\/p>/);
+});
+
+test("na geral o filtro leva o grupo e a conta, para trocar os cartões sem abrir outra página; na de um grupo é só o link", () => {
+  const tres = [produto("1"), produto("2", { categoria: "Vestidos" }), produto("3", { categoria: "Vestidos" })];
+  const nosChips = (html: string) => [...html.matchAll(/<a class="chip"[^>]* data-grupo="([^"]*)" data-conta="([^"]*)"/g)].map((m) => [m[1], m[2]]);
+  const nosBlocos = (html: string) => [...html.matchAll(/<div class="(grupo-t|cards)" data-grupo="([^"]*)"/g)].map((m) => [m[1], m[2]]);
+  for (const modo of ["publica", "previa"] as const) {
+    const { html } = pagina(tres, { modo });
+    assert.deepEqual(nosChips(html), [["", "3 kits"], ["conjuntos", "1 kit"], ["vestidos", "2 kits"]], modo);
+    assert.deepEqual(nosBlocos(html), [["grupo-t", "conjuntos"], ["cards", "conjuntos"], ["grupo-t", "vestidos"], ["cards", "vestidos"]], modo);
+    // Quem ouve a página fica sabendo quantos sobraram.
+    assert.match(html, /<span class="conta-kits" aria-live="polite">3 kits</);
+  }
+  assert.doesNotMatch(pagina(tres, { filho: "vestidos" }).html, /data-grupo|data-conta/);
 });
 
 test("título e descrição da categoria; categoria vazia e categoria que não existe", () => {
@@ -165,7 +179,7 @@ test("200 produtos: toda foto é preguiçosa e o cartão só é desenhado perto 
   const imagens = html.match(/<img [^>]*>/g)!;
   assert.ok(imagens.length >= 200);
   assert.equal(imagens.filter((i) => i.includes("loja-exemplo.com.br") && !i.includes('loading="lazy"')).length, 0);
-  assert.match(html, /<div class="cards muitos">/);
+  assert.match(html, /<div class="cards muitos"/);
   assert.equal(pagina([produto("1")]).html.includes("muitos"), false);
 });
 
