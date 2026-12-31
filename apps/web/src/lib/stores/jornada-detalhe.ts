@@ -15,6 +15,7 @@ export type VendaSemDetalhe = {
   /** O id do pedido no Bling. */
   pedido: number;
   em: Date;
+  pagaEm: Date | null;
   numeroNaYampi: string | null;
   /** O número da loja já gravado na linha. */
   numeroNoBling: string | null;
@@ -29,7 +30,7 @@ function falha(e: { code?: string }): Error {
 export async function vendasSemDetalhe(tenantId: string, limite: number): Promise<VendaSemDetalhe[]> {
   const { data, error } = await getSupabaseAdmin()
     .from(TABELA)
-    .select("bling_order_id, sold_at, yampi_number, store_number, visitor_via, ad_code")
+    .select("bling_order_id, sold_at, paid_at, yampi_number, store_number, visitor_via, ad_code")
     .eq("tenant_id", tenantId)
     .is("detail_pending", true)
     .not("bling_order_id", "is", null)
@@ -38,9 +39,13 @@ export async function vendasSemDetalhe(tenantId: string, limite: number): Promis
     .order("id", { ascending: true })
     .limit(limite);
   if (error) throw falha(error);
-  type Linha = { bling_order_id: number | string; sold_at: string; yampi_number: string | null; store_number: string | null; visitor_via: ViaDaLigacao | null; ad_code: string | null };
+  type Linha = {
+    bling_order_id: number | string; sold_at: string; paid_at: string | null; yampi_number: string | null; store_number: string | null;
+    visitor_via: ViaDaLigacao | null; ad_code: string | null;
+  };
   return ((data ?? []) as Linha[]).map((l) => ({
-    pedido: Number(l.bling_order_id), em: new Date(l.sold_at), numeroNaYampi: l.yampi_number, numeroNoBling: l.store_number,
+    pedido: Number(l.bling_order_id), em: new Date(l.sold_at), pagaEm: l.paid_at ? new Date(l.paid_at) : null,
+    numeroNaYampi: l.yampi_number, numeroNoBling: l.store_number,
     jaTinhaCodigo: l.visitor_via === "codigo" || !!l.ad_code,
   }));
 }

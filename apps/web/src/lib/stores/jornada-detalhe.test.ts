@@ -25,9 +25,12 @@ beforeEach(() => {
 });
 
 test("à espera do detalhe: da loja, com pedido no Bling, sem as esquecidas, da mais nova para a mais antiga", async () => {
-  respostas = [[200, [{ bling_order_id: "7", sold_at: "2026-12-20T15:00:00+00:00", yampi_number: "10", store_number: null }]]];
-  assert.deepEqual(await vendasSemDetalhe(LOJA, 170), [{ pedido: 7, em: new Date("2026-12-20T15:00:00Z"), numeroNaYampi: "10", numeroNoBling: null, jaTinhaCodigo: false }]);
+  const linha = { sold_at: "2026-12-20T15:00:00+00:00", yampi_number: "10", store_number: null };
+  respostas = [[200, [{ ...linha, bling_order_id: "7", paid_at: "2026-12-20T14:30:00+00:00" }, { ...linha, bling_order_id: "6", paid_at: null }]]];
+  const lida = { em: new Date("2026-12-20T15:00:00Z"), numeroNaYampi: "10", numeroNoBling: null, jaTinhaCodigo: false };
+  assert.deepEqual(await vendasSemDetalhe(LOJA, 170), [{ pedido: 7, pagaEm: new Date("2026-12-20T14:30:00Z"), ...lida }, { pedido: 6, pagaEm: null, ...lida }]);
   const [b] = buscas;
+  assert.ok(b.get("select")?.split(",").includes("paid_at"));
   assert.deepEqual(
     ["tenant_id", "detail_pending", "bling_order_id", "forgotten_at", "order", "limit"].map((c) => b.get(c)),
     [`eq.${LOJA}`, "is.true", "not.is.null", "is.null", "sold_at.desc,id.asc", "170"],

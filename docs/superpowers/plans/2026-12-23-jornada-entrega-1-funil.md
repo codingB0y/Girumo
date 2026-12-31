@@ -288,7 +288,7 @@ no teto de tamanho não perde o código; falha da Jornada não muda a resposta d
 - Apagar a venda em `orders` (à mão e pelo Bling) **não dá erro**, tira ela do vendido na hora, e o pedido que volta a ser
   venda no Bling reencontra a mesma linha.
 - `creditos()`, tabela de casos: anúncio e depois visita direta → anúncio; só direta → direta, a mais nova no último e a
-  mais antiga no primeiro; visita depois do pedido não conta, mas no mesmo dia conta; fora da janela não conta para o
+  mais antiga no primeiro; visita depois do pedido não conta, nem no mesmo dia (V8); fora da janela não conta para o
   último e conta para o primeiro; sem visita: recompra herda origem e certeza; recompra cuja primeira não tem origem cai
   para o grupo; grupo antes do pedido; declarada; nada → nenhuma. Recompra com visita nova credita a visita.
 - Cancelar a primeira compra faz da segunda `first_purchase`; pedido aberto e nunca pago não conta como compra anterior.

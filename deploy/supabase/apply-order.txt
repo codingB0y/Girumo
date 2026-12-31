@@ -889,3 +889,7 @@ apps/web/supabase/migrations/20261228220000_ficha_de_quem_ganhou_a_loja.sql
 # [Jornada F32]
 # 30/12: por que o frete nao saiu (ultima consulta recusada pela Yampi), na conexao da loja (conta: infra/tests/jornada-frete-check.sql).
 apps/web/supabase/migrations/20261230020000_motivo_do_frete.sql
+
+# [Jornada V8]
+# 30/12: a visita feita depois da compra nao conta como caminho ate ela no funil. So corpo de funcao: a baseline nao muda (conta: infra/tests/jornada-relatorio-check.sql).
+apps/web/supabase/migrations/20261230230000_jornada_visita_ate_o_pedido.sql

@@ -22,7 +22,10 @@ export type AnuncioDoPedido = {
   canal: string; campanha: string; conjunto: string | null; anuncio: string | null; anuncioId: string | null;
 };
 export type VendaParaCredito = {
-  em: Date; primeiraCompra: boolean; visitas: VisitaParaCredito[];
+  em: Date;
+  /** Quando foi paga, se a fonte disse: só a Yampi diz. */
+  pagaEm: Date | null;
+  primeiraCompra: boolean; visitas: VisitaParaCredito[];
   entradaNoGrupo: { em: Date; grupo: string } | null;
   /** Estava num grupo da loja quando comprou, pela lista de membros, que não diz quando a pessoa entrou. */
   estavaNoGrupo: boolean;
@@ -36,6 +39,10 @@ export type VendaParaCredito = {
 const DIA_MS = 24 * 3_600_000;
 // São Paulo não tem horário de verão desde 2019: UTC−3 fixo, como em lib/vendas/month.ts.
 const FUSO_MS = 3 * 3_600_000;
+/** 12:00 em ponto de São Paulo: da venda só se sabe o dia (`horaDoPedido`, em lib/bling/classificar.ts). */
+const SO_O_DIA_MS = 12 * 3_600_000;
+/** A hora da visita vem do relógio do navegador, que o coletor aceita até 5 min adiantado. */
+const FOLGA_DO_RELOGIO_MS = 5 * 60_000;
 
 const SEM_ORIGEM: Credito = {
   via: "nenhuma", certeza: "nenhuma", visitaId: null, tipo: null, canal: null, campanha: null, conjunto: null,
@@ -59,6 +66,17 @@ const CANAL_DECLARADO: ReadonlyMap<string, string> = new Map([
 /** 0h de São Paulo do dia do instante, em epoch ms. */
 function comecoDoDia(em: Date): number {
   return Math.floor((em.getTime() - FUSO_MS) / DIA_MS) * DIA_MS + FUSO_MS;
+}
+
+/**
+ * A hora em que o pedido com certeza já existia: a dele ou a do pagamento, a que vier antes (o Bling pode ver o pedido
+ * minutos depois de pago). A venda que só tem o dia vale até o fim dele. O banco faz a mesma conta em
+ * `journey_rel_sale_visits`, para o funil: as duas mudam juntas.
+ */
+export function pedidoFeitoAte(em: Date, pagaEm: Date | null): Date {
+  const dia = comecoDoDia(em);
+  const hora = em.getTime() - dia === SO_O_DIA_MS ? dia + DIA_MS - 1 : em.getTime();
+  return new Date(pagaEm ? Math.min(hora, pagaEm.getTime()) : hora);
 }
 
 function daVisita(v: VisitaParaCredito): Credito {
@@ -101,14 +119,16 @@ function semVisita(v: VendaParaCredito, daPrimeira: Credito | undefined): Credit
 }
 
 /**
- * `ultimo`: a visita mais nova dentro da janela. `primeiro`: a mais antiga, sem janela. Até o fim do dia do pedido.
+ * `ultimo`: a visita mais nova dentro da janela. `primeiro`: a mais antiga, sem janela. Nos dois, só a que começou até a
+ * hora do pedido: quem volta ao site depois de comprar não muda de onde a compra veio.
  * Com código de anúncio, `ultimo` é o anúncio; `primeiro`, a visita não direta de antes do dia do pedido (a hora da
  * conversa não se sabe) e, sem ela, o anúncio. A conversa desse mesmo anúncio não é outra visita: o crédito é um só, o dele.
  */
 export function creditos(v: VendaParaCredito, janelaDias: number): Creditos {
   const dia = comecoDoDia(v.em);
+  const limite = pedidoFeitoAte(v.em, v.pagaEm).getTime() + FOLGA_DO_RELOGIO_MS;
   const ate = v.visitas
-    .filter((x) => x.em.getTime() < dia + DIA_MS)
+    .filter((x) => x.em.getTime() <= limite)
     .sort((a, b) => a.em.getTime() - b.em.getTime() || (a.id < b.id ? -1 : 1));
   if (v.anuncioDoPedido) {
     const anuncio = doAnuncio(v.anuncioDoPedido);
@@ -125,7 +145,7 @@ export function creditos(v: VendaParaCredito, janelaDias: number): Creditos {
 }
 
 /** Uma venda entre as da mesma pessoa. `conta` = paga e com algum pedido por trás: só ela é compra anterior de outra. */
-export type VendaDaPessoa = Pick<VendaParaCredito, "em" | "visitas" | "entradaNoGrupo" | "estavaNoGrupo" | "declarada" | "anuncioDoPedido"> & {
+export type VendaDaPessoa = Pick<VendaParaCredito, "em" | "pagaEm" | "visitas" | "entradaNoGrupo" | "estavaNoGrupo" | "declarada" | "anuncioDoPedido"> & {
   id: string;
   conta: boolean;
   gravado: Creditos | null;

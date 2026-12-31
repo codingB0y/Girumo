@@ -122,7 +122,7 @@ export async function vendasParaCreditar(tenantId: string, limite: number): Prom
 
 type LinhaDaVenda = {
   id: string; person_id: string | null; order_id: string | null; bling_order_id: number | null; yampi_order_id: string | null;
-  status: SituacaoDaVenda; sold_at: string; visitor_id: string | null; visitor_via: ViaDaLigacao | null; declared: string | null;
+  status: SituacaoDaVenda; sold_at: string; paid_at: string | null; visitor_id: string | null; visitor_via: ViaDaLigacao | null; declared: string | null;
   first_purchase: boolean | null; credited_at: string | null; updated_at: string; ad_code: string | null;
 };
 type LinhaDaVisita = {
@@ -138,7 +138,7 @@ type LinhaDoCredito = {
 type LinhaDoLead = { id: string; entered_at: string; source_group_id: string | null; source_group_name: string | null };
 
 const COLUNAS_DA_VENDA =
-  "id, person_id, order_id, bling_order_id, yampi_order_id, status, sold_at, visitor_id, visitor_via, declared, first_purchase, credited_at, updated_at, ad_code";
+  "id, person_id, order_id, bling_order_id, yampi_order_id, status, sold_at, paid_at, visitor_id, visitor_via, declared, first_purchase, credited_at, updated_at, ad_code";
 const COLUNAS_DA_VISITA =
   "id, visitor_id, person_id, person_via, started_at, kind, channel, campaign, adset, ad, ad_id, keyword, landing_host, landing_path, surface";
 const COLUNAS_DO_CREDITO =
@@ -267,7 +267,8 @@ async function creditarLote(tenantId: string, ids: string[], janela: number): Pr
     const feitas = creditosDaPessoa(dela.map((v) => {
       const { ultimo, primeiro } = gravados.get(v.id) ?? {};
       return {
-        id: v.id, em: new Date(v.sold_at), visitas: visitasDaVenda(v, visitasDela), entradaNoGrupo: entrada(v),
+        id: v.id, em: new Date(v.sold_at), pagaEm: v.paid_at ? new Date(v.paid_at) : null,
+        visitas: visitasDaVenda(v, visitasDela), entradaNoGrupo: entrada(v),
         estavaNoGrupo: noGrupo.has(v.id), declarada: v.declared,
         anuncioDoPedido: (v.ad_code && anuncioPorCodigo.get(v.ad_code)) || null,
         conta: v.status === "paga" && (v.order_id ?? v.bling_order_id ?? v.yampi_order_id) !== null,

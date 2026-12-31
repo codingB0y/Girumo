@@ -4,6 +4,7 @@ import { obterDetalheDoPedido } from "@/lib/bling/api";
 import { ErroBling, type ClienteBling } from "@/lib/bling/cliente";
 import { ParadaDaRodada } from "@/lib/bling/sincronizar-execucao";
 import type { DetalheDoPedido } from "@/lib/bling/tipos";
+import { pedidoFeitoAte } from "@/lib/jornada/credito";
 import { codigoDoAnuncio } from "@/lib/stores/jornada-anuncios-codigos";
 import { vendasSemDetalhe, type VendaSemDetalhe } from "@/lib/stores/jornada-detalhe";
 import { abrirFonte, fecharFonte } from "@/lib/stores/jornada-fontes";
@@ -27,9 +28,6 @@ const TETO = 20;
 const MINIMO_PARA_LER_MS = 5_000;
 /** O Bling fora do ar: não insiste na lista inteira. */
 const FALHAS_SEGUIDAS = 3;
-const DIA_MS = 24 * 3_600_000;
-/** São Paulo, sem horário de verão desde 2019. */
-const FUSO_MS = 3 * 3_600_000;
 
 export type DepsDoDetalhe = {
   ligada: typeof jornadaLigada;
@@ -135,16 +133,12 @@ async function desistir(tenantId: string, deps: DepsDoDetalhe, v: VendaSemDetalh
   }
 }
 
-function fimDoDia(em: Date): number {
-  return (Math.floor((em.getTime() - FUSO_MS) / DIA_MS) + 1) * DIA_MS + FUSO_MS - 1;
-}
-
 /**
  * O primeiro candidato que é de um anúncio e o primeiro que é de um visitante, os dois desta loja. Código da loja
  * ("AT123") também sai como candidato, e não acha ninguém.
  */
 async function acharCodigos(tenantId: string, quando: QuandoLer, deps: DepsDoDetalhe, v: VendaSemDetalhe, codigos: string[]): Promise<Pick<VendaParaGravar, "visitante" | "codigoDeAnuncio">> {
-  const ate = new Date(Math.min(quando.agora(), fimDoDia(v.em)));
+  const ate = new Date(Math.min(quando.agora(), pedidoFeitoAte(v.em, v.pagaEm).getTime()));
   let visitante: VendaParaGravar["visitante"] = null;
   let codigoDeAnuncio: string | null = null;
   for (const codigo of codigos) {
