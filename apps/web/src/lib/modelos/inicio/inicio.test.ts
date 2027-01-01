@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { lerLink } from "@/lib/jornada/medidor/links";
 
 import { comArtigosNoEnderecoNovo } from "../blog/artigos";
-import { montarContexto, type EntradaDoContexto } from "../contexto";
+import { mesDeAgora, montarContexto, type EntradaDoContexto } from "../contexto";
 import { lerMarca } from "../marca";
 import { buscaPadrao, faltaParaPublicar } from "../publicar";
 import { renderPagina } from "../render";
@@ -393,7 +393,7 @@ test("destaque_bolha dá o nome da prateleira principal no bloco; vazio, vale o 
     const loja = { ...LOJA_NO_AR, conteudo: { ...LOJA_NO_AR.conteudo, ...(destaque_bolha === undefined ? {} : { destaque_bolha }) } };
     return itensDoBloco(desenhar({ loja, mapa: COM_LOJA, produtos: DA_LOJA })).map((i) => i[1]);
   };
-  assert.equal(nomes("Queridos da {loja}")[0], "Queridos da Loja Exemplo");
+  assert.equal(nomes("Da {loja}, {mes}")[0], `Da Loja Exemplo, ${mesDeAgora()}`);
   assert.equal(nomes("")[0], "Mais levados");
   assert.equal(nomes()[0], "Mais levados");
 });

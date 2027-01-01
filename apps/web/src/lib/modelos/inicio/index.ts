@@ -15,14 +15,13 @@ import { conteudoSeguro, escondidasDoModelo, valorDe } from "../campos";
 import { esteira } from "../catalogo";
 import { agruparPorProduto, linhaDoSku, pecasDe, porCategoria, reais, type Cartao } from "../catalogo/produtos";
 import { blocoDoChat, botao, chatDaPagina, chatNoBotao, COMO_O_CHAT_ABRE, dadosDoVideo } from "../chat-na-pagina";
-import { trocarLoja } from "../contexto";
+import { trocarLojaEMes } from "../contexto";
 import { enderecoPostal, ESQUEMA, idDaLoja, imagemDaBusca, instagramDaLoja, logoDaBusca, perguntasFrequentes } from "../dados-da-busca";
 import { enderecoEmUmaLinha, linhasDoEndereco } from "../marca";
 import { acabou, atalhosDaLoja, avisos, campo, CAMPO_TEXTO_GAVETA, foto, modeloLoja, pedir, PROMESSA, topo, type Ancoras } from "../loja";
 import { prateleirasDaLoja } from "../loja/prateleiras";
 import {
   ancora, destinoDoLink, imagemDaFoto, itens, ligado, linkDoCartao, parte, fotoDoCartao, produtosDoCampo, texto, textoCru, textoDaLinha, ligadoNaLinha,
-  mesDeAgora,
 } from "../partes";
 import { escaparMarcas, marcasEmHtml, textoPuro } from "../rico/marcas";
 import { gavetaCompleta, PARTE_DA_GAVETA, SCRIPT_DA_GAVETA } from "../loja/gaveta";
@@ -113,7 +112,6 @@ function marcas(c: ContextoDaPagina, escolhidos: ReadonlySet<string>): Trocas {
     menor_total: barato ? reais(barato.total) : "",
     menor_quantidade: barato ? barato.quantidade : "",
     menor_outros: fora ? reais(fora.valor) : "",
-    mes: mesDeAgora(),
   };
 }
 
@@ -174,7 +172,7 @@ function prateleiras(c: ContextoDaPagina): Atalho[] {
   const escondidas = escondidasDoModelo(modeloLoja, c.loja.escondidas);
   return prateleirasDaLoja(conteudoSeguro(modeloLoja, c.loja.conteudo), escondidas).flatMap((p) => {
     const produtos = agruparPorProduto(c.produtos.filter((x) => p.skus.includes(x.sku))).filter((x) => x.temEstoque).length;
-    return produtos ? [{ nome: trocarLoja(p.nome, c.marca), produtos, caminho: `${c.endereco(caminho)}#${p.id}` }] : [];
+    return produtos ? [{ nome: trocarLojaEMes(p.nome, c.marca), produtos, caminho: `${c.endereco(caminho)}#${p.id}` }] : [];
   });
 }
 

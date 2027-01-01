@@ -5,7 +5,7 @@ import { lerVitrine } from "@/lib/stores/store-products";
 
 import { camposDoModelo } from "../campos";
 import { modeloCatalogo } from "../catalogo";
-import { montarContexto, type EntradaDoContexto } from "../contexto";
+import { mesDeAgora, montarContexto, type EntradaDoContexto } from "../contexto";
 import { modeloInicio } from "../inicio";
 import { lerMarca } from "../marca";
 import { modeloProduto } from "../produto";
@@ -20,7 +20,7 @@ const LOJA: LojaNoAr = {
   caminho: "/loja",
   escondidas: [],
   conteudo: {
-    destaque_menu: "Novidades da {loja}", destaque_titulo: "Vitrine", destaque_produtos: ["1"],
+    destaque_menu: "Novidades da {loja} em {mes}", destaque_titulo: "Vitrine", destaque_produtos: ["1"],
     prateleiras: [
       { titulo: "Acabou tudo", produtos: ["2"] },
       { titulo: "Inverno <quente>", menu: "Frio", produtos: ["3"] },
@@ -41,7 +41,7 @@ const gaveta = (modelo: Modelo, o: Partial<EntradaDoContexto> = {}) =>
 const links = (html: string) => /<ul>([\s\S]*?)<\/ul>/.exec(html)?.[1] ?? "";
 
 const ESPERADOS =
-  '<li><a href="/s/loja-exemplo/loja#destaque">Novidades da Loja Exemplo</a></li>' +
+  `<li><a href="/s/loja-exemplo/loja#destaque">Novidades da Loja Exemplo em ${mesDeAgora()}</a></li>` +
   '<li><a href="/s/loja-exemplo/loja#p-2">Frio</a></li>' +
   '<li><a href="/s/loja-exemplo/loja#p-4">Só o título</a></li>';
 
@@ -53,7 +53,7 @@ for (const modelo of [modeloInicio, modeloProduto]) {
   });
 
   test(`${modelo.id}: na prévia os atalhos aparecem sem endereço`, () => {
-    assert.match(links(gaveta(modelo, { modo: "previa" })), /^<li><a>Novidades da Loja Exemplo<\/a><\/li><li><a>Frio<\/a>/);
+    assert.match(links(gaveta(modelo, { modo: "previa" })), /^<li><a>Novidades da Loja Exemplo em [^<]+<\/a><\/li><li><a>Frio<\/a>/);
   });
 
   test(`${modelo.id}: sem a Loja no ar, o menu fica como antes`, () => {

@@ -27,7 +27,7 @@ Vale em `GET /s/_raiz[/<caminho>]` e em `/api/p/site/{cadastro,frete,sacola,vist
   da página que mudou de um escolhido para outro, que responde 301 (o site o passa adiante). O mantido de um produto que saiu da venda continua na lista e responde 404: vale a página do site. `outras` são
   começos de endereço (`/catalogo/`, ou `/` para tudo) em que o site também pergunta aqui pelo que **ele não tem**: as categorias do catálogo, o `/produto/<slug>` que redireciona.
 - **`versao`** é outra quando muda o que as páginas mostram: uma página publicada ou pausada, a marca da loja, um produto (preço, foto, link de pagamento, acabou, últimas unidades), o brinde, o
-  aviso de cookies, a medição. Enquanto ela é a mesma, a cópia que já passou dos segundos dela ainda pode ser entregue na hora, com uma nova buscada atrás da visita; com outra, a de antes não vale.
+  aviso de cookies, a medição, o mês (por causa do `{mes}`). Enquanto ela é a mesma, a cópia que já passou dos segundos dela ainda pode ser entregue na hora, com uma nova buscada atrás da visita; com outra, a de antes não vale.
   O que ela não vê (chat desligado, link de campanha trocado, teste A/B que começou, deploy da Girumo) chega nessa renovação. Não vem com a lista vazia.
 - **A página guardada pode ser a de ontem:** o que ela chama aqui (`/api/p/site/*`, `/api/p/j`, `/j/t.js`, `/chat/w.js`) continua aceitando o que a versão anterior manda.
 - **Vazia** (`[]` e `[]`) sem nada escolhido ou com as páginas prontas desligadas. O site trata 401 e 409 como lista vazia, e 503 como "fica com a última".

@@ -52,7 +52,7 @@ export const PARTES_DO_ARTIGO: readonly Parte[] = [
   },
   {
     id: "fim", nome: "Fim do artigo", campos: [
-      texto("nota", "Nota de rodapé do texto", 400, { linhas: 3, ...opcional }),
+      texto("nota", "Nota de rodapé do texto", 400, { linhas: 3, ajuda: "{mes} é o mês de hoje.", ...opcional }),
       texto("compartilhar_botao", "Botão de compartilhar", 40, opcional),
       texto("copiar_botao", "Botão de copiar o link", 40, opcional),
       texto("leia_selo", "Selo do “continue lendo”", 30, opcional),

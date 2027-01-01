@@ -153,6 +153,17 @@ test("a versão é a mesma enquanto as páginas mostram o mesmo, e outra quando 
   }
 });
 
+test("a versão é outra no dia 1º, em Brasília: a cópia que diz o mês passado deixa de valer", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-01T02:59:59Z") });
+  const versao = async () => (await (await mundo().pedir()).json()).versao as string;
+  const dezembro = await versao();
+  t.mock.timers.setTime(Date.parse("2027-01-01T03:00:00Z"));
+  const janeiro = await versao();
+  assert.notEqual(janeiro, dezembro);
+  t.mock.timers.setTime(Date.parse("2027-02-01T02:59:59Z"));
+  assert.equal(await versao(), janeiro);
+});
+
 test("banco fora: 503 sem dizer o motivo, e nem a chave nem o erro vão para o log", async (t) => {
   const ditos: unknown[] = [];
   t.mock.method(console, "error", (...a: unknown[]) => void ditos.push(...a));

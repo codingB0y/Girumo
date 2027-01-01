@@ -21,7 +21,7 @@ import { ehCaminhoDeRascunho, minutosDoArtigo, slugDoTitulo } from "./blog/artig
 import { avisarBuscadores } from "./buscadores";
 import { invalidarPaginaDoSite } from "./cache";
 import { conteudoSeguro, skusDoModelo } from "./campos";
-import { trocarLoja } from "./contexto";
+import { trocarLojaEMes } from "./contexto";
 import { garantirEnderecoDaLoja } from "./endereco-da-loja";
 import { lerMarca } from "./marca";
 import { conflito, naoAchou, recusa, semModelo, type RespostaDaPublicacao } from "./painel-api";
@@ -153,7 +153,8 @@ async function estrearArtigo(
 ): Promise<{ rev: number; caminho: string } | null> {
   const titulo = pagina.rascunho.titulo;
   const marca = lerMarca((await ajustesDoSite(tenantId))?.marca);
-  const slug = ehCaminhoDeRascunho(pagina.caminho) && typeof titulo === "string" ? slugDoTitulo(trocarLoja(titulo, marca)) : "";
+  // O endereço não vira com o mês: o de agora ficaria velho nele.
+  const slug = ehCaminhoDeRascunho(pagina.caminho) && typeof titulo === "string" ? slugDoTitulo(trocarLojaEMes(titulo.replaceAll("{mes}", ""), marca)) : "";
   // Endereço antigo, que redireciona ou que continua abrindo, também está tomado: o artigo novo o roubaria.
   const [paginas, antigos] = slug ? await Promise.all([listarPaginas(tenantId), listarEnderecosAntigos(tenantId)]) : [[], null];
   const usados = new Set([...paginas.map((p) => p.caminho), ...Object.keys({ ...antigos?.redirecionamentos, ...antigos?.mantidos })]);

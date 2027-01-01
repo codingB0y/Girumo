@@ -1306,6 +1306,11 @@ test("artigo: endereço escolhido pela loja fica; título gigante cabe no teto",
   assert.ok(caminho.length <= 120 && caminho.startsWith("/blog/palavra-"));
 });
 
+test("artigo: o endereço não leva o mês do título, que vira sozinho", async () => {
+  const id = rascunhoDeArtigo("/blog/novo-artigo", { ...DO_ARTIGO, titulo: "Preços na {loja} em {mes}" });
+  assert.equal((await publicarArtigo(id)).caminho, "/blog/precos-na-loja-exemplo-em");
+});
+
 test("artigo: pendência não muda endereço nem grava data", async () => {
   const id = rascunhoDeArtigo("/blog/novo-artigo", { ...DO_ARTIGO, texto: "" });
   assert.equal((await POSTPublicar({ rev: 3 }, id)).status, 422);

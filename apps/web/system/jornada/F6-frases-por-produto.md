@@ -8,8 +8,7 @@ Todos os campos são opcionais; a versão dos modelos não muda. Página que nã
 |---|---|---|---|
 | Loja | `extras[].selo` | texto, até 40 | o selo do produto (tela Produtos) |
 | Produto | `extras[].nota_fotos` | texto, até 200, confirmado pela loja | `galeria_nota`, e só quando o produto tem foto |
-| Loja, Início | `{mes}` em qualquer texto com contas (`nota_preco`…) | vira `dezembro de 2026` | |
-| Catálogo | `{mes}` em `nota` | idem | |
+| Todos, desde o [F36](F36-mes-em-todo-texto.md) | `{mes}` em qualquer texto | vira `dezembro de 2026` | |
 
 ```json
 { "extras": [{ "produto": ["101"], "selo": "Mais vendido", "destaque": true }] }

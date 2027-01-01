@@ -4,7 +4,7 @@
  */
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
-import { trocarLoja } from "../contexto";
+import { trocarLojaEMes } from "../contexto";
 import type { ArtigoNaLista, Marca } from "../tipos";
 
 export type DadosDoFeed = {
@@ -34,7 +34,7 @@ export const caminhoDoFeed = (blog: string): string => `${blog === "/" ? "" : bl
 const paraXml = (v: string): string => escapeHtml(v.toWellFormed().replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, " "));
 
 export function feedDoBlog(d: DadosDoFeed): string {
-  const texto = (v: string) => paraXml(trocarLoja(v, d.marca));
+  const texto = (v: string) => paraXml(trocarLojaEMes(v, d.marca));
   const pagina = d.site + d.blog;
   const artigos = d.artigos.slice(0, ARTIGOS_MAX).map((a) => ({ ...a, url: d.site + a.caminho, mudou: Date.parse(a.atualizadoEm ?? a.publicadoEm) }));
   const mudou = artigos.length ? Math.max(...artigos.map((a) => a.mudou)) : Date.parse(d.publicadaEm ?? "") || 0;
