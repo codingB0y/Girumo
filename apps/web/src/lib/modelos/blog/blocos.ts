@@ -7,7 +7,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { nomeDoSku, reais } from "../catalogo/produtos";
 import { PEDACO_RE } from "../caminho";
-import { trocarLoja } from "../contexto";
+import { trocarLojaEMes } from "../contexto";
 import { ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, textoCru } from "../partes";
 import { ancorasDosSubtitulos, blocoVazio } from "../rico/blocos";
 import { marcasEmHtml, textoPuro, ZAP_DA_LOJA } from "../rico/marcas";
@@ -36,8 +36,8 @@ function mensagemDoDestino(codificada: string): string {
 export function destinoNoTexto(c: ContextoDaPagina, destino: string): string | null {
   // `whatsapp://send?…`, o formato antigo, segue como foi escrito.
   if (destino.startsWith(ZAP_DA_LOJA) && !destino.startsWith(`${ZAP_DA_LOJA}//`)) {
-    // A mensagem vem codificada: o `{loja}` dela só aparece aqui.
-    const mensagem = trocarLoja(mensagemDoDestino(destino.slice(ZAP_DA_LOJA.length)), c.marca);
+    // A mensagem vem codificada: as marcas dela só aparecem aqui.
+    const mensagem = trocarLojaEMes(mensagemDoDestino(destino.slice(ZAP_DA_LOJA.length)), c.marca);
     return destinoDoLink(c, { tipo: "whatsapp", mensagem });
   }
   if (!destino.startsWith("/") || /^\/[rc]\//.test(destino)) return destino;

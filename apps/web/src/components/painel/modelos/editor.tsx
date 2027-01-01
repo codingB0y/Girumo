@@ -10,7 +10,7 @@ import { useGuardaDeSaida } from "@/components/painel/link-da-bio/guarda-de-said
 import { useRole } from "@/components/painel/role-provider";
 import { hasPermission } from "@/lib/permissions";
 import { partesEmUso } from "@/lib/modelos/campos";
-import { trocarLoja } from "@/lib/modelos/contexto";
+import { trocarLojaEMes } from "@/lib/modelos/contexto";
 import { campoDoErro, errosPorParte, idDoCampo, parteDoCampo } from "@/lib/modelos/editor";
 import { cn } from "@/lib/utils";
 
@@ -251,7 +251,7 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
     campanhas: resposta.campanhas,
     chats: resposta.chats,
     paginas: resposta.paginas,
-    artigos: resposta.blog?.artigos.map((a) => ({ caminho: a.caminho, titulo: trocarLoja(a.titulo, resposta.marca) })),
+    artigos: resposta.blog?.artigos.map((a) => ({ caminho: a.caminho, titulo: trocarLojaEMes(a.titulo, resposta.marca) })),
     produtos: editor.produtos,
     produtosFalharam: editor.produtosFalharam,
     recarregarProdutos: editor.recarregarProdutos,

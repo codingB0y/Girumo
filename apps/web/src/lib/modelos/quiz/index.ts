@@ -7,7 +7,7 @@ import { urlDaImagem } from "@/lib/bio/render/partes";
 import { lerVideo } from "@/lib/bio/video";
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
-import { trocarLoja } from "../contexto";
+import { trocarLojaEMes } from "../contexto";
 import { enderecoDaFoto, nomeDoSku } from "../catalogo/produtos";
 import { dddDaLoja, enderecoEmUmaLinha, logoSobre } from "../marca";
 import { destinoDoLink, imagemDaFoto, imagemDoProduto, itens, parte, texto, textoCru, videoDoCampo } from "../partes";
@@ -330,10 +330,10 @@ export function etiquetas(conteudo: Conteudo, respostas: string, marca: Marca): 
     .slice(0, Math.min(perguntas.length, ETIQUETAS_MAX))
     .flatMap((linha, i) => {
       const existe = sub(perguntas[i], "opcoes").some((o) => {
-        if (trocarLoja(textoCru(o, "rotulo"), marca) !== linha) return false;
+        if (trocarLojaEMes(textoCru(o, "rotulo"), marca) !== linha) return false;
         // Resposta de um perfil só: sem a resposta de que ela depende, a pessoa nem a viu.
         const de = condicao(perguntas, i + 1, o);
-        return !de || linhas[de.q - 1] === trocarLoja(textoCru(sub(perguntas[de.q - 1], "opcoes")[de.j], "rotulo"), marca);
+        return !de || linhas[de.q - 1] === trocarLojaEMes(textoCru(sub(perguntas[de.q - 1], "opcoes")[de.j], "rotulo"), marca);
       });
       return existe && linha ? [Array.from(linha).slice(0, ROTULO_MAX).join("")] : [];
     });

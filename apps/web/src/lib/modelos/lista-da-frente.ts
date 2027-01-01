@@ -10,6 +10,7 @@ import { lerBrindeDaLoja } from "@/lib/stores/store-product-sync";
 import { lerProdutosParaAVersao } from "@/lib/stores/store-products";
 
 import { ajustesDaLoja, mapaDaLoja, medidorDaLoja } from "./cache";
+import { mesDeAgora } from "./contexto";
 import { enderecosMantidos } from "./endereco-mantido";
 import { lojaDaChave, recusa } from "./frente";
 import type { MapaDoSite } from "./leitura";
@@ -55,7 +56,8 @@ async function versaoDasPaginas(tenantId: string, deps: typeof DEPS): Promise<st
   const lido = await Promise.all([
     deps.ajustes(tenantId), deps.mapa(tenantId), deps.produtos(tenantId), deps.brinde(tenantId), deps.aviso(tenantId), deps.medidor(tenantId),
   ]);
-  return createHash("sha256").update(JSON.stringify(lido)).digest("base64url").slice(0, 16);
+  // `{mes}` muda o texto sem nada mudar no banco.
+  return createHash("sha256").update(JSON.stringify([...lido, mesDeAgora()])).digest("base64url").slice(0, 16);
 }
 
 /** O que a lista lê da loja. */

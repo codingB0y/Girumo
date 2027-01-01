@@ -13,11 +13,11 @@ import { dinheiroDoBrinde, montarFrase, textoOuPadrao } from "../brinde";
 import { conteudoSeguro, escondidasDoModelo, valorDe } from "../campos";
 import { ICONE_DO_MENU, ICONE_DO_WHATSAPP, SIMBOLOS } from "../catalogo/icones";
 import { agruparPorProduto, pecasDe, reais, type Cartao } from "../catalogo/produtos";
-import { trocarLoja } from "../contexto";
+import { trocarLojaEMes } from "../contexto";
 import { enderecoEmUmaLinha, logoSobre } from "../marca";
 import {
   ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, fotoDoCartao, ligadoNaLinha, textoDaLinha, itens, ligado, logoDoInicio, parte, produtosDoCampo, texto,
-  textoComQuebras, textoCru, videoDoCampo, mesDeAgora,
+  textoComQuebras, textoCru, videoDoCampo,
 } from "../partes";
 import { precoDeVenda } from "../sacola/conferir";
 import { CSS_DA_SACOLA } from "../sacola/css";
@@ -81,7 +81,6 @@ function marcasDe(c: ContextoDaPagina, lista: readonly Item[], outras: readonly 
     menor_total: barato ? reais(barato.cartao.preco) : "",
     menor_quantidade: barato ? texto(extraDe(c, barato.cartao), "quantidade") : "",
     menor_prateleiras: fora ? reais(precoDaPeca(c, fora.cartao)) : "",
-    mes: mesDeAgora(),
     cnpj: cnpj ? escapeHtml(cnpj) : "",
   };
 }
@@ -142,7 +141,7 @@ export function atalhosDaLoja(c: ContextoDaPagina): Atalho[] {
     ({ id, nome: textoCru(de, "menu") || textoCru(de, "titulo"), skus: valorDe(de, "produtos") }));
   return [...(fora.includes("destaque") ? [] : [principal]), ...(fora.includes("prateleiras") ? [] : demais)]
     .filter((p) => p.nome && Array.isArray(p.skus) && (p.skus as string[]).some((s) => aVenda.has(s)))
-    .map((p) => ({ nome: trocarLoja(p.nome, c.marca), href: `${c.endereco(caminho)}#${p.id}` }));
+    .map((p) => ({ nome: trocarLojaEMes(p.nome, c.marca), href: `${c.endereco(caminho)}#${p.id}` }));
 }
 
 /** Só o menu do celular usa: o do computador fica com o nome curto. */

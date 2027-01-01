@@ -1,7 +1,7 @@
 # F3: a folha "Falta para publicar" lê como a página
 
 ## O que mudou
-- `{mes}` vira o mês na folha só onde a página troca: toda promessa da Loja e do Início (menos as que saem como digitadas) e, no Catálogo, só a `nota`.
+- `{mes}` vira o mês na folha, como na página. Desde o [F36](F36-mes-em-todo-texto.md) ele vale em todo texto de todo modelo.
 - Catálogo: `*trecho*` em `passos.texto` e `dados.texto` vira itálico na página, e a folha agora mostra sem os asteriscos.
 - `COMO_A_PAGINA_ESCREVE` (`lib/modelos/publicar.ts`) tem uma linha para todo modelo com promessa, inclusive Catálogo, Grupo VIP e Atendimento.
 

@@ -220,17 +220,20 @@ export function CampoDoTipo({ campo, caminho, valor, form }: { campo: Campo; cam
   }
 }
 
-const temLoja = (v: unknown): boolean =>
-  typeof v === "string" ? v.includes("{loja}") : typeof v === "object" && v !== null && Object.values(v).some(temLoja);
+/** O que `trocarLojaEMes` troca em todo texto. */
+const MARCAS = [["{loja}", "o nome da loja"], ["{mes}", "o mês de hoje"]] as const;
+const usa = (v: unknown, marca: string): boolean =>
+  typeof v === "string" ? v.includes(marca) : typeof v === "object" && v !== null && Object.values(v).some((i) => usa(i, marca));
 
-/** Os campos de uma parte, na ordem do modelo. A dica do `{loja}` aparece uma vez só. */
+/** Os campos de uma parte, na ordem do modelo. A dica de cada marca aparece uma vez só, e não repete a do próprio campo. */
 export function CamposDaParte({ campos, conteudo, form }: { campos: readonly Campo[]; conteudo: Conteudo; form: Formulario }) {
+  const dicas = MARCAS.filter(([marca]) => campos.some((c) => !c.ajuda?.includes(marca) && usa(conteudo[c.id], marca)));
   return (
     <div className="grid gap-5">
       {campos.map((c) => (
         <CampoDoTipo key={c.id} campo={c} caminho={c.id} valor={conteudo[c.id]} form={form} />
       ))}
-      {campos.some((c) => temLoja(conteudo[c.id])) && <p className="text-13 text-slate-600">{"{loja} vira o nome da loja."}</p>}
+      {dicas.length > 0 && <p className="text-13 text-slate-600">{dicas.map(([marca, oque]) => `${marca} vira ${oque}.`).join(" ")}</p>}
     </div>
   );
 }

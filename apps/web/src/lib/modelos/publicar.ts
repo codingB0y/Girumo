@@ -9,9 +9,8 @@ import { caminhoLimpo } from "@/lib/jornada/caminho";
 import { dataDoCampo, diaDoCalendario } from "./blog/artigos";
 import { CAMINHO_MAX, caminhoValido, enderecoNoLugar } from "./caminho";
 import { camposDoModelo, escondidasDoModelo, partesEmUso, pendencias, valorDe } from "./campos";
-import { trocarLoja } from "./contexto";
+import { trocarLojaEMes } from "./contexto";
 import { enderecoEmUmaLinha } from "./marca";
-import { mesDeAgora } from "./partes";
 import { textosDoBloco } from "./rico/blocos";
 import { textoPuro } from "./rico/marcas";
 import type { ArtigoNaLista, BlocoRico, Campo, Conteudo, ItemDeLista, Marca, Modelo, Pendencia, ValorDeFoto, ValorDeLink } from "./tipos";
@@ -99,7 +98,7 @@ export function frasesDaPromessa(c: Conteudo, chave: string): string[] {
 }
 
 /**
- * Onde a página pública mexe na frase de uma promessa; fora daqui ela sai como foi digitada (só `{loja}` é trocado).
+ * Onde a página pública mexe na frase de uma promessa; fora daqui ela sai como foi digitada (só `{loja}` e `{mes}` são trocados).
  * Todo modelo com promessa precisa de uma linha: `folha-como-a-pagina.test.ts` confere cada uma contra a página.
  */
 export const COMO_A_PAGINA_ESCREVE: Readonly<Record<string, {
@@ -107,29 +106,26 @@ export const COMO_A_PAGINA_ESCREVE: Readonly<Record<string, {
   preenche: readonly DadoDaLoja[];
   /** As promessas que ela escreve sem tocar. Os textos da sacola (`sacola_*`) também. */
   simples?: "todas" | readonly string[];
-  /** Onde `{mes}` vira o mês de hoje; `true` = em toda promessa que não é `simples`. */
-  mes?: true | readonly string[];
   /** Onde `*trecho*` fica em itálico. */
   italico?: readonly string[];
 }>> = {
   oferta: { preenche: ["cnpj", "endereco"], simples: ["fardos.legenda", "recebedor"] },
-  loja: { preenche: ["cnpj"], mes: true, simples: ["avisos.texto", "brinde_selo", "brinde_nome"] },
+  loja: { preenche: ["cnpj"], simples: ["avisos.texto", "brinde_selo", "brinde_nome"] },
   produto: { preenche: ["cnpj"], simples: ["avisos.texto", "status", "status_esgotado", "prova_fotos.legenda"] },
   texto: { preenche: ["cnpj", "endereco"] },
-  inicio: { preenche: [], mes: true, simples: ["avisos.texto", "selos.texto", "recebedor"] },
+  inicio: { preenche: [], simples: ["avisos.texto", "selos.texto", "recebedor"] },
   quiz: { preenche: [] },
-  catalogo: { preenche: [], simples: "todas", mes: ["nota"], italico: ["passos.texto", "dados.texto"] },
+  catalogo: { preenche: [], simples: "todas", italico: ["passos.texto", "dados.texto"] },
   "grupo-vip": { preenche: [], simples: "todas" },
   atendimento: { preenche: [], simples: "todas" },
 };
 
 /** A frase da confirmação como quem visita lê. A marca que só a página sabe calcular (`{menor}`) fica como está. */
 function comoSeLe(modelo: Modelo, chave: string, frases: readonly string[], marca: Marca): Pick<Falta, "frases" | "textoSimples" | "semDado"> {
-  let daLoja = frases.map((f) => trocarLoja(f, marca));
+  let daLoja = frases.map((f) => trocarLojaEMes(f, marca));
   const regra = Object.hasOwn(COMO_A_PAGINA_ESCREVE, modelo.id) ? COMO_A_PAGINA_ESCREVE[modelo.id] : undefined;
   if (!regra) return { frases: daLoja, textoSimples: true };
   const simples = regra.simples === "todas" || regra.simples?.includes(chave) || chave.startsWith("sacola_");
-  if (regra.mes === true ? !simples : regra.mes?.includes(chave)) daLoja = daLoja.map((f) => f.replaceAll("{mes}", mesDeAgora()));
   if (regra.italico?.includes(chave)) daLoja = daLoja.map((f) => f.replace(/\*([^*]+)\*/g, "$1"));
   if (simples) return { frases: daLoja, textoSimples: true };
   const dados: Record<DadoDaLoja, string> = {
@@ -340,7 +336,7 @@ export function buscaPadrao(
   const escrito = (campo: string) => {
     const v = escondidos.has(campo) ? "" : valorDe(o.conteudo, campo);
     if (typeof v !== "string") return "";
-    const lido = trocarLoja(v, o.marca).trim();
+    const lido = trocarLojaEMes(v, o.marca).trim();
     if (!o.modelo.textoComMarcas) return lido;
     // Conta que só a página sabe fazer (`{menor}`): o texto fica fora, e nunca aparece a marca crua.
     return /\{[a-z_]+\}/.test(lido) ? "" : textoPuro(lido);

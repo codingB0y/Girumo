@@ -11,7 +11,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 import { caminhoValido, SEM_CATEGORIA, slugDaCategoria } from "../caminho";
 import { valorDe } from "../campos";
 import { enderecoEmUmaLinha, logoSobre } from "../marca";
-import { ancora, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, produtosDoCampo, fotoDoCartao, texto, textoDaLinha, textoComQuebras, textoCru, videoDoCampo, destinoDoLink, linkDoCartao, mesDeAgora } from "../partes";
+import { ancora, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, produtosDoCampo, fotoDoCartao, texto, textoDaLinha, textoComQuebras, textoCru, videoDoCampo, destinoDoLink, linkDoCartao } from "../partes";
 import type { ContextoDaPagina, ItemDeLista, Modelo, OndeTemPagina, ValorDeLink } from "../tipos";
 import { CSS } from "./css";
 import { CSS_DO_PRODUTO } from "./css-do-produto";
@@ -346,7 +346,7 @@ function grade(c: ContextoDaPagina, lista: readonly Grupo[], aqui: readonly Cart
       );
     })
     .join("");
-  const nota = texto(c.conteudo, "nota").replaceAll("{mes}", mesDeAgora());
+  const nota = texto(c.conteudo, "nota");
   return (
     filtro(c, lista) +
     "<main>" +

@@ -1,6 +1,6 @@
 /**
  * O que o `corpo` de um modelo recebe. A rota pública, a prévia do editor e o comparador montam por aqui, então as três
- * mostram a mesma página: conteúdo conferido, `{loja}` trocado, link do grupo com o endereço de agora. Puro.
+ * mostram a mesma página: conteúdo conferido, `{loja}` e `{mes}` trocados, link do grupo com o endereço de agora. Puro.
  */
 import { urlDaImagem } from "@/lib/bio/render/partes";
 import { getPublicSiteUrl } from "@/lib/brand";
@@ -55,13 +55,18 @@ export type MapaDoContexto = {
 };
 
 const nomeDaLoja = (m: Marca) => m.nome || "nossa loja";
-/** Função no lugar do texto novo: nome com `$&` não vira padrão do `replaceAll`. */
-export const trocarLoja = (texto: string, marca: Marca): string => texto.replaceAll("{loja}", () => nomeDaLoja(marca));
+const MES = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", month: "long", year: "numeric" });
+/** `dezembro de 2026`, o que `{mes}` vira: o preço da página é o de agora, e a página é montada a cada visita. */
+export const mesDeAgora = (agora = new Date()): string => MES.format(agora);
 
-/** `{loja}` em todo texto, mais o slug de cada grupo. Não mexe em endereço nem em id. */
+/** As duas marcas que valem em todo texto de toda página. Função no lugar do texto novo: nome com `$&` não vira padrão do `replaceAll`. */
+export const trocarLojaEMes = (texto: string, marca: Marca): string =>
+  texto.replaceAll("{loja}", () => nomeDaLoja(marca)).replaceAll("{mes}", () => mesDeAgora());
+
+/** `{loja}` e `{mes}` em todo texto, mais o slug de cada grupo. Não mexe em endereço nem em id. */
 function acabamento(valor: ValorDeCampo, marca: Marca, grupos: Readonly<Record<string, string>>): ValorDeCampo {
   const troca = (v: unknown, chave?: string): unknown => {
-    if (typeof v === "string") return chave === "url" || chave === "midia" || chave === "exemplo" ? v : trocarLoja(v, marca);
+    if (typeof v === "string") return chave === "url" || chave === "midia" || chave === "exemplo" ? v : trocarLojaEMes(v, marca);
     if (Array.isArray(v)) return v.map((i) => troca(i));
     if (typeof v !== "object" || v === null) return v;
     const novo = Object.fromEntries(Object.entries(v).map(([k, i]) => [k, troca(i, k)]));
@@ -151,10 +156,10 @@ export function montarContexto(e: EntradaDoContexto): ContextoDaPagina {
     moldura: undefined as unknown as ContextoDaPagina,
     artigos: (e.artigos ?? []).map((a) => ({
       ...a,
-      titulo: trocarLoja(a.titulo, e.marca),
-      texto: trocarLoja(a.texto, e.marca),
-      categoria: trocarLoja(a.categoria, e.marca),
-      autor: trocarLoja(a.autor, e.marca),
+      titulo: trocarLojaEMes(a.titulo, e.marca),
+      texto: trocarLojaEMes(a.texto, e.marca),
+      categoria: trocarLojaEMes(a.categoria, e.marca),
+      autor: trocarLojaEMes(a.autor, e.marca),
     })),
     loja: e.loja ?? null,
     produtosDaLoja: e.produtosDaLoja,

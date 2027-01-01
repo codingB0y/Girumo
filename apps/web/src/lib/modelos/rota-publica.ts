@@ -19,7 +19,7 @@ import { datasDoArtigo } from "./blog/artigos";
 import { caminhoDoFeed } from "./blog/feed";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
 import { chatsDoModelo, conteudoSeguro, skusDoModelo } from "./campos";
-import { caminhoNoAr, montarContexto, trocarLoja } from "./contexto";
+import { caminhoNoAr, montarContexto, trocarLojaEMes } from "./contexto";
 import { enderecosMantidos } from "./endereco-mantido";
 import { comHexMaiusculo } from "./enderecos-antigos";
 import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
@@ -225,7 +225,7 @@ export function lerBusca(
   bruto: Record<string, unknown>, modelo: Modelo, conteudo: Conteudo, marca: Marca, escondidas: readonly string[], url: string,
   artigos: readonly ArtigoNaLista[] = [],
 ): Busca {
-  const linha = (v: unknown, max: number) => (typeof v === "string" ? trocarLoja(v.trim(), marca).slice(0, max) : "");
+  const linha = (v: unknown, max: number) => (typeof v === "string" ? trocarLojaEMes(v.trim(), marca).slice(0, max) : "");
   const padrao = buscaPadrao({ modelo, conteudo, marca, escondidas, artigos });
   const imagem = urlDaImagem(linha(bruto.imagem, 200) || (padrao.imagem ?? ""), 1200);
   return {

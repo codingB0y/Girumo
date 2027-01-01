@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 
-import { montarContexto } from "../contexto";
+import { mesDeAgora, montarContexto } from "../contexto";
 import { lerMarca } from "../marca";
 import { skusDoModelo } from "../campos";
 import { faltaParaPublicar } from "../publicar";
@@ -123,8 +123,9 @@ test("etiquetas: só o rótulo publicado da própria pergunta; o resto é descar
   assert.deepEqual(etiquetas(conteudo, "", marca), []);
   assert.deepEqual(etiquetas({}, "Tenho loja", marca), []);
   assert.deepEqual(etiquetas(conteudo, Array(30).fill("Tenho loja").join("\n"), marca), ["Tenho loja"]);
-  const comLoja = { perguntas: [{ opcoes: [{ rotulo: "Na {loja}" }] }] } as unknown as Conteudo;
-  assert.deepEqual(etiquetas(comLoja, "Na Loja Exemplo", marca), ["Na Loja Exemplo"]);
+  const comMarcas = { perguntas: [{ opcoes: [{ rotulo: "Na {loja}, em {mes}" }] }] } as unknown as Conteudo;
+  const lida = `Na Loja Exemplo, em ${mesDeAgora()}`;
+  assert.deepEqual(etiquetas(comMarcas, lida, marca), [lida]);
 });
 
 test("conteúdo hostil nos marcadores e na tabela não vira marcação", () => {

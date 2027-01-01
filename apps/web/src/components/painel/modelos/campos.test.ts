@@ -59,6 +59,17 @@ test("texto: {loja} cru, contador ligado ao campo, dica uma vez, opcional e prom
   assert.match(html(um("beneficios"), modeloDeTeste.exemplo), /Vai pedir sua confirmação ao publicar\./);
 });
 
+test("a dica de cada marca sai uma vez, só se o texto usa a marca, e não repete a do próprio campo", () => {
+  const dicas = (h: string) => h.match(/\{\w+\} vira [^.]+\./g) ?? [];
+  const artigo = (id: string) => camposDoModelo(modeloArtigo).filter((c) => c.id === id);
+  assert.deepEqual(dicas(html([...um("titulo"), ...um("apoio")], { titulo: "{loja}, {mes}", apoio: "{mes}" })), ["{loja} vira o nome da loja.", "{mes} vira o mês de hoje."]);
+  assert.deepEqual(dicas(html(um("titulo"), { titulo: "Preços de {mes}" })), ["{mes} vira o mês de hoje."]);
+  assert.deepEqual(dicas(html(artigo("corpo"), { corpo: [{ tipo: "lista", itens: ["Preços de {mes}"] }] })), ["{mes} vira o mês de hoje."]);
+  const nota = html(artigo("nota"), { nota: "Preços de {mes}" });
+  assert.deepEqual(dicas(nota), []);
+  assert.match(nota, /\{mes\} é o mês de hoje\./);
+});
+
 test("texto com marcas: os botões de negrito, itálico e link, um rótulo só, e o erro ligado à caixa", () => {
   const campo = camposDoModelo(modeloArtigo).filter((c) => c.id === "sub");
   const h = html(campo, { sub: "**oi**" }, { erros: new Map([["sub", "Esse link não é aceito."]]) });
