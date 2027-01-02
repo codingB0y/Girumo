@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 
-import { encodeMediaId, fotoJaGuardada, guardarFotoDoSite } from "@/lib/media-store";
+import { arquivoExiste, encodeMediaId, fotoJaGuardada, guardarFotoDoSite } from "@/lib/media-store";
 import { caminhoDaMidia } from "@/lib/media-mime";
 
 const LOJA = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -99,6 +99,18 @@ test("já guardada: a mesma, com outro uso, ou nada", async () => {
   assert.equal(await fotoJaGuardada({ ...foto, tenantId: "aaaaaaaa-0000-4000-8000-000000000002" }), "nao");
   leituraCai = true;
   await assert.rejects(fotoJaGuardada(foto));
+});
+
+test("o arquivo existe com a linha desta loja, e só com ela", async () => {
+  const id = encodeMediaId(CAMINHO);
+  assert.equal(await arquivoExiste(id, LOJA), false);
+  await guardarFotoDoSite(foto);
+  assert.equal(await arquivoExiste(id, LOJA), true);
+  assert.equal(await arquivoExiste(id, "aaaaaaaa-0000-4000-8000-000000000002"), false);
+  assert.equal(await arquivoExiste("isto-nao-e-um-arquivo", LOJA), false);
+  // Banco fora do ar não é "foi apagado".
+  leituraCai = true;
+  await assert.rejects(arquivoExiste(id, LOJA));
 });
 
 test("a linha falha e não existe: o objeto sai", async () => {

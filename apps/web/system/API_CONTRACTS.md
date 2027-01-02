@@ -166,6 +166,11 @@ cujo comando tem a marca, e a Visão geral da campanha avisa o lojista. Comando 
 - `send_media` → `{ jid, mediaId, mediaType, caption, mentionAll }`
 - `send_poll` → `{ jid, question, options[] }` (enquete exige ≥2 opções; com menos, cai para texto)
 
+**Arquivo que não está mais guardado.** Post com `mediaId` só é criado ou agendado com o arquivo ainda guardado, ou seja, com a
+linha da loja em `uploads` (`arquivoExiste`, em `lib/media-store.ts`). Sem ela, `POST /api/campanhas/[slug]/messages`,
+`POST /api/broadcasts` e `POST /api/schedules` respondem `400 { error }`, com a frase pronta para a tela, e nada é gravado. Aceito, o
+post só falharia na hora de sair, cinco tentativas em cada grupo.
+
 **Reenvio.** `dedupe_key = bc:<broadcastId>:<runId>:<jid>`. O `runId` (coluna `broadcasts.run_id`)
 muda a cada enfileiramento — sem ele, reenviar a mesma oferta bateria no índice único de dedupe,
 inseriria 0 comandos e o disparo sumiria em silêncio.
@@ -179,6 +184,7 @@ disparo duplo, e o rollback é trivial.
 ### GET/POST/DELETE /api/broadcasts  (navegador, cookie)
 GET → `Campaign[]`. POST cria oferta (`status:"draft"`): body exige `name` + (`message` OU `mediaId` OU
 `poll` válida {question, ≥2 options}); aceita `groupIds[]`, `mediaId`, `mediaType`, `mentionAll`. → `201 Campaign`.
+`400` quando o arquivo de `mediaId` não está mais guardado.
 DELETE `?id=` → `{ ok:true }`.
 
 ### POST /api/dispatch/pending  (ENGINE, header `x-engine-token`) — LEGADO, sai na F5
@@ -190,6 +196,7 @@ Ack do engine antigo. No motor novo o progresso vem do reconciliador, não deste
 ### GET/POST/DELETE /api/schedules  (navegador, cookie)
 Agendamento aponta p/ uma oferta real (`campaignId`). POST exige `campaignName` + `scheduledAt`;
 aceita `campaignId`, `recurrence:"none"|"daily"|"weekly"` (default `none`). `status` inicia `pending`.
+`400` quando a oferta tem um arquivo que não está mais guardado.
 A execução é do worker (`promote_due_schedules`, no housekeeping): vencidos disparam o **fan-out** e
 então viram `done` (uma vez) ou reprogramam (recorrência). Recorrente atrasado avança até o futuro —
 worker parado 3 dias gera 1 disparo, não 3. `Schedule = { id, campaignId?, campaignName, scheduledAt,

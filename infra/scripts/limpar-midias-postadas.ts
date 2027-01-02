@@ -14,6 +14,9 @@
  *  - usado em pelo menos um disparo da propria loja, e TODOS os disparos que usam
  *    a midia estao `sent`/`failed`, o ultimo ha mais de 14 dias;
  *  - nenhum agendamento vivo (pending/running ou recorrente) apontando para ela;
+ *  - nenhum modelo da Biblioteca com ela: o modelo existe para ser postado de
+ *    novo (em 07/12/2026 esta condicao faltava, e a limpeza levou o arquivo de
+ *    modelos em uso; os posts feitos com eles falharam semanas depois);
  *  - nenhuma referencia em group_bulk_jobs, landing_pages, grow_template de
  *    campaign_groups ou engine_commands abertos.
  *
@@ -60,6 +63,7 @@ where exists (select 1 from public.broadcasts b where b.media_id = o.mid and b.t
       < now() - interval '${DIAS_MINIMOS} days'
   and not exists (select 1 from public.schedules s join public.broadcasts b on b.id = s.broadcast_id
                   where b.media_id = o.mid and (s.status::text in ('pending', 'running') or s.recurrence::text <> 'none'))
+  and not exists (select 1 from public.templates t where t.media_id = o.mid)
   and not exists (select 1 from public.group_bulk_jobs g where g.media_id = o.mid)
   and not exists (select 1 from public.landing_pages l
                   where strpos(l.content::text, o.mid) > 0 or strpos(l.content::text, o.arquivo) > 0)

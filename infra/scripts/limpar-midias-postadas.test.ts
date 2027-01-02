@@ -87,7 +87,7 @@ test("executar so apaga linha de uploads do que o Storage confirmou", async () =
 test("SQL de candidatas so olha midia de disparo fechada e fora de uso", () => {
   assert.match(SQL_CANDIDATAS, /u\.kind::text = 'media'/);
   assert.match(SQL_CANDIDATAS, /not in \('sent', 'failed'\)/);
-  for (const tabela of ["schedules", "group_bulk_jobs", "landing_pages", "campaign_groups", "engine_commands"]) {
+  for (const tabela of ["schedules", "templates", "group_bulk_jobs", "landing_pages", "campaign_groups", "engine_commands"]) {
     assert.ok(SQL_CANDIDATAS.includes(`public.${tabela}`), tabela);
   }
   assert.match(SQL_CANDIDATAS, /E'\\n'/);
