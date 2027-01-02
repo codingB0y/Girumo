@@ -5,6 +5,7 @@ import { getBroadcast } from "@/lib/stores/broadcasts";
 import * as supaStore from "@/lib/stores/schedules";
 import { collection } from "@/lib/json-collection";
 import { crudRoute } from "@/lib/crud-route";
+import { ARQUIVO_NAO_EXISTE, arquivoExiste } from "@/lib/media-store";
 import type { Schedule, ScheduleStatus } from "@/lib/mock-data";
 import { resolveSessionTenantId } from "@/lib/session-tenant";
 import { carregarAgendamentos } from "@/lib/painel/inicio-carga";
@@ -77,8 +78,12 @@ export async function POST(req: Request) {
   // O disparo tem que ser desta loja. A FK de `schedules.broadcast_id` não olha
   // tenant, então o insert com o id de outra loja passava e ficava de lixo.
   const broadcastId = b.campaignId ? String(b.campaignId) : undefined;
-  if (broadcastId && (!UUID.test(broadcastId) || !(await getBroadcast(tenantId, broadcastId)))) {
-    return Response.json({ error: "Disparo não encontrado." }, { status: 404 });
+  if (broadcastId) {
+    const disparo = UUID.test(broadcastId) ? await getBroadcast(tenantId, broadcastId) : null;
+    if (!disparo) return Response.json({ error: "Disparo não encontrado." }, { status: 404 });
+    if (disparo.media_id && !(await arquivoExiste(disparo.media_id, tenantId))) {
+      return Response.json({ error: ARQUIVO_NAO_EXISTE }, { status: 400 });
+    }
   }
 
   const rec = await supaStore.createSchedule(tenantId, {

@@ -14,6 +14,7 @@ import { assertPlanLimit } from "@/lib/billing/entitlements";
 import { getSession, isLive } from "@/lib/session-store";
 import { buildDispatchList, toDispatchView } from "@/lib/campaigns/dispatch-view";
 import { resolvePostMediaType } from "@/lib/campaigns/post-media";
+import { ARQUIVO_NAO_EXISTE, arquivoExiste } from "@/lib/media-store";
 import { NENHUM_GRUPO_NA_REGRA, lerDestino } from "@/lib/campaigns/destino";
 import { trackFunnelEvent } from "@/lib/analytics/funnel-events";
 import { getSessionClaims } from "@/lib/session";
@@ -162,6 +163,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   const scheduledAt = parseScheduledAt(body.scheduledAt);
   if (body.scheduledAt && !scheduledAt) {
     return Response.json({ error: "Data de agendamento inválida." }, { status: 400 });
+  }
+
+  // Modelo antigo da Biblioteca pode apontar para um arquivo que já foi apagado. Aceito aqui, o post só falharia
+  // na hora de sair, cinco tentativas em cada grupo e ninguém na tela.
+  if (body.mediaId && !(await arquivoExiste(String(body.mediaId), tenantId))) {
+    return Response.json({ error: ARQUIVO_NAO_EXISTE }, { status: 400 });
   }
 
   // A regra é refeita pelo banco no envio (`app.alvos_do_disparo`). Enviar agora

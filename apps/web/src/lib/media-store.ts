@@ -305,6 +305,27 @@ export async function midiasPublicasDaLoja(tenantId: string, ids: readonly strin
   return daLoja;
 }
 
+/** O que a tela mostra quando `arquivoExiste` diz que não. */
+export const ARQUIVO_NAO_EXISTE = "O arquivo deste post não está mais guardado na Girumo. Anexe o arquivo de novo.";
+
+/**
+ * O arquivo deste id ainda está guardado, e é desta loja? A linha de `uploads` nasce antes de o id sair daqui e só some
+ * depois que o arquivo sai, então ela responde sem perguntar ao Storage. Erro de leitura sobe.
+ */
+export async function arquivoExiste(id: string, tenantId: string): Promise<boolean> {
+  const storagePath = decodeMediaId(id);
+  if (!storagePath || !mediaPathBelongsToTenant(storagePath, tenantId)) return false;
+  const { data, error } = await getSupabaseAdmin()
+    .from("uploads")
+    .select("id")
+    .eq("tenant_id", tenantId)
+    .eq("bucket", BUCKET)
+    .eq("path", `uploads/${storagePath}`)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data !== null;
+}
+
 export async function readMedia(id: string, tenantId: string): Promise<{ buffer: Buffer; contentType: string } | null> {
   const storagePath = decodeMediaId(id);
   if (!storagePath || !mediaPathBelongsToTenant(storagePath, tenantId)) return null;

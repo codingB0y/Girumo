@@ -5,6 +5,7 @@ import { crudRoute } from "@/lib/crud-route";
 import type { Campaign, CampaignStatus } from "@/lib/mock-data";
 import { resolveSessionTenantId } from "@/lib/session-tenant";
 import { assertPlanLimit } from "@/lib/billing/entitlements";
+import { ARQUIVO_NAO_EXISTE, arquivoExiste } from "@/lib/media-store";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 
 export const runtime = "nodejs";
@@ -101,6 +102,10 @@ export async function POST(req: Request) {
 
   if (!b.name || (!b.message && !b.mediaId && !parsePoll(b.poll))) {
     return Response.json({ error: "Informe um nome e uma mensagem, foto ou enquete." }, { status: 400 });
+  }
+
+  if (b.mediaId && !(await arquivoExiste(String(b.mediaId), tenantId))) {
+    return Response.json({ error: ARQUIVO_NAO_EXISTE }, { status: 400 });
   }
 
   const groupIds = Array.isArray(b.groupIds) ? b.groupIds.map(String) : [];
